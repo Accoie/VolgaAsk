@@ -4,10 +4,13 @@ import requests
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..errors import FieldError
+from ..rendering.pdf import pdf_response
+from ..rendering.validator import FieldValidator
 from . import database as store
 from .pdf_form import convert_pdf
 from .portal import PortalCatalog, download
-from .schemas import Identifier
+from .schemas import Bounds, FieldType, Identifier, TemplateField, Text
 from .word import Edit, WordForm
 
 router = APIRouter(prefix="/templates")
@@ -20,6 +23,9 @@ class ComponentInput(BaseModel):
     label: str = Field(min_length=1, max_length=160)
     required: bool = True
     question: str | None = Field(default=None, max_length=500)
+    type: FieldType | None = None
+    options: list[Text] | None = Field(default=None, max_length=100)
+    constraints: Bounds | None = None
 
 
 class FieldSettings(ComponentInput):
@@ -111,8 +117,25 @@ def library():
 @router.post("/components")
 def add_component(data: ComponentInput):
     """Добавляет поле в общую библиотеку."""
+    definition = field_definition({"key": "new_component", "type": "string"}, data)
     with store.connect() as db:
-        return store.create_component(db, data.label, data.required, data.question or None)
+        return store.create_component(db, {k: v for k, v in definition.items() if k != "key"})
+
+
+def field_definition(previous, data):
+    """Проверяет тип и ограничения существующего поля."""
+    values = {**previous, **data.model_dump(exclude_none=True, exclude={"key"}), "question": data.question or None}
+    try:
+        field = TemplateField.model_validate(values)
+        if field.default is not None:
+            try:
+                FieldValidator.validate(field, field.default)
+            except FieldError:
+                field.default = None
+        return field.model_dump()
+    except ValueError as error:
+        message = error.errors()[0]["msg"] if hasattr(error, "errors") else str(error)
+        raise HTTPException(422, message.removeprefix("Value error, ")) from error
 
 
 def get_form(db, key, lock=False):
@@ -166,7 +189,7 @@ def edited(db, key, data, lock=False):
         for change in data.fields:
             if change.key not in components:
                 raise ValueError("Неизвестный компонент.")
-            components[change.key].update(label=change.label, required=change.required, question=change.question or None)
+            components[change.key] = field_definition(components[change.key], change)
         form.edit(data.edits, components)
         if set(form.keys()) - components.keys():
             raise ValueError("Документ содержит неизвестный компонент.")
@@ -176,11 +199,21 @@ def edited(db, key, data, lock=False):
 
 
 @router.post("/{key}/preview")
-def preview(key: str, data: TemplateInput):
+def preview(key: str, data: TemplateInput, format: str = "docx"):
     """Показывает копию бланка с названиями полей."""
     with store.connect() as db:
         form, fields = edited(db, key, data)
         form.fill({k: "«" + fields[k]["label"] + "»" for k in form.keys()})
+    content = form.serialize()
+    return pdf_response(content) if format == "pdf" else Response(content, media_type=DOCX)
+
+
+@router.post("/{key}/layout")
+def layout(key: str, data: TemplateInput):
+    """Возвращает размеченный DOCX для редактора."""
+    with store.connect() as db:
+        form, _ = edited(db, key, data)
+    form.mark_layout()
     return Response(form.serialize(), media_type=DOCX)
 
 

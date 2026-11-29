@@ -1,84 +1,50 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { api, post, request } from './api'
 import { DocumentPreview } from './DocumentPreview'
+import { WordLayout, type WordEdit, type WordSelection } from './WordLayout'
 
-type Component = { key: string; label: string; required: boolean; question?: string }
+type FieldType = 'string' | 'integer' | 'date' | 'boolean' | 'choice' | 'enum'
+type Constraints = { min?: number; max?: number; pattern?: string }
+type Component = { key: string; label: string; required: boolean; question?: string
+  type: FieldType; constraints?: Constraints; options?: string[] }
 type Block = { text: string; align?: string }
-type Selection = { paragraph: number; start: number; end: number }
-type Edit = Selection & { text: string; component?: string }
 export type EditorData = { id: string; title: string; filename: string; revision: number; blocks: Block[]; components: Component[] }
 
-const length = (text: string) => Array.from(text).length
 const marker = (key: string) => '{{ ' + key + ' }}'
+const types: Record<FieldType, string> = {
+  string: 'Текст', integer: 'Целое число', date: 'Дата', boolean: 'Да или нет', choice: 'Выбор из списка', enum: 'Выбор из списка'
+}
 
-function paragraphs(initial: Block[], edits: Edit[]) {
+function paragraphs(initial: Block[], edits: WordEdit[]) {
   const blocks = initial.map(block => ({ ...block }))
   for (const edit of edits) {
     const block = blocks[edit.paragraph]
     const chars = Array.from(block.text)
     const value = edit.component ? marker(edit.component) : edit.text
-    block.text = chars.slice(0, edit.start).join('') + value + chars.slice(edit.end).join('')
+    block.text = edit.deleteParagraph ? '' : chars.slice(0, edit.start).join('') + value + chars.slice(edit.end).join('')
   }
   return blocks
 }
 
-function boundary(row: HTMLElement, node: Node, offset: number, end: boolean) {
-  if (node === row) return Number((row.children[offset] as HTMLElement)?.dataset.start ?? row.dataset.length)
-  const span = (node instanceof HTMLElement ? node : node.parentElement)?.closest<HTMLElement>('[data-start]')
-  if (!span) return 0
-  const start = Number(span.dataset.start)
-  if (span.dataset.key) return end ? Number(span.dataset.end) : start
-  const range = document.createRange()
-  range.selectNodeContents(span)
-  range.setEnd(node, offset)
-  return start + length(range.toString())
-}
-
-function readSelection(paper: HTMLElement): Selection | undefined {
-  const selection = window.getSelection()
-  if (!selection?.rangeCount) return
-  const range = selection.getRangeAt(0)
-  const rowFor = (node: Node) => (node instanceof HTMLElement ? node : node.parentElement)?.closest<HTMLElement>('[data-paragraph]')
-  const row = rowFor(range.startContainer)
-  if (!row || !paper.contains(row) || row !== rowFor(range.endContainer)) return
-  return { paragraph: Number(row.dataset.paragraph), start: boundary(row, range.startContainer, range.startOffset, false),
-    end: boundary(row, range.endContainer, range.endOffset, true) }
-}
-
-function Paragraph({ block, index, components, select }: {
-  block: Block; index: number; components: Map<string, Component>; select: (s: Selection) => void
-}) {
-  let pos = 0
-  const tokens = block.text.split(/(\{\{\s*[a-z][a-z0-9_]*\s*\}\})/g)
-  return <p data-paragraph={index} data-length={length(block.text)} tabIndex={0}
-    style={{ textAlign: block.align === 'center' ? 'center' : block.align === 'right' ? 'right' : 'left' }}>
-    {tokens.map((token, i) => {
-      const start = pos
-      pos += length(token)
-      const end = pos
-      const key = token.match(/^\{\{\s*([a-z][a-z0-9_]*)\s*\}\}$/)?.[1]
-      if (!token) return null
-      return <span key={i} data-key={key} data-start={start} data-end={end} className={key ? 'field-chip' : undefined}
-        onClick={key ? () => {
-          if (window.getSelection()?.isCollapsed) select({ paragraph: index, start, end })
-        } : undefined}>
-        {key ? components.get(key)?.label || key : token}</span>
-    })}{!block.text && <br />}</p>
-}
-
-type FieldOptions = Pick<Component, 'label' | 'required' | 'question'>
+type FieldOptions = Omit<Component, 'key'>
 
 function ComponentForm({ initial, save, cancel }: {
   initial?: Component; save: (data: FieldOptions) => Promise<void>; cancel: () => void
 }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [type, setType] = useState<FieldType>(initial?.type ?? 'string')
+  const allowBounds = type === 'string' || type === 'integer'
+  const allowOptions = type === 'choice' || type === 'enum' || type === 'string'
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     setBusy(true); setError('')
     try {
-      await save({ label: String(data.get('label')), required: data.has('required'), question: String(data.get('question') || '') })
+      const number = (name: string) => data.get(name) ? Number(data.get(name)) : undefined
+      await save({ label: String(data.get('label')), required: data.has('required'), question: String(data.get('question') || ''),
+        type, constraints: { min: number('min'), max: number('max'), pattern: String(data.get('pattern') || '') },
+        options: String(data.get('options') || '').split('\n').map(option => option.trim()).filter(Boolean) })
     } catch (e) { setError((e as Error).message) }
     finally { setBusy(false) }
   }
@@ -86,6 +52,19 @@ function ComponentForm({ initial, save, cancel }: {
     <label>Название поля<input name="label" required maxLength={160} defaultValue={initial?.label} autoFocus /></label>
     <label>Вопрос заявителю (необязательно)<input name="question" maxLength={500} defaultValue={initial?.question || ''} /></label>
     <label className="check-field"><input type="checkbox" name="required" defaultChecked={initial?.required ?? true} />Обязательное поле</label>
+    <label>Тип поля<select value={type} onChange={e => setType(e.target.value as FieldType)}>
+      {(Object.keys(types) as FieldType[]).filter(value => value !== 'enum' || initial?.type === 'enum')
+        .map(value => <option key={value} value={value}>{types[value]}</option>)}
+    </select></label>
+    {(allowBounds || allowOptions) && <fieldset><legend>Ограничения</legend>
+      {allowBounds && <div className="field-bounds">
+        <label>Минимум{type === 'string' && ' символов'}<input type="number" name="min" step="1" defaultValue={initial?.constraints?.min} /></label>
+        <label>Максимум{type === 'string' && ' символов'}<input type="number" name="max" step="1" defaultValue={initial?.constraints?.max} /></label>
+      </div>}
+      {type === 'string' && <label>Формат (регулярное выражение)<input name="pattern" maxLength={300} defaultValue={initial?.constraints?.pattern} /></label>}
+      {allowOptions && <label>Варианты, по одному на строку<textarea name="options" rows={3}
+        required={type !== 'string'} defaultValue={initial?.options?.join('\n')} /></label>}
+    </fieldset>}
     {error && <p role="alert">{error}</p>}
     <div className="actions"><button disabled={busy} className="primary">{initial ? 'Применить' : 'Создать'}</button>
       <button disabled={busy} type="button" onClick={cancel}>Отмена</button></div></form>
@@ -94,39 +73,53 @@ function ComponentForm({ initial, save, cancel }: {
 export function TemplateEditor({ initial, close }: { initial: EditorData; close: () => void }) {
   const [title, setTitle] = useState(initial.title)
   const [fields, setFields] = useState(initial.components)
-  const [history, setHistory] = useState<Edit[]>([])
-  const [cursor, setCursor] = useState(0)
-  const [selection, setSelection] = useState<Selection>()
+  const [{ history, cursor }, setHistory] = useState({ history: [] as WordEdit[], cursor: 0 })
+  const [layoutEdits, setLayoutEdits] = useState<WordEdit[]>([])
+  const [selection, setSelection] = useState<WordSelection>()
   const [fieldForm, setFieldForm] = useState('')
   const [configured, setConfigured] = useState<Record<string, Component>>({})
-  const [replacement, setReplacement] = useState<string>()
+  const [layout, setLayout] = useState<{ file: Blob; blocks: string[] }>()
   const [preview, setPreview] = useState('')
   const [busy, setBusy] = useState(false)
   const [discard, setDiscard] = useState(false)
   const [error, setError] = useState('')
-  const paper = useRef<HTMLDivElement>(null)
   const edits = history.slice(0, cursor)
   const blocks = paragraphs(initial.blocks, edits)
   const components = new Map(fields.map(field => [field.key, configured[field.key] ?? field]))
   const used = new Set(blocks.flatMap(block => Array.from(block.text.matchAll(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g), m => m[1])))
   const prefix = 'templates/' + initial.id
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
+  useEffect(() => {
+    const controller = new AbortController()
+    setLayout(undefined)
+    const body = post({ title: initial.title, revision: initial.revision, edits: layoutEdits })
+    request(prefix + '/layout', { ...body, signal: controller.signal })
+      .then(response => response.blob())
+      .then(file => setLayout({ file, blocks: paragraphs(initial.blocks, layoutEdits).map(block => block.text) }))
+      .catch(e => { if (!controller.signal.aborted) setError(e.message) })
+    return () => controller.abort()
+  }, [layoutEdits, initial, prefix])
 
-  function replace(text: string, component?: string) {
-    if (!selection) return
-    setHistory([...edits, { ...selection, text, component }]); setCursor(cursor + 1)
-    setSelection(undefined); setReplacement(undefined); setError('')
-    window.getSelection()?.removeAllRanges()
+  function apply(edit: WordEdit) {
+    const next = [...edits, edit]
+    setHistory({ history: next, cursor: next.length })
+    setLayoutEdits(next)
+    setSelection(undefined); setError('')
+  }
+  function changeText(edit: WordEdit) {
+    setHistory(current => ({ history: [...current.history.slice(0, current.cursor), edit], cursor: current.cursor + 1 }))
+    setError('')
   }
   function move(next: number) {
-    setCursor(next); setSelection(undefined); setReplacement(undefined)
+    setHistory({ history, cursor: next }); setSelection(undefined)
+    setLayoutEdits(history.slice(0, next))
   }
   async function submit(action: 'preview' | 'publish') {
     setBusy(true); setError('')
     try {
       const body = post({ title, revision: initial.revision, edits, fields: Object.values(configured) })
       if (action === 'publish') { await api(prefix + '/publish', body); close() }
-      else setPreview(URL.createObjectURL(await (await request(prefix + '/preview', body)).blob()))
+      else setPreview(URL.createObjectURL(await (await request(prefix + '/preview?format=pdf', body)).blob()))
     } catch (e) { setError((e as Error).message) }
     finally { setBusy(false) }
   }
@@ -139,7 +132,6 @@ export function TemplateEditor({ initial, close }: { initial: EditorData; close:
     }
     setFieldForm('')
   }
-  const capture = () => { if (paper.current) setSelection(readSelection(paper.current)) }
   return <main className="template-editor">
     <div className="editor-heading"><button disabled={busy} onClick={() =>
       cursor || title !== initial.title || Object.keys(configured).length ? setDiscard(true) : close()}>← К шаблонам</button>
@@ -155,28 +147,22 @@ export function TemplateEditor({ initial, close }: { initial: EditorData; close:
       <div className="editor-toolbar">
         <button disabled={!cursor} aria-label="Отменить правку" title="Отменить правку" onClick={() => move(cursor - 1)}>↶</button>
         <button disabled={cursor === history.length} aria-label="Повторить правку" title="Повторить правку" onClick={() => move(cursor + 1)}>↷</button>
-        <button disabled={!selection} onClick={() => selection && setReplacement(Array.from(blocks[selection.paragraph].text)
-          .slice(selection.start, selection.end).join(''))}>Изменить текст</button>
+        <button disabled={!selection} onClick={() => selection && apply({ ...selection, text: '', deleteParagraph: true })}>Удалить абзац</button>
         <a href={'/api/' + prefix + '/source'} download={initial.filename}>Скачать оригинал</a>
       </div>
-      {replacement !== undefined && <div className="editor-toolbar"><input aria-label="Новый текст" maxLength={4000}
-        value={replacement} onChange={e => setReplacement(e.target.value)} />
-        <button disabled={!selection} onClick={() => replace(replacement)}>Применить</button>
-        <button onClick={() => setReplacement(undefined)}>Отмена</button></div>}
-      <div className="editor-paper" ref={paper} onPointerUp={capture} onKeyUp={capture}>
-        {blocks.map((block, i) => <Paragraph key={i} block={block} index={i} components={components} select={setSelection} />)}
-      </div></section>
+      <WordLayout file={layout?.file} blocks={layout?.blocks ?? []} labels={new Map(Array.from(components, ([key, field]) => [key, field.label]))}
+        select={setSelection} change={changeText} /></section>
       <section className="component-panel"><h2>Компоненты</h2>
-        <p>Выделите текст в одном абзаце или поставьте курсор в место вставки, затем выберите поле.</p>
+        <p>Нажмите на текст, чтобы редактировать или вставить компонент. Выделите текст, чтобы заменить его компонентом.</p>
         {fieldForm ? <ComponentForm key={fieldForm} initial={components.get(fieldForm)} save={saveField}
           cancel={() => setFieldForm('')} /> : <button onClick={() => setFieldForm('new')}>＋ Создать компонент</button>}
         <div className="component-list">{Array.from(components.values()).map(field => <div className="component-row" key={field.key}>
           <button disabled={!selection}
-          onMouseDown={e => e.preventDefault()} onClick={() => replace('', field.key)}>
+          onMouseDown={e => e.preventDefault()} onClick={() => selection && apply({ ...selection, text: '', component: field.key })}>
           <span>{field.label}<small>{field.required ? 'Обязательное' : 'Необязательное'}</small></span><b>＋</b>
         </button>{used.has(field.key) && <button className="configure-field" title="Настроить поле в этом шаблоне"
           aria-label={'Настроить поле «' + field.label + '»'} onClick={() => setFieldForm(field.key)}>⚙</button>}</div>)}</div>
       </section></div>
-    {preview && <DocumentPreview url={preview} title={title} close={() => setPreview('')} />}
+    {preview && <DocumentPreview pdfUrl={preview} title={title} close={() => setPreview('')} />}
   </main>
 }

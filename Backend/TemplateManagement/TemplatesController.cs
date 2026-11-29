@@ -7,9 +7,13 @@ using Microsoft.AspNetCore.Mvc;
 namespace VolgaAsk;
 
 public sealed record TemplateComponent([Required, MaxLength(160)] string Label, bool Required = true,
-    [MaxLength(500)] string? Question = null);
-public sealed record ParagraphEdit(int Paragraph, int Start, int End, string? Component, string Text = "");
-public sealed record TemplateFieldSettings(string Key, string Label, bool Required, string? Question);
+    [MaxLength(500)] string? Question = null, string? Type = null, string[]? Options = null,
+    ComponentBounds? Constraints = null);
+public sealed record ParagraphEdit(int Paragraph, int Start, int End, string? Component, string Text = "",
+    bool DeleteParagraph = false);
+public sealed record ComponentBounds(int? Min, int? Max, string? Pattern);
+public sealed record TemplateFieldSettings(string Key, string Label, bool Required, string? Question,
+    string? Type = null, string[]? Options = null, ComponentBounds? Constraints = null);
 public sealed record TemplateChanges([Required, MaxLength(500)] string Title, int Revision,
     [Required, MaxLength(2000)] List<ParagraphEdit> Edits,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<TemplateFieldSettings>? Fields = null);
@@ -38,8 +42,12 @@ public sealed class TemplatesController(IHttpClientFactory clients) : Controller
     public Task<IActionResult> Source(string id, CancellationToken ct) => Forward($"templates/{id}/source", ct);
 
     [HttpPost("{id:regex(^[[a-z0-9_]]+$)}/preview")]
-    public Task<IActionResult> Preview(string id, TemplateChanges changes, CancellationToken ct) =>
-        Forward($"templates/{id}/preview", ct, HttpMethod.Post, changes);
+    public Task<IActionResult> Preview(string id, TemplateChanges changes, CancellationToken ct, string format = "docx") =>
+        Forward($"templates/{id}/preview?format={(format == "pdf" ? "pdf" : "docx")}", ct, HttpMethod.Post, changes);
+
+    [HttpPost("{id:regex(^[[a-z0-9_]]+$)}/layout")]
+    public Task<IActionResult> Layout(string id, TemplateChanges changes, CancellationToken ct) =>
+        Forward($"templates/{id}/layout", ct, HttpMethod.Post, changes);
 
     [HttpPost("{id:regex(^[[a-z0-9_]]+$)}/publish")]
     public Task<IActionResult> Publish(string id, TemplateChanges changes, CancellationToken ct) =>

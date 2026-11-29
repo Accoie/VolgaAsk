@@ -22,14 +22,24 @@ class TemplateResolver:
         templates = self.registry.list_templates()
         if not templates or not message.strip():
             return []
+        return self.match(message, templates) or self._ask_model(message, templates)
+
+    @staticmethod
+    def match(message: str, templates: list[TemplateChoice], *, exact: bool = False) -> list[TemplateChoice]:
+        """Сопоставляет название и синонимы из опубликованного каталога."""
         stem = stemmer("russian")
-        query = self._phrase(stem, message)
+        query = TemplateResolver._phrase(stem, message)
+        if not query.strip():
+            return []
         matches = []
         for template in templates:
-            phrases = [template.title, template.description, *template.aliases]
-            if any(self._phrase(stem, phrase) in query for phrase in phrases):
+            phrases = [template.title, *template.aliases]
+            if not exact:
+                phrases.append(template.description)
+            candidates = [TemplateResolver._phrase(stem, phrase) for phrase in phrases]
+            if any(query == phrase if exact else phrase.strip() and phrase in query for phrase in candidates):
                 matches.append(template)
-        return matches or self._ask_model(message, templates)
+        return matches
 
     @staticmethod
     def _phrase(stem, text: str) -> str:

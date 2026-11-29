@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -6,24 +7,31 @@ from pydantic import AliasChoices, BaseModel, Field, StringConstraints, model_va
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 FieldValue = str | int | bool
+FieldType = Literal["string", "date", "integer", "boolean", "choice", "enum"]
 
 
 class Bounds(BaseModel):
     min: int | None = None
     max: int | None = None
+    pattern: str | None = Field(default=None, max_length=300)
 
     @model_validator(mode="after")
     def check_range(self) -> Self:
         """Проверяет границы диапазона."""
         if self.min is not None and self.max is not None and self.min > self.max:
             raise ValueError("Неверный диапазон")
+        if self.pattern:
+            try:
+                re.compile(self.pattern)
+            except re.error as error:
+                raise ValueError("Некорректное регулярное выражение") from error
         return self
 
 
 class TemplateField(BaseModel):
     key: Identifier = Field(validation_alias=AliasChoices("key", "name"))
     label: Text | None = None
-    type: Literal["string", "date", "integer", "boolean", "choice", "enum"]
+    type: FieldType
     required: bool = True
     question: Text | None = None
     options: list[Text] = Field(default_factory=list)

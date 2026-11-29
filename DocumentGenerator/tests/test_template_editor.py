@@ -26,3 +26,17 @@ def test_component_in_formatted_text_and_table():
     assert result.paragraphs[0].text == "От Иванов & сын, студента"
     assert result.paragraphs[0].runs[1].bold
     assert result.tables[0].cell(0, 0).text == "Подпись: Иванов & сын"
+
+
+def test_word_edits_preserve_tabs_breaks_and_paragraph_addresses():
+    """Проверяет правки абзацев и специальные символы Word."""
+    document = Document()
+    document.add_paragraph("Удалить")
+    document.add_paragraph("СОГЛАСОВАНО\tПодпись\nДата")
+    content = BytesIO()
+    document.save(content)
+    form = WordForm(content.getvalue())
+    form.edit([Edit(paragraph=0, start=0, end=0, deleteParagraph=True),
+               Edit(paragraph=1, start=11, end=20, text="\tФИО\n")], {})
+    result = Document(BytesIO(form.serialize()))
+    assert [p.text for p in result.paragraphs] == ["СОГЛАСОВАНО\tФИО\nДата"]

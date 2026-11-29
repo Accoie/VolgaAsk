@@ -1,3 +1,4 @@
+import json
 import re
 from pathlib import Path
 
@@ -6,8 +7,8 @@ from ..rendering.renderer import DocumentRenderer
 from ..rendering.validator import FieldValidator, display_value
 from ..templates.database import DbRegistry
 from ..templates.resolver import TemplateResolver
-from ..templates.schemas import DocumentTemplate, TemplateField
-from .extractor import FieldExtractor
+from ..templates.schemas import DocumentTemplate, TemplateChoice, TemplateField
+from .extractor import FieldExtractor, structured_correction
 from .session import DialogSession, DialogState
 from .interpreter import DialogInterpreter
 
@@ -21,21 +22,53 @@ class DialogManager:
         self.renderer = renderer
         self.interpreter = DialogInterpreter(extractor.provider)
 
-    def handle(self, session: DialogSession, message: str) -> None:
+    def handle(self, session: DialogSession, message: str, suggested: TemplateChoice | None = None) -> None:
         """Обрабатывает сообщение в текущем состоянии."""
         if session.state in {DialogState.CANCELLED, DialogState.GENERATED}:
             return
+        if self.is_cancel(message):
+            self.cancel(session)
+            return
+        self._handle(session, message, suggested)
+        if session.state != DialogState.CANCELLED:
+            self._remember(session, message)
+
+    @staticmethod
+    def is_cancel(message: str) -> bool:
+        """Распознаёт явный выход из заполнения."""
+        text = message.strip().casefold().strip(".! ").replace("ё", "е")
+        return bool(re.fullmatch(
+            r"отмена|отмени(?:те)?(?:\s+(?:все|документ|заявление|заполнение|оформление))?"
+            r"|стоп|прекрати(?:те)? (?:заполнение|оформление)|вернись в чат"
+            r"|не (?:хочу|буду)(?: больше)? (?:заполнять|оформлять)(?: документ| заявление)?", text))
+
+    @staticmethod
+    def _remember(session, message):
+        """Запоминает реплики завершённого шага."""
+        session.recent_messages = [*session.recent_messages[-6:], message[:1200], session.message[:1200]]
+
+    def _handle(self, session, message, suggested):
+        """Продолжает текущий шаг заполнения."""
         if session.state == DialogState.IDLE:
-            self._resolve(session, message.strip())
+            self._resolve(session, message.strip(), suggested)
+            return
+        if session.state in {DialogState.COLLECTING_DATA, DialogState.REVIEW} and self._history_command(session, message):
+            return
+        if session.state in {DialogState.COLLECTING_DATA, DialogState.REVIEW} and self._is_correction(message):
+            self._apply_corrections(session, self.registry.get(session.template_id), message)
             return
         if session.state == DialogState.COLLECTING_DATA:
             if self._collect_direct(session, message) or self._collect_list(session, message):
+                return
+            if re.fullmatch(r"[\w]+(?:[-–'’][\w]+)*[.!]?", message.strip()) and self._plain_answer(session, message):
                 return
         response = self.interpreter.interpret(message, self._context(session))
         action = response["action"]
         if action == "cancel":
             self.cancel(session)
         elif action == "unclear":
+            if self._plain_answer(session, message):
+                return
             self._clarify(session, "")
         elif action == "question":
             current = self._missing(session, self.registry.get(session.template_id))
@@ -54,12 +87,43 @@ class DialogManager:
 
     def revise(self, session: DialogSession, message: str) -> None:
         """Применяет правки к полям ранее созданного документа."""
-        template = self.registry.get(session.template_id)
         session.state = DialogState.REVIEW
-        extracted = self.extractor.extract(template, message, None, initial=True)
-        self._save_updates(session, template, extracted, "Укажи поле и его новое значение.")
-        if not extracted:
-            session.message += "\n" + self._review(session, template)
+        if self.is_cancel(message):
+            self.cancel(session)
+            return
+        if not self._history_command(session, message):
+            self._apply_corrections(session, self.registry.get(session.template_id), message)
+        self._remember(session, message)
+
+    def _history_command(self, session, message) -> bool:
+        """Восстанавливает последнее изменение или оставляет данные."""
+        text = message.strip().casefold().rstrip(".!")
+        before = text in {"оставь как было", "оставь все как было", "оставь всё как было"}
+        restore = text in {"верни предыдущее значение", "верни как было", "отмени последнее изменение"}
+        if not restore and not before and text != "оставь как есть":
+            return False
+        template = self.registry.get(session.template_id)
+        notice = ""
+        if before and session.changes:
+            restore = any(value is not None for value in session.changes[-1].values())
+        if restore:
+            if session.changes:
+                self._restore(session, session.changes.pop())
+                notice = "Предыдущее значение восстановлено.\n"
+            else:
+                notice = "Предыдущего значения пока нет.\n"
+        self._next_question(session, template)
+        session.message = notice + session.message
+        return True
+
+    @staticmethod
+    def _restore(session, changes):
+        """Восстанавливает состояние полей до правки."""
+        for key, value in changes.items():
+            if value is None:
+                session.values.pop(key, None)
+            else:
+                session.values[key] = value
 
     def _clarify(self, session: DialogSession, reply: str) -> None:
         """Отвечает и возвращает пользователя к текущему шагу."""
@@ -78,15 +142,20 @@ class DialogManager:
         current = self._missing(session, template)
         fields = ", ".join(field.caption for field in template.fields)
         context = f"Документ: {template.title}. Поля заявления: {fields}. Этап: {session.state}. "
+        context += "Текущие значения и недавние реплики: " + json.dumps(
+            {"values": session.values, "messages": session.recent_messages[-6:]}, ensure_ascii=False) + ". "
         if session.state == DialogState.TEMPLATE_SUGGESTED:
             return context + "Ожидается согласие заполнить предложенный документ."
         if current:
             return context + f"Текущее поле: {current.caption}. Вопрос: {current.question or current.caption}"
         return context + "Данные показаны для проверки. Ожидается подтверждение создания или исправления."
 
-    def _resolve(self, session: DialogSession, message: str) -> None:
+    def _resolve(self, session: DialogSession, message: str, suggested: TemplateChoice | None = None) -> None:
         """Предлагает бланк или просит уточнить выбор."""
-        if session.candidates and message.isdecimal():
+        if suggested:
+            matches = [suggested]
+            session.initial_messages.append(message)
+        elif session.candidates and message.isdecimal():
             choices = {str(i): key for i, key in enumerate(session.candidates, 1)}
             if message not in choices:
                 session.message = "Выбери номер из списка.\n" + self._choices(session)
@@ -194,6 +263,11 @@ class DialogManager:
                 FieldValidator.validate(current, text)
             except FieldError:
                 return False
+        elif current.constraints.pattern or current.options:
+            try:
+                FieldValidator.validate(current, text)
+            except FieldError:
+                return False
         else:
             return False
         self._save_updates(session, template, {current.key: text}, "")
@@ -202,18 +276,88 @@ class DialogManager:
     def _collect(self, session: DialogSession, message: str, value: object) -> None:
         """Сохраняет проверенные значения из одного сообщения."""
         template = self.registry.get(session.template_id)
+        if session.state == DialogState.REVIEW:
+            self._apply_corrections(session, template, message)
+            return
         current = self._missing(session, template)
         extracted = self.extractor.extract(template, message, current)
         if current and current.key not in extracted and self.extractor.is_quoted(value, message):
             extracted[current.key] = value
+        if not extracted and self._plain_answer(session, message):
+            return
         self._save_updates(session, template, extracted, "")
+
+    @staticmethod
+    def _is_correction(message):
+        """Находит явно запрошенную правку."""
+        return bool(re.match(r"^(?:пожалуйста[ ,]+)?(?:измени|замени|поменяй|исправь|верни|оставь)\b", message.strip(), re.I))
+
+    def _plain_answer(self, session, message):
+        """Принимает короткий ответ на заданное поле после уточнения."""
+        if session.state != DialogState.COLLECTING_DATA:
+            return False
+        text = message.strip()
+        if (not text or "\n" in text or "?" in text or "," in text
+                or not re.search(r"[\w]", text)
+                or re.match(r"^(?:а\s+)?(?:не знаю|не помню|что|как|когда|где|кто|почему|зачем|уточни"
+                            r"|оставь|верни|измени|да|нет|пока|пропусти|подтверждаю)\b", text, re.I)):
+            return False
+        template = self.registry.get(session.template_id)
+        current = self._missing(session, template)
+        if not current:
+            return False
+        self._save_updates(session, template, {current.key: text}, "")
+        return True
+
+    def _apply_corrections(self, session, template, message):
+        """Применяет только подтверждённые текстом правки."""
+        structured = structured_correction(template.fields, session.values, message)
+        if structured:
+            self._save_updates(session, template, structured, "")
+            return
+        edits = self.extractor.corrections(message, self._context(session), session.values, template.fields)
+        updates, restores = {}, set()
+        partial = bool(re.search(r"\b(?:только|лишь|часть|фрагмент)\b", message, re.I))
+        for edit in edits:
+            key, action, value, old = (edit[name] for name in ("key", "action", "value", "old"))
+            if action == "restore":
+                restores.add(key)
+            if action == "keep" or not self.extractor.is_quoted(value, message):
+                continue
+            previous = session.values.get(key)
+            if action == "set" and not (partial and previous is not None):
+                updates[key] = value
+            elif action == "replace" and isinstance(previous, str) and old and value:
+                matches = list(re.finditer(r"(?<!\w)" + re.escape(old) + r"(?!\w)", previous, re.I))
+                if len(matches) == 1:
+                    start, end = matches[0].span()
+                    updates[key] = previous[:start] + value + previous[end:]
+        for key in restores:
+            self._restore_latest(session, key)
+        if not updates and (restores or any(edit["action"] == "keep" for edit in edits)):
+            self._next_question(session, template)
+            return
+        self._save_updates(session, template, updates, "Укажи поле и его новое значение.")
+
+    def _restore_latest(self, session, key):
+        """Возвращает предыдущее значение выбранного поля."""
+        for changes in reversed(session.changes):
+            if key in changes:
+                self._restore(session, {key: changes.pop(key)})
+                session.changes = [item for item in session.changes if item]
+                return
 
     def _save_updates(self, session: DialogSession, template: DocumentTemplate, extracted: dict, reply: str) -> None:
         """Сохраняет значения и продолжает диалог."""
         updates, errors = self._validate_updates(template, extracted)
         if not updates and not errors:
             self._clarify(session, reply)
+            if session.state == DialogState.REVIEW:
+                session.message += "\n" + self._review(session, template)
             return
+        changes = {key: session.values.get(key) for key, value in updates.items() if session.values.get(key) != value}
+        if changes:
+            session.changes = [*session.changes[-19:], changes]
         session.values.update(updates)
         self._next_question(session, template)
         if errors:
@@ -292,4 +436,8 @@ class DialogManager:
         session.candidates.clear()
         session.values.clear()
         session.initial_messages.clear()
-        session.message = "Создание документа отменено."
+        session.recent_messages.clear()
+        session.changes.clear()
+        session.routing_question = ""
+        session.paused = False
+        session.message = "Создание документа отменено. Можешь задать обычный вопрос."

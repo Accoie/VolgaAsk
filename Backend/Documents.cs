@@ -4,7 +4,8 @@ using System.Text.Json;
 namespace VolgaAsk;
 
 public record GeneratedFile(string Title, byte[] Content, string Preview);
-public record DocumentStep(string Answer, JsonElement Session, string State, GeneratedFile? File);
+public record DocumentStep(string Answer, JsonElement Session, string State, GeneratedFile? File,
+    string? Route = null, string? Query = null);
 public record ReviewReport(string Report);
 public record ReviewFailure(string Detail);
 public sealed class ReviewException(string message) : Exception(message);
@@ -12,12 +13,13 @@ public record ReviewPermission(bool AllowExternal);
 
 public sealed class Documents(IHttpClientFactory clients)
 {
-    public async Task<DocumentStep?> Advance(string question, string? draft, string mode, string? lastDocument, CancellationToken ct)
+    public async Task<DocumentStep?> Advance(string question, string? draft, string mode, string? lastDocument,
+        string history, string? choice, CancellationToken ct)
     {
         var session = draft == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(draft);
         using var client = clients.CreateClient("generator");
         var previous = lastDocument == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(lastDocument);
-        using var response = await client.PostAsJsonAsync("message", new { question, session, previous, mode }, ct);
+        using var response = await client.PostAsJsonAsync("message", new { question, session, previous, mode, history, choice }, ct);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<DocumentStep>(ct);
     }

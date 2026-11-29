@@ -25,3 +25,7 @@ class DialogSession:
     message: str = "Какое заявление нужно оформить?"
     output_path: Path | None = None
     initial_messages: list[str] = field(default_factory=list, repr=False)
+    recent_messages: list[str] = field(default_factory=list, repr=False)
+    changes: list[dict[str, FieldValue | None]] = field(default_factory=list, repr=False)
+    routing_question: str = ""
+    paused: bool = False

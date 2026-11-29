@@ -18,12 +18,15 @@ class Edit(BaseModel):
     end: int = Field(ge=0)
     component: str | None = None
     text: str = Field(default="", max_length=4000)
+    delete_paragraph: bool = Field(default=False, alias="deleteParagraph")
 
 
 def tokens(paragraph):
     """Читает текстовые узлы абзаца в порядке документа."""
     for node in paragraph.iter():
         if node.tag not in SPECIAL and node.tag != W + "t":
+            continue
+        if node.tag == W + "br" and node.get(W + "type") not in (None, "textWrapping"):
             continue
         if next(node.iterancestors(W + "p")) is paragraph:
             yield node, SPECIAL.get(node.tag, node.text or "")
@@ -43,9 +46,10 @@ def replace_range(paragraph, start, end, value):
             continue
         before = text[:max(0, start - left)]
         after = text[max(0, end - left):]
-        node.tag = W + "t"
-        node.text = before + ("" if inserted else value) + after
-        node.set(SPACE, "preserve")
+        if node.tag != W + "t":
+            node.tag = W + "t"
+            node.attrib.clear()
+        write_text(node, before + ("" if inserted else value) + after)
         inserted = True
     if start == end:
         insert_at(paragraph, nodes, start, value)
@@ -57,20 +61,29 @@ def insert_at(paragraph, nodes, position, value):
     for node, text in nodes:
         if node.tag == W + "t" and offset <= position <= offset + len(text):
             index = position - offset
-            node.text = text[:index] + value + text[index:]
-            node.set(SPACE, "preserve")
+            write_text(node, text[:index] + value + text[index:])
             return
         if position == offset:
             added = etree.Element(W + "t")
-            added.text = value
-            added.set(SPACE, "preserve")
             node.addprevious(added)
+            write_text(added, value)
             return
         offset += len(text)
     run = etree.SubElement(paragraph, W + "r")
     added = etree.SubElement(run, W + "t")
-    added.text = value
-    added.set(SPACE, "preserve")
+    write_text(added, value)
+
+
+def write_text(node, value):
+    """Сохраняет пробелы, табуляцию и переносы как элементы Word."""
+    for index, part in enumerate(re.split(r"([\t\n])", value)):
+        if index:
+            sibling = etree.Element(W + {"\t": "tab", "\n": "br"}.get(part, "t"))
+            node.addnext(sibling)
+            node = sibling
+        if node.tag == W + "t":
+            node.text = part
+            node.set(SPACE, "preserve")
 
 
 class WordForm:
@@ -101,22 +114,58 @@ class WordForm:
     def edit(self, edits, components):
         """Применяет правки сотрудника последовательно."""
         for edit in edits:
-            if edit.paragraph >= len(self.paragraphs):
+            if edit.paragraph >= len(self.paragraphs) or self.paragraphs[edit.paragraph].getparent() is None:
                 raise ValueError("Абзац изменился. Откройте шаблон заново.")
+            paragraph = self.paragraphs[edit.paragraph]
+            if edit.delete_paragraph:
+                self.delete_paragraph(paragraph)
+                continue
             value = edit.text
             if edit.component is not None:
                 if edit.component not in components:
                     raise ValueError("Неизвестный компонент.")
                 value = "{{ " + edit.component + " }}"
-            replace_range(self.paragraphs[edit.paragraph], edit.start, edit.end, value)
+            replace_range(paragraph, edit.start, edit.end, value)
+
+    @staticmethod
+    def delete_paragraph(paragraph):
+        """Удаляет абзац, оставляя обязательный абзац ячейки и границы секций."""
+        parent = paragraph.getparent()
+        properties = paragraph.find(W + "pPr")
+        keep_section = properties is not None and properties.find(W + "sectPr") is not None
+        keep_cell = parent.tag == W + "tc" and paragraph is parent[-1]
+        if keep_section or keep_cell:
+            for child in list(paragraph):
+                if child is not properties:
+                    paragraph.remove(child)
+        else:
+            parent.remove(paragraph)
+
+    def mark_layout(self):
+        """Помечает абзацы для привязки выделения к исходному DOCX."""
+        existing = (int(node.get(W + "id", "0")) for root in self.parts.values()
+                    for node in root.iter(W + "bookmarkStart"))
+        first_id = max(existing, default=0) + 1
+        for index, paragraph in enumerate(self.paragraphs):
+            if paragraph.getparent() is None:
+                continue
+            identifier = str(first_id + index)
+            start = etree.Element(W + "bookmarkStart", {W + "id": identifier, W + "name": f"va_edit_para_{index}"})
+            paragraph.insert(1 if len(paragraph) and paragraph[0].tag == W + "pPr" else 0, start)
+            etree.SubElement(paragraph, W + "bookmarkEnd", {W + "id": identifier})
 
     def keys(self):
         """Возвращает уникальные поля в порядке заполнения."""
-        return list(dict.fromkeys(key for block in self.blocks() for key in MARKER.findall(block["text"])))
+        return list(dict.fromkeys(key for paragraph in self.attached() for key in MARKER.findall(
+            "".join(value for _, value in tokens(paragraph)))))
+
+    def attached(self):
+        """Возвращает абзацы, которые входят в текущий документ."""
+        return (paragraph for root in self.parts.values() for paragraph in root.iter(W + "p"))
 
     def fill(self, values):
         """Подставляет данные в маркеры как обычный текст Word."""
-        for paragraph in self.paragraphs:
+        for paragraph in self.attached():
             text = "".join(value for _, value in tokens(paragraph))
             for match in reversed(list(MARKER.finditer(text))):
                 replace_range(paragraph, match.start(), match.end(), values[match[1]])

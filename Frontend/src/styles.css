@@ -237,6 +237,7 @@ label input, select { min-width: 0; padding: 10px; border: 1px solid #ccd4df; bo
 .preview-dialog iframe { flex: 1; border: 0; width: 100% }
 .paper { white-space: pre-wrap; font-family: Georgia, serif; padding: 22px; margin-top: 12px; background: #fafafa }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.intent-choices { margin-top: 12px }
 .greeting .actions { justify-content: center }
 .greeting .actions button { display: flex; flex-direction: column; align-items: center; gap: 12px; min-width: 190px; color: var(--blue); font-weight: 600 }
 .greeting-action-icon { width: 76px; height: 76px; object-fit: contain; filter: brightness(0) saturate(100%) invert(29%) sepia(83%) saturate(1372%) hue-rotate(204deg) brightness(92%) contrast(93%) }

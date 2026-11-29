@@ -2,11 +2,47 @@ import json
 import logging
 import re
 
+import regex
+from snowballstemmer import stemmer
+
 from ..errors import ProviderError
 from ..llm.base import BaseLLMProvider
 from ..templates.schemas import DocumentTemplate, TemplateField
 
 logger = logging.getLogger(__name__)
+
+
+def structured_correction(fields, values, message):
+    """Заменяет именованную часть значения по формату компонента."""
+    command = re.search(r"(?:\s+на\s+|\s*[:=]\s*)([^\n,]+)$", message, re.I)
+    if not command:
+        return {}
+    morph = stemmer("russian")
+    target = set(morph.stemWords(re.findall(r"\w+", message[:command.start()].casefold())))
+    replacement = command[1].strip().strip("«»\"")
+    matches = []
+    for field in fields:
+        value = values.get(field.key)
+        if not isinstance(value, str) or not field.constraints.pattern:
+            continue
+        try:
+            parsed = regex.fullmatch(field.constraints.pattern, value, timeout=0.05)
+        except (regex.error, TimeoutError):
+            continue
+        if not parsed:
+            continue
+        for part in parsed.groupdict():
+            if parsed[part] is not None and morph.stemWord(part.casefold()) in target:
+                start, end = parsed.span(part)
+                updated = value[:start] + replacement + value[end:]
+                expected = {**parsed.groupdict(), part: replacement}
+                try:
+                    check = regex.fullmatch(field.constraints.pattern, updated, timeout=0.05)
+                except (regex.error, TimeoutError):
+                    continue
+                if check and check.groupdict() == expected:
+                    matches.append((field.key, updated))
+    return dict(matches) if len(matches) == 1 else {}
 
 
 class FieldExtractor:
@@ -65,6 +101,24 @@ class FieldExtractor:
             logger.warning("В ответе модели присутствуют неизвестные поля")
             raise ProviderError("Модель вернула некорректный ответ. Повтори сообщение.")
         return {key: value for key, value in result.items() if self.is_quoted(value, message)}
+
+    def corrections(self, message, context, values, fields):
+        """Собирает правки с явным указанием заменяемого фрагмента."""
+        item = {"type": "object", "properties": {
+            "key": {"enum": [field.key for field in fields]},
+            "action": {"enum": ["set", "replace", "restore", "keep"]},
+            "old": {"type": ["string", "null"]}, "value": {"type": ["string", "null"]}},
+            "required": ["key", "action", "old", "value"], "additionalProperties": False}
+        result = self.provider.request_json(
+            "Выдели только явно запрошенные правки. set меняет значение целиком. "
+            "replace меняет только часть: old дословно из текущего значения, value дословно из новой реплики. "
+            "Например для «поменяй только имя на Пётр» найди имя в текущем значении, не меняй фамилию и отчество. "
+            "restore восстанавливает предыдущее значение, keep оставляет текущее. "
+            "Не переноси данные из контекста в value. Если правок нет, верни пустой массив. Контекст: " + context,
+            message, {"type": "object", "properties": {"edits": {"type": "array", "items": item}},
+                      "required": ["edits"]})
+        return [edit for edit in result.get("edits", []) if edit["key"] in {field.key for field in fields}
+                and (edit["action"] != "replace" or edit["key"] in values)]
 
     @staticmethod
     def _instruction(labels: dict[str, str], current: TemplateField | None) -> str:

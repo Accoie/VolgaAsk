@@ -13,7 +13,7 @@ from .llm.ollama import OllamaProvider
 from .rendering.renderer import DocumentRenderer
 from .templates.database import DbRegistry
 from .templates.resolver import TemplateResolver
-from .templates.schemas import DocumentTemplate
+from .templates.schemas import DocumentTemplate, TemplateChoice
 
 
 @dataclass
@@ -75,13 +75,14 @@ class DocumentGenerator:
             self.advance(session, message)
             return deepcopy(session)
 
-    def advance(self, session: DialogSession, message: str, *, revise: bool = False) -> None:
+    def advance(self, session: DialogSession, message: str, *, revise: bool = False,
+                suggested: TemplateChoice | None = None) -> None:
         """Продолжает сохранённый диалог."""
         try:
             if revise:
                 self._manager.revise(session, message)
             else:
-                self._manager.handle(session, message)
+                self._manager.handle(session, message, suggested)
         except DocumentError as error:
             session.message = str(error)
 

@@ -1,6 +1,8 @@
 import re
 from datetime import date, datetime
 
+import regex
+
 from ..errors import FieldError
 from ..templates.schemas import DocumentTemplate, FieldValue, TemplateField
 
@@ -25,7 +27,17 @@ class FieldValidator:
         if not isinstance(value, str):
             raise FieldError("Введи текст.")
         if field.key == "study_form" and text.casefold() not in {"очной", "очно-заочной", "заочной"}:
-            return cls.study_form(text) or text
+            text = cls.study_form(text) or text
+        cls._bounds(field, len(text))
+        if field.constraints.pattern:
+            try:
+                matched = regex.fullmatch(field.constraints.pattern, text, timeout=0.05)
+            except (TimeoutError, regex.error):
+                matched = None
+            if not matched:
+                raise FieldError(field.validation_hint or "Значение не соответствует формату поля.")
+        if field.options:
+            return cls._choice(field, text)
         return text
 
     @staticmethod
@@ -58,12 +70,18 @@ class FieldValidator:
             number = int(text)
         except ValueError:
             raise FieldError("Слишком длинное число.") from None
+        FieldValidator._bounds(field, number)
+        return number
+
+    @staticmethod
+    def _bounds(field: TemplateField, number: int) -> None:
+        """Проверяет диапазон числа или длины текста."""
+        label = "значение" if field.type == "integer" else "число символов"
         bounds = field.constraints
         if bounds.min is not None and number < bounds.min:
-            raise FieldError(f"Минимальное значение — {bounds.min}.")
+            raise FieldError(f"Минимальное {label} — {bounds.min}.")
         if bounds.max is not None and number > bounds.max:
-            raise FieldError(f"Максимальное значение — {bounds.max}.")
-        return number
+            raise FieldError(f"Максимальное {label} — {bounds.max}.")
 
     @staticmethod
     def _date(text: str) -> str:

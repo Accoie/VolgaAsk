@@ -10,7 +10,10 @@ public record CreateAccount(string Login, string Name, string Password, [Require
 public record ChangeRole([Required] Role? Role);
 public record Ask([Required, MaxLength(4000)] string Question,
     [RegularExpression("^(auto|document|question)$")] string Mode = "auto",
-    Guid? ReviseFile = null);
+    Guid? ReviseFile = null,
+    [RegularExpression("^(document|question)$")] string? Choice = null);
+public record ChatTurn(long Id, Guid ChatId, string Question, string Answer, Guid? FileId,
+    string? DocumentTitle, string? Preview, string? Report, bool AwaitingConfirmation, bool AwaitingIntent);
 public record AccountInfo(Guid Id, string Login, string Name, Role Role);
 public record ChatInfo(Guid Id, string Title, DateTime UpdatedAt);
 public record RagEvent(string Type, string Text = "");

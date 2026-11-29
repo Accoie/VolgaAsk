@@ -2,7 +2,8 @@ export type Role = 'User' | 'Employee' | 'Admin'
 export type Account = { id: string; login: string; name: string; role: Role }
 export type Chat = { id: string; title: string; updatedAt: string }
 export type Turn = { question: string; answer: string; fileId?: string; documentTitle?: string;
-  preview?: string; report?: string; awaitingConfirmation?: boolean }
+  preview?: string; report?: string; awaitingConfirmation?: boolean; awaitingIntent?: boolean }
+export type IntentChoice = 'document' | 'question'
 export const roles: Record<Role, string> = { User: 'Пользователь', Employee: 'Сотрудник', Admin: 'Администратор' }
 
 export function post(body?: unknown): RequestInit {
@@ -30,7 +31,7 @@ export async function api(path: string, options?: RequestInit): Promise<unknown>
   return text ? JSON.parse(text) : undefined
 }
 
-export async function stream(id: string, input: { question: string; mode: string; reviseFile?: string },
+export async function stream(id: string, input: { question: string; mode: string; reviseFile?: string; choice?: IntentChoice },
   token: (s: string) => void, status: (s: string) => void, signal: AbortSignal) {
   const response = await request(`chats/${id}/messages`, { ...post(input), signal })
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()

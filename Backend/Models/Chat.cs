@@ -11,6 +11,8 @@ public sealed class Chat
 
     public static Chat Start(Guid owner) => new() { OwnerId = owner };
 
+    public void CancelDraft() => Draft = null;
+
     public string RecentHistory()
     {
         var history = string.Join("\n", Turns.OrderBy(x => x.Id)
@@ -50,7 +52,7 @@ public sealed class Turn
 
     public void RecordStep(DocumentStep step, Guid? fileId)
     {
-        AwaitingConfirmation = step.State == "REVIEW";
+        AwaitingConfirmation = step.State == "REVIEW" && step.Route == null;
         FileId = fileId;
         DocumentTitle = step.File?.Title;
         Preview = step.File?.Preview;

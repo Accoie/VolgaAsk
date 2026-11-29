@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { api, post, roles, stream, type Account, type Chat, type Turn } from './api'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { api, post, roles, stream, type Account, type Chat, type IntentChoice, type Turn } from './api'
 import { Brand } from './Brand'
 import { Management } from './Management'
 import { DocumentManagement } from './DocumentManagement'
@@ -81,24 +81,28 @@ export function Workspace({ account, signedOut, themeToggle }: {
     }
   }
 
-  async function send(e: FormEvent) {
-    e.preventDefault()
-    const question = draft.trim()
+  async function send(question: string, choice?: IntentChoice) {
     if (!question || busy) return
-    setBusy(true); setError(''); setDraft(''); setPending({ question, answer: '' })
+    setBusy(true); setError(''); setPending({ question, answer: '' })
+    if (!choice) setDraft('')
     const controller = new AbortController()
     active.current = controller
     let answer = ''
     try {
       const chatId = id || (await api<Chat>('chats', post())).id
       setId(chatId)
-      await stream(chatId, { question, mode, reviseFile: revision?.fileId }, token => {
+      const input = choice ? { question, mode: 'auto', choice } : { question, mode, reviseFile: revision?.fileId }
+      await stream(chatId, input, token => {
         answer += token
         setPending({ question, answer })
       }, setStatus, controller.signal)
       setTurns(await api<Turn[]>(`chats/${chatId}/messages`))
       setRevision(null); setMode('auto')
-    } catch (e) { setError((e as Error).message); setDraft(question) }
+    } catch (e) {
+      setError((e as Error).message)
+      if (choice && id) setTurns(await api<Turn[]>(`chats/${id}/messages`).catch(() => turns))
+      if (!choice) setDraft(question)
+    }
     finally {
       setStatus(''); setPending(null); active.current = null
       await refresh().catch(e => setError(e.message))
@@ -145,6 +149,11 @@ export function Workspace({ account, signedOut, themeToggle }: {
           <div className="thread">{[...turns, ...(pending ? [pending] : [])].map((t, i) =>
           <article key={i}><div className="question">{t.question}</div><div className="answer">
             {t.answer && <MarkdownText text={t.answer} />}
+            {t.awaitingIntent && i === turns.length - 1 && !pending &&
+              <div className="actions intent-choices" role="group" aria-label="Уточнение сценария">
+                <button type="button" disabled={busy} onClick={() => send('Оформить документ', 'document')}>Оформить документ</button>
+                <button type="button" disabled={busy} onClick={() => send('Получить справочный ответ', 'question')}>Получить справочный ответ</button>
+              </div>}
             {t === pending && <div className="loading" role="status">
               <span className="spinner" aria-hidden="true" />
               {status || (t.answer ? 'Продолжаю ответ…' : 'Думаю…')}
@@ -154,7 +163,7 @@ export function Workspace({ account, signedOut, themeToggle }: {
             }} />}
           </div></article>)}<div ref={end} /></div>}
         </section><div className="compose-area"><div className="compose">{error && <p role="alert">{error}</p>}
-          <form onSubmit={send}>
+          <form onSubmit={e => { e.preventDefault(); void send(draft.trim()) }}>
             {revision && <small>Доработка · {revision.documentTitle}</small>}
             <textarea ref={composer} aria-label="Сообщение" value={draft} maxLength={4000}
             placeholder={revision ? 'Что нужно исправить в документе?' : 'Напишите сообщение…'} rows={2}

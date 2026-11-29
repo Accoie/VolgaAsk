@@ -1,5 +1,8 @@
+import json
 import os
 import re
+from functools import cache
+from importlib.resources import files
 from uuid import uuid4
 
 import psycopg
@@ -86,22 +89,38 @@ def initialize(directory):
 def components(db):
     """Загружает библиотеку компонентов."""
     rows = db.execute("SELECT key,definition FROM form_components ORDER BY definition->>'label',key")
-    return {row["key"]: row["definition"] for row in rows}
+    return {row["key"]: with_constraints(row["definition"]) for row in rows}
 
 
-def create_component(db, label, required, question):
+def create_component(db, field):
     """Создаёт общее поле с независимым ключом."""
     key = "field_" + uuid4().hex
-    definition = dict(key=key, type="string", label=label, required=required, question=question)
+    definition = dict(key=key, **field)
     db.execute("INSERT INTO form_components VALUES (%s,%s)", (key, Jsonb(definition)))
     return definition
 
 
 def bindings(db, template_id, revision):
     """Возвращает настройки полей конкретной версии."""
-    return db.execute("""SELECT component_key,overrides,definition || overrides AS field
+    rows = db.execute("""SELECT component_key,overrides,definition || overrides AS field
         FROM form_template_components JOIN form_components ON key=component_key
         WHERE template_id=%s AND revision=%s ORDER BY position""", (template_id, revision)).fetchall()
+    return [dict(row, field=with_constraints(row["field"])) for row in rows]
+
+
+@cache
+def bundled_constraints():
+    """Читает правила штатных полей."""
+    return json.loads(files("volgaask_document_templates").joinpath("constraints.json").read_text(encoding="utf-8"))
+
+
+def with_constraints(definition):
+    """Дополняет старые определения правилами из каталога."""
+    constraints = definition.get("constraints", {})
+    fallback = bundled_constraints().get(definition["key"])
+    if fallback and definition["type"] == "string" and "pattern" not in constraints:
+        return dict(definition, constraints={**fallback, **constraints})
+    return definition
 
 
 class DbRegistry:

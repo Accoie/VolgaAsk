@@ -24,11 +24,24 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
     }
 
     [HttpGet("{id:guid}/messages")]
-    public async Task<ActionResult<List<Turn>>> History(Guid id, CancellationToken ct)
+    public async Task<ActionResult<List<ChatTurn>>> History(Guid id, CancellationToken ct)
     {
-        if (!await Owned.AnyAsync(x => x.Id == id, ct))
+        var chat = await Owned.Where(x => x.Id == id).Select(x => new { x.Draft }).SingleOrDefaultAsync(ct);
+        if (chat is null)
             return NotFound();
-        return await db.Turns.Where(x => x.ChatId == id).OrderBy(x => x.Id).ToListAsync(ct);
+        var turns = await db.Turns.Where(x => x.ChatId == id).OrderBy(x => x.Id).ToListAsync(ct);
+        var awaitingIntent = AwaitingIntent(chat.Draft);
+        return turns.Select((t, i) => new ChatTurn(t.Id, t.ChatId, t.Question, t.Answer, t.FileId,
+            t.DocumentTitle, t.Preview, t.Report, t.AwaitingConfirmation, awaitingIntent && i == turns.Count - 1)).ToList();
+    }
+
+    private static bool AwaitingIntent(string? draft)
+    {
+        if (draft is null) return false;
+        using var session = JsonDocument.Parse(draft);
+        return session.RootElement.ValueKind == JsonValueKind.Object &&
+            session.RootElement.TryGetProperty("routing_question", out var query) &&
+            query.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(query.GetString());
     }
 
     [HttpPost("{id:guid}/messages"), Produces("text/event-stream")]
@@ -46,6 +59,10 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
         var question = input.Question.Trim();
         var draft = chat.Draft;
         var mode = input.Mode;
+        var awaitingIntent = AwaitingIntent(draft);
+        if (input.Choice != null && (!awaitingIntent || input.ReviseFile.HasValue))
+            return new ContentResult { StatusCode = StatusCodes.Status409Conflict, ContentType = "text/plain; charset=utf-8",
+                Content = "Уточнение уже завершено." };
         if (input.ReviseFile.HasValue)
         {
             draft = await db.Turns.Where(t => t.ChatId == id && t.FileId == input.ReviseFile)
@@ -61,12 +78,17 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
         var committed = false;
         try
         {
-            var previous = draft == null && mode == "auto"
+            var previous = mode == "auto"
                 ? await db.Turns.Where(t => t.ChatId == id && t.FileId != null).OrderByDescending(t => t.Id)
                     .Select(t => t.Revision).FirstOrDefaultAsync(ct) : null;
-            var step = mode == "question" ? null : await documents.Advance(question, draft, mode, previous, timeout.Token);
-            var answer = step?.Answer ?? await StreamAnswer(question, chat, timeout.Token);
-            if (step?.State == "REVIEW")
+            var skipGenerator = mode == "question" && !awaitingIntent;
+            var step = skipGenerator ? null :
+                await documents.Advance(question, draft, mode, previous, chat.RecentHistory(), input.Choice, timeout.Token);
+            if (skipGenerator)
+                chat.CancelDraft();
+            var useRag = step == null || step.Route == "question";
+            var answer = useRag ? await StreamAnswer(step?.Query ?? question, chat, timeout.Token) : step!.Answer;
+            if (!useRag && step?.State == "REVIEW" && step.Route == null)
                 answer += "\n\nПосле подтверждения обезличенная копия пройдёт проверку в GigaChat.";
             if (step?.File is { } file)
             {
@@ -79,7 +101,7 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
             committed = true;
             if (fileId.HasValue)
                 await ReviewGenerated(turn);
-            else if (step != null)
+            else if (!useRag)
                 await Emit("token", answer, ct);
             await Emit("done", "", ct);
         }
