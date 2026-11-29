@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, post } from './api'
+import { DocumentListSkeleton, ExpandableTitle } from './DocumentList'
 
 type Entry = { id: string; title: string; filename: string; date?: string; status: string; errorCode?: string; ocrApplied: boolean }
 type Candidate = { title: string; filename: string; url: string; checksum?: string; inLibrary: boolean; otherCopy: boolean }
 type Catalog = { documents: Candidate[]; sync?: { refreshed?: string; error?: string } }
+const titleCollator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true })
 const states: Record<string, string> = {
   queued: 'В очереди', indexing: 'Обрабатывается', ready: 'В базе', deleting: 'Удаляется', failed: 'Не добавлен'
 }
@@ -28,13 +30,14 @@ function EyeIcon() {
 }
 
 export function KnowledgeBase() {
-  const [tab, setTab] = useState<'library' | 'portal'>('library')
+  const [tab, setTab] = useState<'library' | 'portal' | 'all'>('library')
   const [entries, setEntries] = useState<Entry[]>([])
   const [catalog, setCatalog] = useState<Catalog>({ documents: [] })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState('')
   const [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(true)
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const [docs, portal] = await Promise.all([
       api<Entry[]>('kb/documents', { signal }), api<Catalog>('kb/catalog', { signal })
@@ -50,10 +53,12 @@ export function KnowledgeBase() {
       while (!signal.aborted) {
         try {
           await refresh(signal)
+          setLoading(false)
           await api('kb/changes', { signal })
         } catch (err) {
           if (signal.aborted) return
           setError((err as Error).message)
+          setLoading(false)
           await new Promise(resolve => setTimeout(resolve, 5000))
         }
       }
@@ -83,50 +88,78 @@ export function KnowledgeBase() {
   const query = search.trim().toLocaleLowerCase()
   const filteredEntries = entries.filter(doc =>
     `${doc.title} ${doc.filename}`.toLocaleLowerCase().includes(query))
+    .sort((a, b) => titleCollator.compare(a.title, b.title) || titleCollator.compare(a.filename, b.filename))
   const filteredCandidates = catalog.documents.filter(doc =>
     `${doc.title} ${doc.filename}`.toLocaleLowerCase().includes(query))
+    .sort((a, b) => titleCollator.compare(a.title, b.title) || titleCollator.compare(a.filename, b.filename))
+  const portalCandidates = filteredCandidates.filter(doc => !doc.inLibrary)
+  const allItems: (Entry | Candidate)[] = [...filteredEntries, ...portalCandidates]
+    .sort((a, b) => titleCollator.compare(a.title, b.title) || titleCollator.compare(a.filename, b.filename))
+  const entryRow = (doc: Entry) => <div className="row kb-entry-row" key={'library:' + doc.id}>
+    <div className="kb-entry-content">
+      <ExpandableTitle title={doc.title} />
+      <small>{doc.filename} · {doc.date || 'Дата не указана'} · <span className={doc.status === 'ready' ? 'kb-ready-status' : undefined}>
+        {states[doc.status]}</span>
+        {doc.ocrApplied && ' · Текст распознан'}</small>
+      {doc.errorCode && <p role="alert">{errors[doc.errorCode] || 'Не удалось обработать документ.'}</p>}
+    </div>
+    <div className="actions kb-entry-actions">{doc.status === 'ready' && <a className="kb-preview-link"
+      href={'/api/kb/documents/' + doc.id + '/file'} target="_blank" rel="noreferrer"
+      aria-label={`Просмотреть документ: ${doc.title}`} title="Просмотреть документ"><EyeIcon /></a>}
+      {['ready', 'failed'].includes(doc.status) && (removing === doc.id ? <>
+        <button disabled={busy} onClick={() => void change(async () => {
+          await api('kb/documents/' + doc.id, { method: 'DELETE' }); setRemoving('')
+        })}>Подтвердить удаление</button><button onClick={() => setRemoving('')}>Отмена</button></> :
+        <button onClick={() => setRemoving(doc.id)}>Удалить</button>)}</div>
+  </div>
+  const candidateRow = (doc: Candidate) => <div className="row kb-entry-row" key={'portal:' + doc.url}>
+    <div className="kb-entry-content">
+      <div className="kb-document-title"><ExpandableTitle title={doc.title} />
+        <a className="kb-preview-link" href={doc.url} target="_blank" rel="noreferrer"
+          aria-label={`Просмотреть документ: ${doc.title}`} title="Просмотреть документ"><EyeIcon /></a>
+      </div>
+      <small>{doc.filename}</small>
+      {doc.otherCopy && <small>В базе есть другая копия с таким именем или источником.</small>}
+      <button className="kb-add-button" disabled={busy || !doc.checksum}
+        onClick={() => void change(async () => {
+          await api('kb/import', post({ url: doc.url, checksum: doc.checksum }))
+          setTab('library')
+        })}>{doc.checksum ? 'Добавить' : 'PDF не проверен'}</button>
+    </div>
+  </div>
+  const libraryList = loading ? <DocumentListSkeleton /> : filteredEntries.length
+    ? filteredEntries.map(entryRow)
+    : <p>{entries.length ? 'Документы не найдены.' : 'Документов пока нет.'}</p>
+  const portalList = loading ? <DocumentListSkeleton /> : portalCandidates.length
+    ? portalCandidates.map(candidateRow)
+    : <p>{!catalog.documents.length ? 'Каталог портала пока не загружен.' : 'Все документы уже добавлены.'}</p>
+  const allList = loading ? <DocumentListSkeleton /> : allItems.length
+    ? allItems.map(doc => 'url' in doc ? candidateRow(doc) : entryRow(doc))
+    : <p>{!entries.length && !catalog.documents.length ? 'Документов пока нет.' : 'Документы не найдены.'}</p>
 
   return <section className="kb">
     <div className="actions"><button aria-pressed={tab === 'library'} onClick={() => setTab('library')}>В базе</button>
-      <button aria-pressed={tab === 'portal'} onClick={() => setTab('portal')}>Доступные с портала</button></div>
+      <button aria-pressed={tab === 'portal'} onClick={() => setTab('portal')}>Доступные с портала</button>
+      <button aria-pressed={tab === 'all'} onClick={() => setTab('all')}>Все</button></div>
     <input className="kb-search" type="search" aria-label="Поиск по документам"
       placeholder="Поиск по названию или имени файла" value={search}
       onChange={event => setSearch(event.target.value)} />
     {error && <p role="alert">{error}</p>}
-    {tab === 'library' ? <>
+    {(tab === 'library' || tab === 'all') && <>
       <details><summary>Загрузить свой PDF</summary><form onSubmit={upload}>
         <label>Официальное название<input name="title" maxLength={500} required /></label>
         <label>Дата документа<input name="date" type="date" required /></label>
         <label>Файл PDF до 48 МБ<input name="file" type="file" accept=".pdf,application/pdf" required /></label>
         <button className="primary" disabled={busy}>Добавить в очередь</button></form></details>
-      {!entries.length ? <p>Документов пока нет.</p> : !filteredEntries.length ? <p>Документы не найдены.</p> : null}
-      {filteredEntries.map(doc => <div className="row" key={doc.id}><div><strong>{doc.title}</strong>
-        <small>{doc.filename} · {doc.date || 'Дата не указана'} · {states[doc.status]}
-          {doc.ocrApplied && ' · Текст распознан'}</small>
-        {doc.errorCode && <p role="alert">{errors[doc.errorCode] || 'Не удалось обработать документ.'}</p>}</div>
-        <div className="actions">{doc.status === 'ready' && <a className="kb-preview-link"
-          href={'/api/kb/documents/' + doc.id + '/file'} target="_blank" rel="noreferrer"
-          aria-label={`Просмотреть документ: ${doc.title}`} title="Просмотреть документ"><EyeIcon /></a>}
-          {['ready', 'failed'].includes(doc.status) && (removing === doc.id ? <>
-            <button disabled={busy} onClick={() => void change(async () => {
-              await api('kb/documents/' + doc.id, { method: 'DELETE' }); setRemoving('')
-            })}>Подтвердить удаление</button><button onClick={() => setRemoving('')}>Отмена</button></> :
-            <button onClick={() => setRemoving(doc.id)}>Удалить</button>)}</div></div>)}
-    </> : <>
+    </>}
+    {tab === 'library' && libraryList}
+    {tab === 'portal' && <>
       {catalog.sync?.error && <p role="status">{catalog.sync.error}</p>}
-      {!catalog.documents.length ? <p>Каталог портала пока не загружен.</p> : !filteredCandidates.length ? <p>Документы не найдены.</p> : null}
-      {filteredCandidates.map(doc => <div className="row" key={doc.url}><div><div className="kb-document-title"><strong>{doc.title}</strong>
-        <a className="kb-preview-link" href={doc.url} target="_blank" rel="noreferrer"
-          aria-label={`Просмотреть документ: ${doc.title}`} title="Просмотреть документ">
-          <EyeIcon />
-        </a>
-      </div>
-        <small>{doc.filename}</small>{doc.otherCopy && !doc.inLibrary && <small>В базе есть другая копия с таким именем или источником.</small>}</div>
-        {doc.inLibrary ? <small>Уже добавлен</small> : <button disabled={busy || !doc.checksum}
-          onClick={() => void change(async () => {
-            await api('kb/import', post({ url: doc.url, checksum: doc.checksum }))
-            setTab('library')
-          })}>{doc.checksum ? 'Добавить' : 'PDF не проверен'}</button>}</div>)}
+      {portalList}
+    </>}
+    {tab === 'all' && <>
+      {catalog.sync?.error && <p role="status">{catalog.sync.error}</p>}
+      {allList}
     </>}
   </section>
 }

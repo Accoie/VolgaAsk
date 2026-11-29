@@ -77,6 +77,7 @@ export function TemplateEditor({ initial, close }: { initial: EditorData; close:
   const [layoutEdits, setLayoutEdits] = useState<WordEdit[]>([])
   const [selection, setSelection] = useState<WordSelection>()
   const [fieldForm, setFieldForm] = useState('')
+  const [componentSearch, setComponentSearch] = useState('')
   const [configured, setConfigured] = useState<Record<string, Component>>({})
   const [layout, setLayout] = useState<{ file: Blob; blocks: string[] }>()
   const [preview, setPreview] = useState('')
@@ -86,6 +87,9 @@ export function TemplateEditor({ initial, close }: { initial: EditorData; close:
   const edits = history.slice(0, cursor)
   const blocks = paragraphs(initial.blocks, edits)
   const components = new Map(fields.map(field => [field.key, configured[field.key] ?? field]))
+  const componentQuery = componentSearch.trim().toLocaleLowerCase()
+  const visibleComponents = Array.from(components.values()).filter(field =>
+    `${field.label} ${field.key} ${field.question || ''}`.toLocaleLowerCase().includes(componentQuery))
   const used = new Set(blocks.flatMap(block => Array.from(block.text.matchAll(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g), m => m[1])))
   const prefix = 'templates/' + initial.id
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
@@ -156,12 +160,15 @@ export function TemplateEditor({ initial, close }: { initial: EditorData; close:
         <p>Нажмите на текст, чтобы редактировать или вставить компонент. Выделите текст, чтобы заменить его компонентом.</p>
         {fieldForm ? <ComponentForm key={fieldForm} initial={components.get(fieldForm)} save={saveField}
           cancel={() => setFieldForm('')} /> : <button onClick={() => setFieldForm('new')}>＋ Создать компонент</button>}
-        <div className="component-list">{Array.from(components.values()).map(field => <div className="component-row" key={field.key}>
+        <label className="component-search">Поиск компонентов<input type="search" placeholder="По названию или ключу"
+          value={componentSearch} onChange={event => setComponentSearch(event.target.value)} /></label>
+        <div className="component-list">{visibleComponents.length ? visibleComponents.map(field => <div className="component-row" key={field.key}>
           <button disabled={!selection}
-          onMouseDown={e => e.preventDefault()} onClick={() => selection && apply({ ...selection, text: '', component: field.key })}>
-          <span>{field.label}<small>{field.required ? 'Обязательное' : 'Необязательное'}</small></span><b>＋</b>
-        </button>{used.has(field.key) && <button className="configure-field" title="Настроить поле в этом шаблоне"
-          aria-label={'Настроить поле «' + field.label + '»'} onClick={() => setFieldForm(field.key)}>⚙</button>}</div>)}</div>
+            onMouseDown={e => e.preventDefault()} onClick={() => selection && apply({ ...selection, text: '', component: field.key })}>
+            <span>{field.label}<small>{field.required ? 'Обязательное' : 'Необязательное'}</small></span><b>＋</b>
+          </button>{used.has(field.key) && <button className="configure-field" title="Настроить поле в этом шаблоне"
+            aria-label={'Настроить поле «' + field.label + '»'} onClick={() => setFieldForm(field.key)}>⚙</button>}</div>)
+          : <p>{components.size ? 'Компоненты не найдены.' : 'Компонентов пока нет.'}</p>}</div>
       </section></div>
     {preview && <DocumentPreview pdfUrl={preview} title={title} close={() => setPreview('')} />}
   </main>
