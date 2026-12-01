@@ -1,17 +1,17 @@
 # VolgaAsk DocumentGenerator
 
-Приложение на Python 3.11+ для заполнения опубликованных бланков Волгатеха. Шаблоны, компоненты и вопросы хранятся в PostgreSQL. Для поиска по смыслу и разбора свободных ответов используется локальная Ollama.
+Приложение на Python 3.11+ для заполнения опубликованных бланков Волгатеха. Шаблоны, компоненты и вопросы хранятся в PostgreSQL. Для поиска по смыслу и разбора свободных ответов используется API Волгатеха.
 
 ## Запуск в PowerShell
 
-Из корня VolgaAsk можно запустить генератор вместе с его базой и локальной моделью, а затем открыть диалог в терминале.
+Из корня VolgaAsk можно запустить генератор вместе с его базой, а затем открыть диалог в терминале.
 
 ```powershell
 docker compose up -d --build generator
 docker compose exec generator python -m document_generator.cli
 ```
 
-При запуске CLI на хосте установите пакет и задайте `TEMPLATE_DSN`, `PGPASSWORD`, `OLLAMA_HOST`, `OLLAMA_MODEL` и `DOCUMENT_OUTPUT_DIR` в `.env` по образцу `.env.example`. CLI использует тот же каталог, который инициализирует сервис генератора.
+Для запуска CLI на хосте установите пакеты из корня VolgaAsk командой `python -m pip install -e ./llm -e ./DocumentGenerator`. Из этой же папки запускайте `python -m document_generator.cli`. Задайте `TEMPLATE_DSN`, `PGPASSWORD` и `VOLGATECH_API_KEY` в корневом `.env`. CLI использует тот же каталог, который инициализирует сервис генератора.
 
 ## Заполнение заявления
 
@@ -48,4 +48,4 @@ print(session.message)
 
 При первом запуске API переносит прежние DOCX и поля из `schema.json` в таблицы `form_templates`, `form_versions`, `form_components` и `form_template_components`. Новые версии сотрудники собирают в разделе «Управление документами → Шаблоны документов». Сохранённая версия доступна новым диалогам сразу. Начатые заявления продолжают использовать выбранную версию. Одинаковый компонент может встречаться в нескольких местах бланка, заявитель вводит его значение один раз.
 
-Вместо Ollama можно передать в `DocumentGenerator(provider=...)` реализацию `BaseLLMProvider` с методом `request_json`.
+Для подмены провайдера в тестах передайте в `DocumentGenerator(provider=...)` реализацию `BaseLLMProvider` с методом `request_json`.

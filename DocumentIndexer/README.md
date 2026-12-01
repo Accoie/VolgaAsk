@@ -11,7 +11,7 @@ docker compose build kb-init
 docker compose up -d document-indexer
 ```
 
-`kb-init` создаёт схему и регистрирует исходные PDF. Воркер использует тот же образ, PostgreSQL с pgvector и локальную Ollama. Образ можно собрать отдельно командой `docker build -t volgaask-document-indexer ./DocumentIndexer`.
+`kb-init` создаёт схему и регистрирует исходные PDF. Воркер использует тот же образ, PostgreSQL с pgvector и DeepSeek на API Волгатеха для проверки выборки текста. Образ можно собрать командой `docker compose build kb-init`.
 
 ## Локальное окружение Python
 
@@ -23,4 +23,4 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install .
 ```
 
-В VS Code выберите `DocumentIndexer/.venv/Scripts/python.exe` через **Python: Select Interpreter**. Для запуска воркера на хосте задайте `DATABASE_URL`, `KB_DSN`, `PGPASSWORD` и `OLLAMA_HOST`, затем выполните `python worker.py init` и `python worker.py` в этом окружении. Для сканов на хосте также нужны OCRmyPDF и русский Tesseract. В Docker они установлены в образе.
+В VS Code выберите `DocumentIndexer/.venv/Scripts/python.exe` через **Python: Select Interpreter**. Для запуска воркера на хосте задайте `DATABASE_URL`, `KB_DSN`, `PGPASSWORD` и `VOLGATECH_API_KEY`, затем выполните `python worker.py init` и `python worker.py` в этом окружении. Для сканов на хосте также нужны OCRmyPDF и русский Tesseract. В Docker они установлены в образе.
