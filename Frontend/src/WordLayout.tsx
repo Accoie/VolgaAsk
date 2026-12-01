@@ -180,7 +180,7 @@ export function WordLayout({ file, blocks, labels, select, change }: Props) {
       onLoad={() => setReady(true)}
       srcDoc={`<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline'">
-        <style>body{margin:0;background:#e2e8f0;color:#191e28}.word-component{background:#dbe9ff;color:#194eb6;border-radius:3px}
+        <style>body{margin:0;background:#e2e8f0;color:#191e28}.word-component{background:#e7e7f2;color:#404080;border-radius:3px}
         p[data-paragraph]{cursor:text}p[contenteditable]:focus{outline:none}</style><body></body>`} />
   </>
 }

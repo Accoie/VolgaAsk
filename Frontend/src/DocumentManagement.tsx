@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { api, post } from './api'
 import { KnowledgeBase } from './KnowledgeBase'
 import { TemplateEditor, type EditorData } from './TemplateEditor'
-import { DocumentListSkeleton, ExpandableTitle } from './DocumentList'
+import { DocumentAction, DocumentListSkeleton, DocumentRow } from './DocumentList'
 import './templates.css'
 
 type Template = { id: string; title: string; filename: string; revision: number }
@@ -26,85 +26,139 @@ export function DocumentManagement({ back }: { back: () => void }) {
   </main>
 }
 
+function useTemplateList<T>(path: string, enabled = true) {
+  const [items, setItems] = useState<T[]>()
+  const [error, setError] = useState('')
+  const [refresh, setRefresh] = useState(0)
+  useEffect(() => {
+    if (!enabled) return
+    const controller = new AbortController()
+    api<T[]>(path, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setItems(data) })
+      .catch(e => { if (!controller.signal.aborted) setError((e as Error).message) })
+    return () => controller.abort()
+  }, [path, enabled, refresh])
+  return {
+    items: items ?? [],
+    loading: items === undefined && !error,
+    error,
+    retry: () => { setError(''); setRefresh(value => value + 1) },
+  }
+}
+
 function TemplateLibrary({ edit }: { edit: (data: EditorData) => void }) {
   const [view, setView] = useState<'library' | 'portal' | 'all'>('library')
-  const [library, setLibrary] = useState<Template[]>([])
-  const [sources, setSources] = useState<Source[]>([])
+  const [portalRequested, setPortalRequested] = useState(false)
   const [search, setSearch] = useState('')
-  const [refresh, setRefresh] = useState(0)
-  const [loading, setLoading] = useState(true)
   const [opening, setOpening] = useState(false)
+  const [removing, setRemoving] = useState('')
   const [error, setError] = useState('')
-  useEffect(() => {
-    const controller = new AbortController()
-    const options = { signal: controller.signal }
-    setLoading(true); setError('')
-    const failures: string[] = []
-    Promise.all([
-      api<Template[]>('templates', options).then(setLibrary)
-        .catch(e => { if (!options.signal.aborted) failures.push((e as Error).message) }),
-      api<Source[]>('templates/catalog', options).then(setSources)
-        .catch(e => { if (!options.signal.aborted) failures.push((e as Error).message) })
-    ]).then(() => {
-      if (!options.signal.aborted && failures.length) setError(failures.join(' · '))
-    })
-      .finally(() => { if (!options.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [refresh])
+  const library = useTemplateList<Template>('templates')
+  const portal = useTemplateList<Source>('templates/catalog', portalRequested)
+  const visibleLists = view === 'all' ? [library, portal] : [view === 'library' ? library : portal]
+  const loading = visibleLists.some(list => list.loading)
 
-  async function open(id: string, source?: Source) {
+  function selectView(next: typeof view) {
+    setView(next)
+    if (next !== 'library') setPortalRequested(true)
+  }
+
+  async function change(action: () => Promise<void>) {
+    if (opening) return
     setOpening(true); setError('')
-    try {
+    try { await action() }
+    catch (e) { setError((e as Error).message) }
+    finally { setOpening(false) }
+  }
+
+  function open(id: string, source?: Source) {
+    return change(async () => {
       if (source && !source.template) {
         id = (await api<{ id: string }>(`templates/catalog/${source.id}/import`, post())).id
+        refreshLists()
       }
       edit(await api<EditorData>(`templates/${id}/editor`))
-    } catch (e) { setError((e as Error).message) }
-    finally { setOpening(false) }
+    })
+  }
+
+  function refreshLists() {
+    library.retry()
+    if (portalRequested) portal.retry()
+  }
+
+  function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const body = new FormData(form)
+    void change(async () => {
+      await api('templates/upload', { method: 'POST', body })
+      form.reset()
+      setSearch('')
+      setView('library')
+      refreshLists()
+    })
+  }
+
+  function remove(id: string) {
+    return change(async () => {
+      await api(`templates/${id}`, { method: 'DELETE' })
+      setRemoving('')
+      refreshLists()
+    })
   }
 
   const query = search.trim().toLocaleLowerCase()
   const matchesSearch = (item: Template | Source) =>
     (item.title + ' ' + item.filename).toLocaleLowerCase().includes(query)
-  const libraryItems: TemplateListItem[] = library.filter(matchesSearch)
+  const libraryItems: TemplateListItem[] = library.items.filter(matchesSearch)
     .map(item => ({ kind: 'library', item }))
-  const portalItems: TemplateListItem[] = sources.filter(item => !item.template && matchesSearch(item))
+  const portalItems: TemplateListItem[] = portal.items.filter(item => !item.template && matchesSearch(item))
     .map(item => ({ kind: 'catalog', item }))
   const items = (view === 'library' ? libraryItems : view === 'portal' ? portalItems : [...libraryItems, ...portalItems])
     .sort((a, b) => titleCollator.compare(a.item.title, b.item.title) ||
       titleCollator.compare(a.item.filename, b.item.filename) || a.kind.localeCompare(b.kind))
   const rows = items.map(entry => entry.kind === 'library'
-    ? <div className="row template-list-row" key={'library:' + entry.item.id}>
-      <div className="template-list-content">
-        <ExpandableTitle title={entry.item.title} />
-        <small>{entry.item.filename} · {entry.item.revision
-          ? <span className="template-added-status">Доступен в чате</span> : 'Черновик'}</small>
-        <div className="actions template-list-actions">
-          <button disabled={opening} onClick={() => open(entry.item.id)}>Открыть редактор</button>
-        </div>
-      </div>
-    </div>
-    : <div className="row template-list-row" key={'catalog:' + entry.item.id}>
-      <div className="template-list-content">
-        <ExpandableTitle title={entry.item.title} />
-        <small>{entry.item.filename}</small>
-        <div className="actions template-list-actions">
-          <a href={entry.item.url} target="_blank" rel="noreferrer">Скачать бланк</a>
-          <button disabled={opening} onClick={() => open('', entry.item)}>Составить шаблон</button>
-        </div>
-      </div>
-    </div>)
+    ? <DocumentRow key={'library:' + entry.item.id} title={entry.item.title} disabled={opening}
+      onOpen={() => void open(entry.item.id)}
+      details={<small>{entry.item.filename} · {entry.item.revision
+        ? <span className="document-list-status">Доступен в чате</span> : 'Черновик'}</small>}
+      titleActions={<>
+        <DocumentAction icon="edit" label="Открыть редактор" disabled={opening} onClick={() => open(entry.item.id)} />
+        <DocumentAction icon="delete" label="Удалить" disabled={opening || removing === entry.item.id}
+          onClick={() => setRemoving(entry.item.id)} />
+      </>}
+      actions={removing === entry.item.id && <>
+        <button disabled={opening} onClick={() => remove(entry.item.id)}>Подтвердить удаление</button>
+        <button disabled={opening} onClick={() => setRemoving('')}>Отмена</button>
+      </>} />
+    : <DocumentRow key={'catalog:' + entry.item.id} title={entry.item.title} href={entry.item.url}
+      details={<small>{entry.item.filename}</small>}
+      titleActions={<>
+        <DocumentAction icon="download" label="Скачать бланк" href={entry.item.url} />
+        <DocumentAction icon="edit" label="Составить шаблон" disabled={opening} onClick={() => open('', entry.item)} />
+      </>} />)
   return <section className="kb">
     <div className="actions">
-      <button disabled={opening} aria-pressed={view === 'library'} onClick={() => setView('library')}>В библиотеке</button>
-      <button disabled={opening} aria-pressed={view === 'portal'} onClick={() => setView('portal')}>Бланки МФЦ</button>
-      <button disabled={opening} aria-pressed={view === 'all'} onClick={() => setView('all')}>Все</button>
+      <button disabled={opening} aria-pressed={view === 'library'} onClick={() => selectView('library')}>В библиотеке</button>
+      <button disabled={opening} aria-pressed={view === 'portal'} onClick={() => selectView('portal')}>Бланки МФЦ</button>
+      <button disabled={opening} aria-pressed={view === 'all'} onClick={() => selectView('all')}>Все</button>
     </div>
     <input className="kb-search" type="search" aria-label="Поиск шаблонов" placeholder="Поиск по названию или имени файла"
       value={search} onChange={e => setSearch(e.target.value)} />
-    {error && <p role="alert">{error} <button onClick={() => setRefresh(n => n + 1)}>Повторить</button></p>}
-    {loading ? <DocumentListSkeleton /> : items.length ? rows : !error && <p>
-      {view === 'portal' && sources.length ? 'Все бланки МФЦ уже добавлены.' : 'Документы не найдены.'}
+    {error && <p role="alert">{error}</p>}
+    {view !== 'portal' && <details><summary>Загрузить свой шаблон</summary>
+      <form onSubmit={upload}>
+        <label>Название шаблона<input name="title" maxLength={500} required /></label>
+        <label>Файл DOCX или PDF до 12 МБ<input name="file" type="file" accept=".docx,.pdf" required /></label>
+        <button className="primary" disabled={opening}>Загрузить черновик</button>
+      </form>
+    </details>}
+    {view !== 'portal' && library.error && <p role="alert">Библиотека: {library.error} <button onClick={library.retry}>Повторить</button></p>}
+    {view !== 'library' && portal.error && <p role="alert">Бланки МФЦ: {portal.error} <button onClick={portal.retry}>Повторить</button></p>}
+    {rows}
+    {loading && <DocumentListSkeleton />}
+    {!loading && !items.length && visibleLists.every(list => !list.error) && <p>
+      {view === 'portal' && !query && portal.items.length ? 'Все бланки МФЦ уже добавлены.' : 'Документы не найдены.'}
     </p>}
   </section>
 }

@@ -18,7 +18,8 @@ export async function request(path: string, options?: RequestInit) {
   if (response.status === 401 && path !== 'auth/login') window.dispatchEvent(new Event('session-expired'))
   const fallback: Record<number, string> = {
     400: 'Проверьте введённые данные.', 401: 'Проверьте логин и пароль.', 403: 'Недостаточно прав.',
-    404: 'Запись не найдена.', 409: 'Действие уже выполняется.', 429: 'Слишком много попыток входа.'
+    404: 'Запись не найдена.', 409: 'Действие уже выполняется.',
+    429: path.startsWith('auth/') ? 'Слишком много попыток входа.' : 'Сервис занят. Попробуйте чуть позже.'
   }
   const message = response.headers.get('content-type')?.startsWith('text/plain') && await response.text()
   throw new Error(message || fallback[response.status] || 'Сервис временно недоступен.')
@@ -31,9 +32,9 @@ export async function api(path: string, options?: RequestInit): Promise<unknown>
   return text ? JSON.parse(text) : undefined
 }
 
-export async function stream(id: string, input: { question: string; mode: string; reviseFile?: string; choice?: IntentChoice },
+export async function stream(id: string | null, input: { question: string; mode?: string; reviseFile?: string; choice?: IntentChoice },
   token: (s: string) => void, status: (s: string) => void, signal: AbortSignal) {
-  const response = await request(`chats/${id}/messages`, { ...post(input), signal })
+  const response = await request(`chats/${id ?? 'guest'}/messages`, { ...post(input), signal })
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
   let pending = ''
   try {

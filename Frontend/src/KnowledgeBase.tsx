@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, post } from './api'
-import { DocumentListSkeleton, ExpandableTitle } from './DocumentList'
+import { DocumentAction, DocumentListSkeleton, DocumentRow } from './DocumentList'
 
-type Entry = { id: string; title: string; filename: string; date?: string; status: string; errorCode?: string; ocrApplied: boolean }
+type Entry = { id: string; title: string; filename: string; date?: string; effectiveDate?: string; targetIds: string[]; status: string; errorCode?: string; ocrApplied: boolean }
 type Candidate = { title: string; filename: string; url: string; checksum?: string; inLibrary: boolean; otherCopy: boolean }
 type Catalog = { documents: Candidate[]; sync?: { refreshed?: string; error?: string } }
 const titleCollator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true })
@@ -10,7 +10,8 @@ const states: Record<string, string> = {
   queued: 'В очереди', indexing: 'Обрабатывается', ready: 'В базе', deleting: 'Удаляется', failed: 'Не добавлен'
 }
 const errors: Record<string, string> = {
-  checker_unavailable: 'Локальная модель проверки текста недоступна. Повторите загрузку позже.',
+  checker_timeout: 'Модель Волгатеха не успела проверить текст. Попробуйте загрузить PDF повторно.',
+  checker_unavailable: 'Модель Волгатеха не смогла проверить текст. Повторите загрузку позже.',
   too_many_pages: 'Документ содержит более 2000 страниц. Разделите его на части.',
   unreadable_text: 'Не удалось распознать связный текст. Попробуйте загрузить более чёткий скан или PDF с текстовым слоем.',
   ocr_failed: 'Не удалось обработать скан. Проверьте, что PDF открывается, и попробуйте загрузить его снова.',
@@ -19,14 +20,6 @@ const errors: Record<string, string> = {
   invalid_pdf: 'Файл не является PDF.', conversion_failed: 'Не удалось прочитать PDF. Проверьте файл и защиту паролем.',
   portal_changed: 'На портале появилась другая версия. Дождитесь обновления каталога.',
   download_failed: 'Не удалось скачать документ с портала.', index_failed: 'Ошибка индексации. Попробуйте загрузить документ ещё раз.'
-}
-
-function EyeIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-    strokeLinecap="round" strokeLinejoin="round">
-    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
-    <circle cx="12" cy="12" r="3" />
-  </svg>
 }
 
 export function KnowledgeBase() {
@@ -38,6 +31,16 @@ export function KnowledgeBase() {
   const [removing, setRemoving] = useState('')
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
+  const [adding, setAdding] = useState<Candidate | 'upload' | null>(null)
+  const [amends, setAmends] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+
+  function openForm(source: Candidate | 'upload') {
+    setAdding(source)
+    setAmends(false)
+    setError('')
+    dialog.current?.showModal()
+  }
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const [docs, portal] = await Promise.all([
       api<Entry[]>('kb/documents', { signal }), api<Catalog>('kb/catalog', { signal })
@@ -79,9 +82,19 @@ export function KnowledgeBase() {
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
+    const targetIds = data.getAll('targetIds')
+    if (amends && !targetIds.length) {
+      setError('Выберите хотя бы один изменяемый документ.')
+      return
+    }
     void change(async () => {
-      await api('kb/upload', { method: 'POST', body: data })
-      form.reset()
+      if (adding === 'upload') await api('kb/upload', { method: 'POST', body: data })
+      else if (adding) await api('kb/import', post({
+        url: adding.url, checksum: adding.checksum, date: data.get('date') || null,
+        effectiveDate: data.get('effectiveDate') || null, targetIds
+      }))
+      dialog.current?.close()
+      setTab('library')
     })
   }
 
@@ -95,38 +108,34 @@ export function KnowledgeBase() {
   const portalCandidates = filteredCandidates.filter(doc => !doc.inLibrary)
   const allItems: (Entry | Candidate)[] = [...filteredEntries, ...portalCandidates]
     .sort((a, b) => titleCollator.compare(a.title, b.title) || titleCollator.compare(a.filename, b.filename))
-  const entryRow = (doc: Entry) => <div className="row kb-entry-row" key={'library:' + doc.id}>
-    <div className="kb-entry-content">
-      <ExpandableTitle title={doc.title} />
-      <small>{doc.filename} · {doc.date || 'Дата не указана'} · <span className={doc.status === 'ready' ? 'kb-ready-status' : undefined}>
-        {states[doc.status]}</span>
-        {doc.ocrApplied && ' · Текст распознан'}</small>
+  const entryRow = (doc: Entry) => {
+    const href = doc.status === 'ready' ? '/api/kb/documents/' + doc.id + '/file' : undefined
+    return <DocumentRow key={'library:' + doc.id} title={doc.title} href={href} details={<>
+      <small>{doc.filename} · {doc.date || 'Дата не указана'} · <span className={href ? 'document-list-status' : undefined}>
+        {states[doc.status]}</span>{doc.ocrApplied && ' · Текст распознан'}</small>
       {doc.errorCode && <p role="alert">{errors[doc.errorCode] || 'Не удалось обработать документ.'}</p>}
-    </div>
-    <div className="actions kb-entry-actions">{doc.status === 'ready' && <a className="kb-preview-link"
-      href={'/api/kb/documents/' + doc.id + '/file'} target="_blank" rel="noreferrer"
-      aria-label={`Просмотреть документ: ${doc.title}`} title="Просмотреть документ"><EyeIcon /></a>}
-      {['ready', 'failed'].includes(doc.status) && (removing === doc.id ? <>
+      {doc.effectiveDate && <small>Вступает в силу {doc.effectiveDate}</small>}
+      {doc.targetIds?.length > 0 && <small>Изменяет: {entries.filter(item => doc.targetIds.includes(item.id)).map(item => item.title).join(', ')}</small>}
+    </>} titleActions={['ready', 'failed'].includes(doc.status) && <>
+      {href && <DocumentAction icon="preview" label="Просмотреть документ" href={href} />}
+      <DocumentAction icon="delete" label="Удалить" disabled={busy || removing === doc.id}
+        onClick={() => setRemoving(doc.id)} />
+    </>}
+    actions={removing === doc.id && <>
         <button disabled={busy} onClick={() => void change(async () => {
           await api('kb/documents/' + doc.id, { method: 'DELETE' }); setRemoving('')
-        })}>Подтвердить удаление</button><button onClick={() => setRemoving('')}>Отмена</button></> :
-        <button onClick={() => setRemoving(doc.id)}>Удалить</button>)}</div>
-  </div>
-  const candidateRow = (doc: Candidate) => <div className="row kb-entry-row" key={'portal:' + doc.url}>
-    <div className="kb-entry-content">
-      <div className="kb-document-title"><ExpandableTitle title={doc.title} />
-        <a className="kb-preview-link" href={doc.url} target="_blank" rel="noreferrer"
-          aria-label={`Просмотреть документ: ${doc.title}`} title="Просмотреть документ"><EyeIcon /></a>
-      </div>
+        })}>Подтвердить удаление</button><button onClick={() => setRemoving('')}>Отмена</button>
+    </>} />
+  }
+  const candidateRow = (doc: Candidate) => <DocumentRow key={'portal:' + doc.url}
+    title={doc.title} href={doc.url} details={<>
       <small>{doc.filename}</small>
       {doc.otherCopy && <small>В базе есть другая копия с таким именем или источником.</small>}
-      <button className="kb-add-button" disabled={busy || !doc.checksum}
-        onClick={() => void change(async () => {
-          await api('kb/import', post({ url: doc.url, checksum: doc.checksum }))
-          setTab('library')
-        })}>{doc.checksum ? 'Добавить' : 'PDF не проверен'}</button>
-    </div>
-  </div>
+    </>} titleActions={<DocumentAction icon="preview" label="Просмотреть документ" href={doc.url} />}
+    actions={
+      <button disabled={busy || !doc.checksum}
+        onClick={() => openForm(doc)}>{doc.checksum ? 'Добавить' : 'PDF не проверен'}</button>
+    } />
   const libraryList = loading ? <DocumentListSkeleton /> : filteredEntries.length
     ? filteredEntries.map(entryRow)
     : <p>{entries.length ? 'Документы не найдены.' : 'Документов пока нет.'}</p>
@@ -144,14 +153,31 @@ export function KnowledgeBase() {
     <input className="kb-search" type="search" aria-label="Поиск по документам"
       placeholder="Поиск по названию или имени файла" value={search}
       onChange={event => setSearch(event.target.value)} />
-    {error && <p role="alert">{error}</p>}
-    {(tab === 'library' || tab === 'all') && <>
-      <details><summary>Загрузить свой PDF</summary><form onSubmit={upload}>
-        <label>Официальное название<input name="title" maxLength={500} required /></label>
-        <label>Дата документа<input name="date" type="date" required /></label>
-        <label>Файл PDF до 48 МБ<input name="file" type="file" accept=".pdf,application/pdf" required /></label>
-        <button className="primary" disabled={busy}>Добавить в очередь</button></form></details>
-    </>}
+    {error && !adding && <p role="alert">{error}</p>}
+    {tab !== 'portal' && <button onClick={() => openForm('upload')}>Загрузить свой PDF</button>}
+    <dialog ref={dialog} className="kb-upload" aria-labelledby="kb-upload-title"
+      onClose={() => setAdding(null)} onCancel={event => { if (busy) event.preventDefault() }}>
+      {adding && <form onSubmit={upload}>
+        <h2 id="kb-upload-title">Добавление документа</h2>
+        {adding === 'upload' ? <>
+          <label>Файл PDF до 48 МБ<input name="file" type="file" accept=".pdf,application/pdf" required /></label>
+          <label>Название документа<input name="title" maxLength={500} required /></label>
+        </> : <><small>{adding.filename}</small><strong>{adding.title}</strong></>}
+        <label>Дата документа<input name="date" type="date" required={adding === 'upload'} /></label>
+        <label>Дата вступления в силу<input name="effectiveDate" type="date" /></label>
+        <label className="kb-choice"><input type="checkbox" checked={amends}
+          onChange={event => setAmends(event.target.checked)} />Вносит изменения в существующий документ</label>
+        {amends && <fieldset><legend>Изменяемые документы</legend>
+          {entries.filter(doc => doc.status === 'ready').map(doc => <label className="kb-choice" key={doc.id}>
+            <input name="targetIds" type="checkbox" value={doc.id} />{doc.title}{doc.date && ' · ' + doc.date}
+          </label>)}
+          {!entries.some(doc => doc.status === 'ready') && <p>Пока нет проиндексированных документов.</p>}
+        </fieldset>}
+        {error && <p role="alert">{error}</p>}
+        <div className="actions"><button type="button" disabled={busy} onClick={() => dialog.current?.close()}>Отмена</button>
+          <button className="primary" disabled={busy}>Добавить в очередь</button></div>
+      </form>}
+    </dialog>
     {tab === 'library' && libraryList}
     {tab === 'portal' && <>
       {catalog.sync?.error && <p role="status">{catalog.sync.error}</p>}

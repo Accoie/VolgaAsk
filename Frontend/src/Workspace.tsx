@@ -16,8 +16,8 @@ const modes = [
   { value: 'document', label: 'Оформление документа', icon: '▤' },
 ]
 
-export function Workspace({ account, signedOut, themeToggle }: {
-  account: Account; signedOut: () => void; themeToggle: ReactNode
+export function Workspace({ account, signedOut, signIn, themeToggle }: {
+  account: Account | null; signedOut: () => void; signIn: () => void; themeToggle: ReactNode
 }) {
   const [sidebar, setSidebar] = useState(false)
   const [page, setPage] = useState<'chat' | 'accounts' | 'kb'>('chat')
@@ -38,7 +38,7 @@ export function Workspace({ account, signedOut, themeToggle }: {
   const active = useRef<AbortController | null>(null)
   const refresh = () => api<Chat[]>('chats').then(setChats)
   useEffect(() => {
-    refresh().catch(e => setError(e.message))
+    if (account) refresh().catch(e => setError(e.message))
     return () => active.current?.abort()
   }, [])
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [turns, pending])
@@ -89,6 +89,14 @@ export function Workspace({ account, signedOut, themeToggle }: {
     active.current = controller
     let answer = ''
     try {
+      if (!account) {
+        await stream(null, { question }, token => {
+          answer += token
+          setPending({ question, answer })
+        }, setStatus, controller.signal)
+        setTurns(current => [...current, { question, answer }])
+        return
+      }
       const chatId = id || (await api<Chat>('chats', post())).id
       setId(chatId)
       const input = choice ? { question, mode: 'auto', choice } : { question, mode, reviseFile: revision?.fileId }
@@ -105,25 +113,26 @@ export function Workspace({ account, signedOut, themeToggle }: {
     }
     finally {
       setStatus(''); setPending(null); active.current = null
-      await refresh().catch(e => setError(e.message))
+      if (account && !controller.signal.aborted) await refresh().catch(e => setError(e.message))
       setBusy(false)
     }
   }
 
-  return <div className="shell"><header>
-    <button className="menu" aria-label="История чатов" aria-expanded={sidebar} onClick={() => setSidebar(!sidebar)}>☰</button><Brand showEmblem />
+  return <div className={account ? 'shell' : 'shell guest-shell'}><header>
+    {account && <button className="menu" aria-label="История чатов" aria-expanded={sidebar} onClick={() => setSidebar(!sidebar)}>☰</button>}
+    <Brand showEmblem />
     <div className="header-user-controls">
-      <div className="profile">
+      {account ? <div className="profile">
         <div className="profile-user"><span className="avatar" aria-hidden="true">{Array.from(account.name)[0]?.toUpperCase()}</span>
           <span>{account.name}<small>{roles[account.role]}</small></span></div>
         <button className="logout-button" aria-label="Выйти" title="Выйти"
           onClick={() => api('auth/logout', post()).then(signedOut).catch(e => setError(e.message))}>
           <img src={logoutIcon} alt="" />
         </button>
-      </div>
+      </div> : <button className="guest-sign-in" type="button" onClick={signIn}>Войти в аккаунт</button>}
       {themeToggle}
     </div></header>
-    <div className="layout">{sidebar && <aside><button className="new" disabled={busy} onClick={() => open('')}>＋ Новый чат</button>
+    <div className="layout">{account && sidebar && <aside><button className="new" disabled={busy} onClick={() => open('')}>＋ Новый чат</button>
       <h2>История</h2><nav>{chats.map(c => <div className="history-item" key={c.id}>
         <button disabled={busy} className={id === c.id ? 'selected' : ''} onClick={() => open(c.id)}>{c.title}</button>
         <button className="delete-chat" disabled={busy} aria-label={`Удалить чат «${c.title}»`}
@@ -136,15 +145,21 @@ export function Workspace({ account, signedOut, themeToggle }: {
         </button>}
         {account.role === 'Admin' && <button disabled={busy} onClick={() => {setPage('accounts'); setSidebar(false)}}>Пользователи</button>}</div></aside>}
       {page === 'kb' ? <DocumentManagement back={() => setPage('chat')} /> :
-        page === 'accounts' ? <Management account={account} back={() => setPage('chat')} /> :
+        page === 'accounts' && account ? <Management account={account} back={() => setPage('chat')} /> :
         <main className="chat" onClick={sidebar ? () => setSidebar(false) : undefined}><section className="conversation">
-        {!turns.length && !pending ? <div className="greeting"><Brand /><h1>Чем могу помочь, <em>{account.name}</em>?</h1>
+        {!turns.length && !pending ? <div className="greeting"><Brand showEmblem />
+          <h1>Чем могу помочь{account && <>, <em>{account.name}</em></>}?</h1>
           <div className="actions">{[
             { value: 'document', label: 'Создать документ', icon: documentIcon },
             { value: 'question', label: 'Задать вопрос', icon: questionIcon },
           ].map(({ value, label, icon }) =>
-            <button key={value} onClick={() => { setMode(value); composer.current?.focus() }}>
+            <button key={value} className={!account && value === 'document' ? 'guest-document' : undefined}
+              onClick={() => {
+                if (!account && value === 'document') { signIn(); return }
+                setMode(value); composer.current?.focus()
+              }}>
               <img className="greeting-action-icon" src={icon} alt="" />{label}
+              {!account && <small>{value === 'document' ? 'Требуется аккаунт' : 'Доступно без регистрации'}</small>}
             </button>)}</div></div> :
           <div className="thread">{[...turns, ...(pending ? [pending] : [])].map((t, i) =>
           <article key={i}><div className="question">{t.question}</div><div className="answer">
@@ -170,9 +185,10 @@ export function Workspace({ account, signedOut, themeToggle }: {
             onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />
             <div className="compose-controls">
               <div className="mode-buttons" role="group" aria-label="Режим сообщения">
-                {modes.map(({ value, label, icon }) => <button type="button" key={value} disabled={busy}
+                {account ? modes.map(({ value, label, icon }) => <button type="button" key={value} disabled={busy}
                   title={label} aria-label={label} aria-pressed={mode === value}
-                  onClick={() => { setMode(value); setRevision(null); composer.current?.focus() }}>{icon}</button>)}
+                  onClick={() => { setMode(value); setRevision(null); composer.current?.focus() }}>{icon}</button>)
+                  : <small>Гость · история не сохраняется</small>}
               </div>
               <button className="send" disabled={busy || !draft.trim()} aria-label="Отправить сообщение">↑</button>
             </div>

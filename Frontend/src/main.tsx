@@ -6,7 +6,9 @@ import { Brand } from './Brand'
 import './styles.css'
 import './theme.css'
 
-function Login({ signedIn, themeToggle }: { signedIn: (account: Account) => void; themeToggle: ReactNode }) {
+function Login({ signedIn, back, themeToggle }: {
+  signedIn: (account: Account) => void; back: () => void; themeToggle: ReactNode
+}) {
   const [register, setRegister] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -29,11 +31,13 @@ function Login({ signedIn, themeToggle }: { signedIn: (account: Account) => void
       <button type="button" disabled={busy} onClick={() => { setRegister(!register); setError('') }}>
         {register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}
       </button>
+      <button type="button" disabled={busy} onClick={back}>Продолжить как гость</button>
     </form></main></div>
 }
 
 function App() {
   const [account, setAccount] = useState<Account | null>()
+  const [showLogin, setShowLogin] = useState(false)
   const [dark, setDark] = useState(() => localStorage.getItem('volgaask.theme') === 'dark')
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
@@ -49,8 +53,10 @@ function App() {
   const themeLabel = dark ? 'Включить светлую тему' : 'Включить тёмную тему'
   const themeToggle = <button type="button" className="theme-toggle" aria-label={themeLabel} title={themeLabel}
     onClick={() => setDark(value => !value)}><span aria-hidden="true">{dark ? '☀' : '☾'}</span></button>
-  return account ? <Workspace account={account} signedOut={() => setAccount(null)} themeToggle={themeToggle} />
-    : <Login signedIn={setAccount} themeToggle={themeToggle} />
+  if (!account && showLogin) return <Login signedIn={user => { setAccount(user); setShowLogin(false) }}
+    back={() => setShowLogin(false)} themeToggle={themeToggle} />
+  return <Workspace key={account?.id ?? 'guest'} account={account} signedOut={() => setAccount(null)}
+    signIn={() => setShowLogin(true)} themeToggle={themeToggle} />
 }
 
 createRoot(document.getElementById('root')!).render(<App />)
