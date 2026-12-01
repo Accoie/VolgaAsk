@@ -8,6 +8,7 @@ public record Credentials(string Login, string Password);
 public record Registration(string Login, string Name, string Password);
 public record CreateAccount(string Login, string Name, string Password, [Required] Role? Role);
 public record ChangeRole([Required] Role? Role);
+public record GuestQuestion([Required, MaxLength(4000)] string Question);
 public record Ask([Required, MaxLength(4000)] string Question,
     [RegularExpression("^(auto|document|question)$")] string Mode = "auto",
     Guid? ReviseFile = null,

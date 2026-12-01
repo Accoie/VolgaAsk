@@ -1,10 +1,11 @@
 import re
+from datetime import date
 from typing import AsyncGenerator
 from pathlib import Path
-import ollama
+from llm.volgatech import VolgatechProvider
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
-SENTENCE_END = re.compile(r"(?<=[.!?…])\s+|\n+")
+WORD_END = re.compile(r"\s+")
 LANGUAGE_ARTIFACT = re.compile(
     r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff\U00020000-\U000323af]"
     r"|[А-Яа-яЁё][A-Za-z]|[A-Za-z][А-Яа-яЁё]"
@@ -12,9 +13,8 @@ LANGUAGE_ARTIFACT = re.compile(
 EMPTY_ANSWER = "Не удалось сформировать ответ. Попробуй уточнить вопрос."
 
 class Generator:
-    def __init__(self, client: ollama.AsyncClient, model_name: str = "qwen2.5:3b"):
+    def __init__(self, client: VolgatechProvider):
         self.client = client
-        self.model_name = model_name
 
         prompt_path = PROMPTS_DIR / "prompt.txt"
         if not prompt_path.exists():
@@ -22,30 +22,26 @@ class Generator:
         
         self.system_prompt_template = prompt_path.read_text(encoding="utf-8")
 
-    def _messages(self, question: str, contexts: list[str]) -> list[dict[str, str]]:
+    def _messages(self, question: str, contexts: list[str], history: str = "") -> list[dict[str, str]]:
         """Передаёт правила модели отдельно от контекста и вопроса."""
         context = "\n\n---\n\n".join(contexts)
+        conversation = f"ПРЕДЫДУЩИЙ РАЗГОВОР (для понимания вопроса):\n{history}\n\n" if history else ""
         return [
-            {"role": "system", "content": self.system_prompt_template},
-            {"role": "user", "content": f"КОНТЕКСТ:\n{context}\n\nЗАПРОС:\n{question}"},
+            {"role": "system", "content": f"{self.system_prompt_template}\nСегодня {date.today().isoformat()}."},
+            {"role": "user", "content": f"{conversation}КОНТЕКСТ ИЗ ДОКУМЕНТОВ:\n{context}\n\nТЕКУЩИЙ ВОПРОС:\n{question}"},
         ]
 
-    async def generate_stream(self, question: str, contexts: list[str]) -> AsyncGenerator[str, None]:
+    async def generate_stream(self, question: str, contexts: list[str], history: str = "") -> AsyncGenerator[str, None]:
         """Генерирует ответ потоком."""
-        stream = await self.client.chat(
-            model=self.model_name,
-            messages=self._messages(question, contexts),
-            stream=True,
-            options={"temperature": 0.1, "repeat_penalty": 1.1},
-        )
+        stream = self.client.stream(self._messages(question, contexts, history))
         pending = ""
         sent = False
         async for chunk in stream:
-            pending += chunk.message.content or ""
+            pending += chunk
             start = 0
-            for boundary in SENTENCE_END.finditer(pending):
+            for boundary in WORD_END.finditer(pending):
                 part = pending[start:boundary.end()]
-                if part.strip() and not LANGUAGE_ARTIFACT.search(part):
+                if (sent or part.strip()) and not LANGUAGE_ARTIFACT.search(part):
                     yield part
                     sent = True
                 start = boundary.end()

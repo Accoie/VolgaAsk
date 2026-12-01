@@ -31,6 +31,8 @@ services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(config["K
 services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
+    options.AddPolicy("guest-chat", _ => System.Threading.RateLimiting.RateLimitPartition.GetConcurrencyLimiter(
+        "guest-chat", _ => new() { PermitLimit = 2, QueueLimit = 0 }));
     options.AddPolicy("login", context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "local", _ => new()
         {

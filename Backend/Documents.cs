@@ -4,8 +4,8 @@ using System.Text.Json;
 namespace VolgaAsk;
 
 public record GeneratedFile(string Title, byte[] Content, string Preview);
-public record DocumentStep(string Answer, JsonElement Session, string State, GeneratedFile? File,
-    string? Route = null, string? Query = null);
+public record DocumentStep(string Answer, JsonElement Session, string State, GeneratedFile? File);
+public record ChatRoute(JsonElement? Draft, string? Answer, string? RagQuery, DocumentStep? Document);
 public record ReviewReport(string Report);
 public record ReviewFailure(string Detail);
 public sealed class ReviewException(string message) : Exception(message);
@@ -13,15 +13,17 @@ public record ReviewPermission(bool AllowExternal);
 
 public sealed class Documents(IHttpClientFactory clients)
 {
-    public async Task<DocumentStep?> Advance(string question, string? draft, string mode, string? lastDocument,
-        string history, string? choice, CancellationToken ct)
+    public async Task<ChatRoute> Route(string question, string? draft, string mode, string? previous, string history,
+        string? choice, CancellationToken ct)
     {
-        var session = draft == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(draft);
+        var state = draft == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(draft);
+        var last = previous == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(previous);
         using var client = clients.CreateClient("generator");
-        var previous = lastDocument == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(lastDocument);
-        using var response = await client.PostAsJsonAsync("message", new { question, session, previous, mode, history, choice }, ct);
+        using var response = await client.PostAsJsonAsync("chat-route",
+            new { question, draft = state, mode, previous = last, history, choice }, ct);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<DocumentStep>(ct);
+        return await response.Content.ReadFromJsonAsync<ChatRoute>(ct)
+            ?? throw new InvalidOperationException("Модуль маршрутизации не вернул результат.");
     }
 
     public async Task<string> Review(Guid chatId, Guid fileId, bool external, CancellationToken ct)

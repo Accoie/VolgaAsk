@@ -2,6 +2,8 @@ import json
 import re
 from pathlib import Path
 
+from llm.volgatech import VolgatechError
+
 from ..errors import DocumentError, FieldError, ProviderError
 from ..rendering.renderer import DocumentRenderer
 from ..rendering.validator import FieldValidator, display_value
@@ -189,18 +191,14 @@ class DialogManager:
         if answer in {"confirm", "reject"}:
             self.confirm_template(session, answer == "confirm")
         else:
-            session.message = "Хочешь заполнить этот документ или подобрать другой?"
+            session.message = "Хочешь заполнить этот документ?"
 
     def confirm_template(self, session: DialogSession, accepted: bool) -> None:
-        """Начинает заполнение или возвращается к поиску."""
+        """Начинает заполнение или завершает его при отказе."""
         if session.state != DialogState.TEMPLATE_SUGGESTED:
             raise DocumentError("Сначала выбери шаблон.")
         if not accepted:
-            session.initial_messages.clear()
-            session.candidates.clear()
-            session.template_id = None
-            session.state = DialogState.IDLE
-            session.message = "Какой другой документ нужно найти?"
+            self.cancel(session)
             return
         template = self.registry.get(session.template_id)
         values = FieldValidator.defaults(template)
@@ -396,7 +394,7 @@ class DialogManager:
                 f"Документ: {template.title}. Поле: {field.caption}.", schema)
             if isinstance(result.get("question"), str) and result["question"].strip():
                 return result["question"].strip()
-        except ProviderError:
+        except (ProviderError, VolgatechError):
             pass
         return f"Укажи значение поля «{field.caption}»."
 
@@ -438,6 +436,4 @@ class DialogManager:
         session.initial_messages.clear()
         session.recent_messages.clear()
         session.changes.clear()
-        session.routing_question = ""
-        session.paused = False
         session.message = "Создание документа отменено. Можешь задать обычный вопрос."

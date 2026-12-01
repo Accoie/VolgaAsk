@@ -1,4 +1,3 @@
-import json
 import os
 import re
 import subprocess
@@ -8,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pypdfium2 as pdfium
-import requests
+from llm.volgatech import VolgatechProvider, VolgatechTimeout
 
 from settings import ModelsConfig
 
@@ -84,7 +83,7 @@ def check_pdf(path):
 
 
 def check_meaning(sample):
-    """Просит локальную модель отличить связный текст от мусора распознавания."""
+    """Проверяет связность распознанного текста на модели Волгатеха."""
     instruction = ("Проверь, читается ли переданный фрагмент. Сначала кратко изложи основной смысл "
                    "в поле summary. Если можешь его изложить, выбери verdict=usable. "
                    "Если смысл невозможно извлечь из-за нечитаемых символов, выбери verdict=garbled "
@@ -96,18 +95,14 @@ def check_meaning(sample):
         "properties": {"summary": {"type": "string"}, "verdict": {"enum": ["usable", "garbled"]}},
         "required": ["summary", "verdict"],
     }
-    payload = {"model": os.getenv("OLLAMA_MODEL", "qwen2.5:3b"), "stream": False,
-               "messages": [{"role": "system", "content": instruction}, {"role": "user", "content": sample}],
-               "format": schema, "options": {"temperature": 0, "num_predict": 200}}
     try:
-        url = os.getenv("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
-        response = requests.post(url + "/api/chat", json=payload, timeout=(5, 120))
-        response.raise_for_status()
-        result = json.loads(response.json()["message"]["content"])
+        result = VolgatechProvider.for_documents().request_json(instruction, sample, schema)
         summary, verdict = result["summary"], result["verdict"]
         if not isinstance(summary, str) or verdict not in ("usable", "garbled"):
             raise ValueError("verdict")
-    except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+    except VolgatechTimeout as exc:
+        raise DocumentFailure("checker_timeout") from exc
+    except (ValueError, KeyError, TypeError) as exc:
         raise DocumentFailure("checker_unavailable") from exc
     if verdict == "garbled" or not summary.strip():
         raise DocumentFailure("unreadable_text")

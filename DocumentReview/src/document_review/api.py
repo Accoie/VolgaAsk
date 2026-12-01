@@ -16,7 +16,7 @@ class ReviewRequest(BaseModel):
 
 @app.post("/review/{chat_id}/{file_id}")
 def review(chat_id: UUID, file_id: UUID, request: ReviewRequest):
-    """Проверяет сохранённое заявление после локального обезличивания."""
+    """Проверяет сохранённое заявление после обезличивания."""
     path = Path("/storage") / str(chat_id) / f"{file_id}.docx"
     if not path.is_file():
         raise HTTPException(404, "Документ не найден.")
@@ -25,8 +25,8 @@ def review(chat_id: UUID, file_id: UUID, request: ReviewRequest):
         if request.allow_external:
             return {"report": service.review(path, allow_external=True)}
         checked = service.check(path)
-        return {"report": "Локальная проверка обезличивания пройдена." if checked.safe
-                else "Локальная проверка обнаружила риск раскрытия данных."}
+        return {"report": "Проверка обезличивания пройдена." if checked.safe
+                else "Проверка обезличивания обнаружила риск раскрытия данных."}
     except ReviewError as exc:
         raise HTTPException(422, str(exc)) from exc
     except (OSError, ValueError) as exc:

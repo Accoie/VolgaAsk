@@ -11,8 +11,6 @@ public sealed class Chat
 
     public static Chat Start(Guid owner) => new() { OwnerId = owner };
 
-    public void CancelDraft() => Draft = null;
-
     public string RecentHistory()
     {
         var history = string.Join("\n", Turns.OrderBy(x => x.Id)
@@ -20,16 +18,13 @@ public sealed class Chat
         return history.Length <= 12000 ? history : history[^12000..];
     }
 
-    public Turn Complete(string question, string answer, DocumentStep? step = null, Guid? fileId = null)
+    public Turn Complete(string question, string answer, string? draft, DocumentStep? step = null, Guid? fileId = null)
     {
         if (Turns.Count == 0)
             Title = string.Concat(question.EnumerateRunes().Take(64));
         var turn = new Turn(Id, question, answer);
-        if (step != null)
-        {
-            Draft = step.State is "GENERATED" or "CANCELLED" ? null : step.Session.GetRawText();
-            turn.RecordStep(step, fileId);
-        }
+        Draft = draft;
+        if (step != null) turn.RecordStep(step, fileId);
         Turns.Add(turn);
         UpdatedAt = DateTime.UtcNow;
         return turn;
@@ -52,7 +47,7 @@ public sealed class Turn
 
     public void RecordStep(DocumentStep step, Guid? fileId)
     {
-        AwaitingConfirmation = step.State == "REVIEW" && step.Route == null;
+        AwaitingConfirmation = step.State == "REVIEW";
         FileId = fileId;
         DocumentTitle = step.File?.Title;
         Preview = step.File?.Preview;

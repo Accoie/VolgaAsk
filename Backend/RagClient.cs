@@ -3,6 +3,8 @@ using System.Text.Json;
 
 namespace VolgaAsk;
 
+public sealed class RagException(string message) : Exception(message);
+
 public sealed class RagClient(HttpClient http)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -24,6 +26,8 @@ public sealed class RagClient(HttpClient http)
             var item = JsonSerializer.Deserialize<RagEvent>(line.AsSpan(6), Json);
             if (item?.Type == "done")
                 yield break;
+            if (item?.Type == "error" && !string.IsNullOrWhiteSpace(item.Text))
+                throw new RagException(item.Text);
             if (item?.Type != "token" || item.Text is null)
                 throw new InvalidDataException("Ошибка потока RAG.");
             yield return item;

@@ -5,7 +5,7 @@ from .service import DocumentReviewService
 
 
 def main():
-    """Запускает локальную проверку или разрешённое ревью."""
+    """Запускает проверку обезличивания или разрешённое ревью."""
     parser = argparse.ArgumentParser(description="Проверка DOCX")
     parser.add_argument("source", help="Путь или ссылка на DOCX")
     parser.add_argument("--allow-external", action="store_true", help="Разрешить отправку копии в GigaChat")

@@ -1,5 +1,5 @@
 from ..errors import ProviderError
-from ..llm.base import BaseLLMProvider
+from llm.base import BaseLLMProvider
 
 
 class DialogInterpreter:

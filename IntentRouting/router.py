@@ -1,0 +1,120 @@
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+
+from .intent import Intent, intent
+from .model import Predictor
+from .state import Draft, Message, PublishedTemplate
+
+
+@dataclass(frozen=True)
+class Route:
+    draft: dict | None
+    answer: str | None = None
+    rag_query: str | None = None
+    document: dict | None = None
+
+
+class IntentRouter:
+    def __init__(self, catalog: Callable[[], list[PublishedTemplate]],
+                 advance: Callable[[str, dict | None, str, str | None], dict], predict: Predictor):
+        self.catalog = catalog
+        self.advance = advance
+        self.predict = predict
+
+    def route(self, request: Message) -> Route:
+        """Выбирает сценарий и передаёт запрос подходящему обработчику."""
+        draft = request.session
+        if request.mode == "revise":
+            return self.fill(request.question, draft, "revise")
+        selected = request.choice or request.mode
+        if selected in {"question", "document"} and draft.routing_question:
+            query = draft.routing_question if request.choice else limit_query(draft.routing_question, request.question)
+            if selected == "document" and draft.document and not draft.paused:
+                return self.fill(query, draft, "continue")
+            return self.execute(Intent(selected), query, draft, request.previous)
+        if selected == "question":
+            return self.question(draft, request.question)
+        if selected == "document":
+            return self.fill(request.question, draft, "continue" if draft.document else "start")
+        decision = intent(request, self.catalog(), self.predict)
+        query = request.question
+        if decision.mode in {"question", "document"}:
+            query = limit_query(draft.routing_question or decision.topic, query)
+        return self.execute(decision, query, draft, request.previous)
+
+    def execute(self, decision: Intent, question: str, draft: Draft, previous: dict | None) -> Route:
+        """Применяет решение и сохраняет состояние разговора."""
+        template_id = decision.suggested.id if decision.suggested else None
+        match decision.mode:
+            case "question":
+                return self.question(draft, question)
+            case "cancel":
+                return self.cancel()
+            case "pause":
+                return self.pause(draft)
+            case "resume":
+                return self.resume(draft)
+            case "continue":
+                return self.fill(question, draft, "continue", template_id)
+            case "document":
+                return self.start_document(question, draft, template_id)
+            case "revise" if previous:
+                return self.fill(question, Draft.load(previous), "revise")
+            case _:
+                return self.wait_for_choice(draft, question)
+
+    def start_document(self, question: str, draft: Draft, template_id: str | None) -> Route:
+        """Открывает нужный шаблон и возвращает черновик при неудачном поиске."""
+        if draft.template_id and draft.template_id == template_id:
+            return self.resume(draft)
+        result = self.fill(question, Draft(), "start", template_id)
+        started = Draft.load(result.draft)
+        if draft.template_id and started.state == "IDLE" and not started.candidates:
+            return Route(replace(draft, routing_question="").save(), result.answer)
+        return result
+
+    def fill(self, question: str, draft: Draft, mode: str, template_id: str | None = None) -> Route:
+        """Передаёт оформительскую реплику генератору."""
+        step = self.advance(question, draft.document, mode, template_id)
+        updated = Draft() if step["state"] in {"CANCELLED", "GENERATED"} else Draft(step["session"])
+        return Route(updated.save(), step["answer"], document=step)
+
+    @staticmethod
+    def cancel() -> Route:
+        """Очищает черновик и завершает оформление."""
+        return Route(None, "Создание документа отменено. Можешь задать обычный вопрос.")
+
+    @staticmethod
+    def resume(draft: Draft) -> Route:
+        """Возвращает пользователя к вопросу о документе."""
+        return Route(replace(draft, routing_question="", paused=False).save(),
+                     "Продолжаем оформление.\n" + draft.message)
+
+    @staticmethod
+    def pause(draft: Draft) -> Route:
+        """Приостанавливает заполнение до возвращения пользователя."""
+        answer = "Что хочешь узнать?"
+        if draft.document:
+            answer += " Чтобы вернуться к документу, напиши «продолжим оформление»."
+        return Route(replace(draft, routing_question="", paused=bool(draft.document)).save(), answer)
+
+    @staticmethod
+    def question(draft: Draft, query: str) -> Route:
+        """Возвращает справочный запрос и приостанавливает открытый документ."""
+        return Route(replace(draft, routing_question="", paused=bool(draft.document)).save(), rag_query=query)
+
+    @staticmethod
+    def wait_for_choice(draft: Draft, question: str) -> Route:
+        """Показывает выбор и запоминает исходную реплику."""
+        if draft.routing_question:
+            return Route(draft.save(), "Выбери «Оформить документ» или «Получить справочный ответ». Можно ответить текстом.")
+        return Route(replace(draft, routing_question=question).save(),
+                     "Хочешь оформить документ или получить справочный ответ?")
+
+
+def limit_query(topic: str, question: str) -> str:
+    """Добавляет тему уточнения, сохраняя текущую реплику целиком."""
+    available = 4000 - len(question) - 1
+    if not topic or available <= 0 or topic.casefold() in question.casefold():
+        return question
+    return topic[:available] + "\n" + question

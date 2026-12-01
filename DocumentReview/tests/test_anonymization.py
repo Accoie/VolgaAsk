@@ -4,7 +4,7 @@ import re
 from docx import Document
 
 from document_review.anonymizer import anonymize
-from document_review.llm.ollama_provider import OllamaProvider
+from llm.ollama import OllamaProvider
 from document_review.anonymization_checker import AnonymizationChecker
 
 

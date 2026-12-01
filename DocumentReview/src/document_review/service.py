@@ -1,22 +1,24 @@
 from io import BytesIO
 from pathlib import Path
 
-from document_review.anonymizer import anonymize
-from document_review.llm.ollama_provider import OllamaProvider
-from document_review.document_utils import load_document
+from llm.base import LLMGateway
+from llm.gigachat import GigaChatError, GigaChatProvider
+from llm.volgatech import VolgatechProvider
 
 from .anonymization_checker import AnonymizationChecker
-from .llm.gateway import LLMGateway
-from .llm.gigachat_provider import GigaChatProvider
+from .anonymizer import anonymize
+from .document_utils import load_document, paragraphs
+from .review_prompt import REVIEW_PROMPT
 from .schemas import CheckResult, ReviewError
 
 
 class DocumentReviewService:
     def __init__(self, gateway: LLMGateway | None = None):
-        """Подключает локальную модель и внешний шлюз."""
-        self.model = OllamaProvider()
+        """Подключает модели обезличивания и ревью."""
+        self.model = VolgatechProvider.for_documents()
         self.checker = AnonymizationChecker(self.model)
-        self.gateway = gateway if gateway is not None else GigaChatProvider()
+        self.gateway = gateway if gateway is not None else GigaChatProvider(
+            REVIEW_PROMPT, lambda document: "\n".join(paragraphs(document)))
 
     def _prepare(self, source: str | Path) -> tuple[bytes, CheckResult]:
         """Обезличивает и проверяет одну копию в памяти."""
@@ -26,7 +28,7 @@ class DocumentReviewService:
         return copy, self.checker.check(original, copy)
 
     def check(self, source: str | Path) -> CheckResult:
-        """Выполняет только локальные этапы."""
+        """Проверяет обезличивание на модели Волгатеха."""
         _, result = self._prepare(source)
         return result
 
@@ -38,5 +40,8 @@ class DocumentReviewService:
             raise ReviewError("Для этого документа требуется явное разрешение внешней отправки.")
         copy, result = self._prepare(source)
         if not result.safe:
-            raise ReviewError("Qwen обнаружила риск раскрытия данных. Отправка заблокирована.")
-        return self.gateway.review(copy)
+            raise ReviewError("Модель Волгатеха обнаружила риск раскрытия данных. Отправка заблокирована.")
+        try:
+            return self.gateway.review(copy)
+        except GigaChatError as error:
+            raise ReviewError(str(error)) from error

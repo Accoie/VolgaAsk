@@ -6,7 +6,7 @@ import regex
 from snowballstemmer import stemmer
 
 from ..errors import ProviderError
-from ..llm.base import BaseLLMProvider
+from llm.base import BaseLLMProvider
 from ..templates.schemas import DocumentTemplate, TemplateField
 
 logger = logging.getLogger(__name__)

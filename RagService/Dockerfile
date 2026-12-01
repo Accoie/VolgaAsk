@@ -7,4 +7,5 @@ RUN --mount=type=cache,target=/root/.cache/uv uv pip install --system torch torc
 COPY pyproject.toml .
 RUN --mount=type=cache,target=/root/.cache/uv uv pip install --system -r pyproject.toml
 COPY src ./src
+COPY --from=llm . /app/src/llm
 CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000"]

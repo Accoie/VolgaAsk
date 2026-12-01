@@ -1,6 +1,8 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace VolgaAsk;
@@ -9,6 +11,26 @@ namespace VolgaAsk;
 public sealed class ChatsController(AppDb db, RagClient rag, Documents documents, ILogger<ChatsController> logger) : ControllerBase
 {
     private IQueryable<Chat> Owned => db.Chats.Where(x => x.OwnerId == User.AccountId());
+
+    [AllowAnonymous, EnableRateLimiting("guest-chat"), HttpPost("guest/messages")]
+    [RequestSizeLimit(65536), Produces("text/event-stream"), ProducesResponseType(typeof(string), 200)]
+    public async Task<IActionResult> AskAsGuest(GuestQuestion input, CancellationToken ct)
+    {
+        PrepareStream();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromMinutes(10));
+        try
+        {
+            await StreamAnswer(input.Question.Trim(), "", timeout.Token);
+            await Emit("done", "", ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Ошибка справочного ответа для гостя");
+            await Emit("error", ex is RagException ? ex.Message : "Не удалось завершить ответ. Попробуйте ещё раз.", ct);
+        }
+        return new EmptyResult();
+    }
 
     [HttpGet]
     public Task<List<ChatInfo>> List(CancellationToken ct) => Owned.OrderByDescending(x => x.UpdatedAt)
@@ -58,57 +80,52 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
         await db.Entry(chat).Collection(x => x.Turns).Query().OrderByDescending(x => x.Id).Take(4).LoadAsync(ct);
         var question = input.Question.Trim();
         var draft = chat.Draft;
-        var mode = input.Mode;
         var awaitingIntent = AwaitingIntent(draft);
         if (input.Choice != null && (!awaitingIntent || input.ReviseFile.HasValue))
             return new ContentResult { StatusCode = StatusCodes.Status409Conflict, ContentType = "text/plain; charset=utf-8",
                 Content = "Уточнение уже завершено." };
         if (input.ReviseFile.HasValue)
         {
-            draft = await db.Turns.Where(t => t.ChatId == id && t.FileId == input.ReviseFile)
+            var saved = await db.Turns.Where(t => t.ChatId == id && t.FileId == input.ReviseFile)
                 .Select(t => t.Revision).SingleOrDefaultAsync(ct);
-            if (draft == null) return NotFound();
-            mode = "revise";
+            if (saved == null) return NotFound();
+            draft = saved;
+            input = input with { Mode = "revise" };
         }
-        Response.ContentType = "text/event-stream; charset=utf-8";
-        Response.Headers.CacheControl = "no-cache";
+        PrepareStream();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
         Guid? fileId = null;
         var committed = false;
         try
         {
-            var previous = mode == "auto"
+            var previous = input.Mode == "auto" && !awaitingIntent
                 ? await db.Turns.Where(t => t.ChatId == id && t.FileId != null).OrderByDescending(t => t.Id)
                     .Select(t => t.Revision).FirstOrDefaultAsync(ct) : null;
-            var skipGenerator = mode == "question" && !awaitingIntent;
-            var step = skipGenerator ? null :
-                await documents.Advance(question, draft, mode, previous, chat.RecentHistory(), input.Choice, timeout.Token);
-            if (skipGenerator)
-                chat.CancelDraft();
-            var useRag = step == null || step.Route == "question";
-            var answer = useRag ? await StreamAnswer(step?.Query ?? question, chat, timeout.Token) : step!.Answer;
-            if (!useRag && step?.State == "REVIEW" && step.Route == null)
+            var route = await documents.Route(question, draft, input.Mode, previous, chat.RecentHistory(), input.Choice, timeout.Token);
+            var step = route.Document;
+            var answer = route.RagQuery is { } query ? await StreamAnswer(query, chat.RecentHistory(), timeout.Token) : route.Answer!;
+            if (step?.State == "REVIEW")
                 answer += "\n\nПосле подтверждения обезличенная копия пройдёт проверку в GigaChat.";
             if (step?.File is { } file)
             {
                 fileId = Guid.NewGuid();
                 await Documents.Save(id, fileId.Value, file.Content, ct);
             }
-            var turn = chat.Complete(question, answer, step, fileId);
+            var turn = chat.Complete(question, answer, route.Draft?.GetRawText(), step, fileId);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             committed = true;
             if (fileId.HasValue)
                 await ReviewGenerated(turn);
-            else if (!useRag)
+            else if (route.RagQuery == null)
                 await Emit("token", answer, ct);
             await Emit("done", "", ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Ошибка ответа в чате {Id}", id);
-            await Emit("error", "Не удалось завершить ответ. Попробуйте ещё раз.", ct);
+            await Emit("error", ex is RagException ? ex.Message : "Не удалось завершить ответ. Попробуйте ещё раз.", ct);
         }
         finally
         {
@@ -159,10 +176,16 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
         db.Database.SqlQuery<bool>(
             $"SELECT pg_try_advisory_xact_lock(hashtextextended({id.ToString()}, 0)) AS \"Value\"").SingleAsync(ct);
 
-    private async Task<string> StreamAnswer(string question, Chat chat, CancellationToken ct)
+    private void PrepareStream()
+    {
+        Response.ContentType = "text/event-stream; charset=utf-8";
+        Response.Headers.CacheControl = "no-cache, no-store";
+    }
+
+    private async Task<string> StreamAnswer(string question, string history, CancellationToken ct)
     {
         var answer = new StringBuilder();
-        await foreach (var item in rag.Answer(question, chat.RecentHistory(), ct))
+        await foreach (var item in rag.Answer(question, history, ct))
         {
             answer.Append(item.Text);
             await Emit("token", item.Text, ct);

@@ -9,7 +9,9 @@ import pytest
 from docx import Document
 
 from document_review import DocumentReviewService
-from document_review.llm.gigachat_provider import GigaChatProvider, REVIEW_PROMPT
+from llm.gigachat import GigaChatError, GigaChatProvider
+from document_review.document_utils import paragraphs
+from document_review.review_prompt import REVIEW_PROMPT
 from document_review.schemas import ReviewError
 
 
@@ -76,7 +78,8 @@ def test_external_review(source, monkeypatch, fallback):
         return httpx.Response(200, json={})
 
     monkeypatch.setenv("GIGACHAT_CREDENTIALS", "test-key")
-    service = DocumentReviewService(GigaChatProvider(httpx.MockTransport(respond)))
+    service = DocumentReviewService(GigaChatProvider(
+        REVIEW_PROMPT, lambda doc: "\n".join(paragraphs(doc)), httpx.MockTransport(respond)))
     monkeypatch.setattr(service.model, "request_json", local_model)
     assert service.review(source, allow_external=True) == report
     chats = ["/v1/chat/completions"] * (2 if fallback else 1)
@@ -115,7 +118,7 @@ def test_completion_stop_reason(reason):
             assert GigaChatProvider._complete(client, payload) == "{}"
             assert limits == [4096, 8192]
         else:
-            with pytest.raises(ReviewError, match="blacklist"):
+            with pytest.raises(GigaChatError, match="blacklist"):
                 GigaChatProvider._complete(client, payload)
             assert limits == [4096]
 
@@ -143,7 +146,7 @@ def test_failed_analysis_deletes_file(monkeypatch, failure):
         return httpx.Response(200)
 
     monkeypatch.setenv("GIGACHAT_CREDENTIALS", "test-key")
-    provider = GigaChatProvider(httpx.MockTransport(respond))
-    with pytest.raises(ReviewError):
+    provider = GigaChatProvider(REVIEW_PROMPT, lambda _: "", httpx.MockTransport(respond))
+    with pytest.raises(GigaChatError):
         provider.review(b"synthetic")
     assert paths[-1] == f"/v1/files/{file_id}/delete"

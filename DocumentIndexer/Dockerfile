@@ -9,4 +9,5 @@ COPY pyproject.toml .
 RUN --mount=type=cache,target=/root/.cache/uv uv pip install --system -r pyproject.toml
 COPY *.py *.sql ./
 COPY offline ./offline
+COPY --from=llm . /worker/llm
 CMD ["python","/worker/worker.py"]

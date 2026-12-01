@@ -2,7 +2,7 @@ import argparse
 import asyncio
 import sys
 import logging
-import ollama
+from llm.volgatech import VolgatechProvider
 
 from configs.config import ModelsConfig
 from database.session import create_db_engine
@@ -14,15 +14,9 @@ logger = logging.getLogger(__name__)
 
 
 async def main(top_k: int):
-    model_name = "qwen2.5:3b"
-    client = ollama.AsyncClient(host="http://localhost:11434")
-
-    if not await check_ollama_model(client, model_name):
-        return
-
     engine = create_db_engine()
     retriever = Retriever(engine, ModelsConfig.EMBEDDER, ModelsConfig.RERANKER)
-    generator = Generator(client=client, model_name=model_name)
+    generator = Generator(VolgatechProvider())
 
     try:
         await run_chat_loop(retriever, generator, top_k)
@@ -61,27 +55,12 @@ async def process_question(
     print(f"\nВопрос: {question}")
     print("-" * 60)
     
-    chunks = retriever.search(question, top_k=top_k)
-    contexts = [c.text for c in chunks]
+    contexts = retriever.contexts(question, top_k=top_k)
     
     print("[Ответ модели]:")
     async for token in generator.generate_stream(question, contexts):
         print(token, end="", flush=True)
     print("\n" + "=" * 60)
-
-
-async def check_ollama_model(client: ollama.AsyncClient, model_name: str) -> bool:
-    logger.info("Проверка доступности модели в Ollama...")
-    try:
-        models_info = await client.list()
-        available_models = [m.model for m in models_info.models]
-        if model_name not in available_models:
-            logger.error(f"Модель {model_name} не найдена в Ollama!")
-            return False
-        return True
-    except Exception as e:
-        logger.error(f"Не удалось подключиться к Ollama: {e}")
-        return False
 
 
 if __name__ == "__main__":

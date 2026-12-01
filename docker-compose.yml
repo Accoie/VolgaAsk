@@ -29,24 +29,29 @@ services:
       - ollama
 
   rag:
-    build: ./RagService
+    build:
+      context: ./RagService
+      additional_contexts:
+        llm: ./llm
     environment:
       DATABASE_URL: postgresql+psycopg://rag_service@pgvector:5432/rag_service
       PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
-      OLLAMA_HOST: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
+      VOLGATECH_MODEL: ${VOLGATECH_MODEL:-qwen3.5:27b}
+      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
     volumes:
       - ./RagService/data/models:/app/data/models
       - model_cache:/root/.cache
     depends_on:
       pgvector:
         condition: service_started
-      model:
-        condition: service_completed_successfully
     restart: unless-stopped
 
   kb-init:
-    build: ./DocumentIndexer
+    build:
+      context: ./DocumentIndexer
+      additional_contexts:
+        llm: ./llm
     image: volgaask-document-indexer
     environment: &kb_environment
       KB_ROOT: /storage/kb
@@ -65,15 +70,14 @@ services:
     pull_policy: never
     environment:
       <<: *kb_environment
-      OLLAMA_HOST: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
+      VOLGATECH_DOCUMENT_MODEL: ${VOLGATECH_DOCUMENT_MODEL:-deepseek-r1:8b}
+      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
     volumes:
       - ./storage/kb:/storage/kb
       - model_cache:/root/.cache
       - kb_models:/app/data/models
     depends_on:
-      model:
-        condition: service_completed_successfully
       kb-init:
         condition: service_completed_successfully
     restart: unless-stopped
@@ -87,31 +91,38 @@ services:
     restart: unless-stopped
 
   generator:
-    build: ./DocumentGenerator
+    build:
+      context: ./DocumentGenerator
+      target: chat_runtime
+      additional_contexts:
+        intent_routing: ./IntentRouting
+        llm: ./llm
     environment:
       DOCUMENT_TEMPLATES_DIR: /catalog/templates
       TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
       PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
-      OLLAMA_HOST: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
+      VOLGATECH_MODEL: ${VOLGATECH_MODEL:-qwen3.5:27b}
+      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
     volumes:
       - ./storage/catalog:/catalog:ro
     depends_on:
       pgvector:
         condition: service_healthy
-      model:
-        condition: service_completed_successfully
     restart: unless-stopped
 
   reviewer:
-    build: ./DocumentReview
+    build:
+      context: ./DocumentReview
+      additional_contexts:
+        llm: ./llm
     env_file:
       - path: ./DocumentReview/.env
         required: false
     environment:
-      OLLAMA_HOST: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
-      TRUST_COMPOSE_OLLAMA: "1"
+      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
+      VOLGATECH_DOCUMENT_MODEL: ${VOLGATECH_DOCUMENT_MODEL:-deepseek-r1:8b}
+      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
       GIGACHAT_CA_BUNDLE: /app/certs/gigachat-ca.pem
     volumes:
       - ./storage:/storage:ro

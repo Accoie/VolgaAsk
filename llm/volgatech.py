@@ -1,0 +1,101 @@
+import json
+import os
+import re
+from collections.abc import AsyncIterator
+
+import httpx
+
+from .base import BaseLLMProvider
+
+
+class VolgatechError(ValueError):
+    """Ошибка обращения к модели Волгатеха."""
+
+
+class VolgatechTimeout(VolgatechError):
+    """Истекло время ожидания модели Волгатеха."""
+
+
+class VolgatechProvider(BaseLLMProvider):
+    def __init__(self, *, model: str | None = None, timeout: int = 180, think: bool = False):
+        """Читает параметры API Волгатеха."""
+        base_url = os.getenv("VOLGATECH_BASE_URL", "https://aiweb.volgatech.net/api").rstrip("/")
+        self.endpoint = base_url + "/chat/completions"
+        self.model = model or os.getenv("VOLGATECH_MODEL", "qwen3.5:27b")
+        self.timeout = timeout
+        self.think = think
+
+    @classmethod
+    def for_documents(cls) -> "VolgatechProvider":
+        """Подключает модель для обработки документов."""
+        return cls(model=os.getenv("VOLGATECH_DOCUMENT_MODEL") or "deepseek-r1:8b", timeout=360, think=True)
+
+    def _headers(self) -> dict[str, str]:
+        """Добавляет ключ к запросу."""
+        key = os.getenv("VOLGATECH_API_KEY", "").strip()
+        if not key:
+            raise VolgatechError("Не задан ключ API Волгатеха.")
+        return {"Authorization": f"Bearer {key}"}
+
+    @staticmethod
+    def _check(response: httpx.Response) -> None:
+        """Сообщает о статусе без содержимого запроса."""
+        if response.status_code in {401, 403}:
+            raise VolgatechError(f"Волгатех отклонил авторизацию (HTTP {response.status_code}).")
+        if not response.is_success:
+            raise VolgatechError(f"API Волгатеха вернул HTTP {response.status_code}.")
+
+    def request_json(self, instruction: str, message: str | list, schema: dict) -> dict:
+        """Запрашивает JSON по описанной в промпте схеме."""
+        instruction += "\nВерни только объект JSON по этой схеме:\n" + json.dumps(schema, ensure_ascii=False)
+        if not isinstance(message, str):
+            message = json.dumps(message, ensure_ascii=False)
+        payload = {"model": self.model, "temperature": 0, "stream": False, "params": {"think": self.think},
+                   "messages": [{"role": "system", "content": instruction}, {"role": "user", "content": message}]}
+        try:
+            response = httpx.post(self.endpoint, headers=self._headers(), json=payload, timeout=self.timeout)
+            self._check(response)
+            content = response.json()["choices"][0]["message"]["content"].strip()
+            content = re.sub(r"^<think>.*?</think>\s*", "", content, flags=re.DOTALL)
+            content = re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", content, flags=re.IGNORECASE)
+            result = json.loads(content)
+            if not isinstance(result, dict):
+                raise ValueError
+            return result
+        except httpx.TimeoutException as error:
+            raise VolgatechTimeout("Модель Волгатеха не успела ответить.") from error
+        except httpx.RequestError as error:
+            raise VolgatechError("API Волгатеха недоступен.") from error
+        except VolgatechError:
+            raise
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+            raise VolgatechError("Модель Волгатеха вернула некорректный JSON.") from error
+
+    async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:
+        """Читает текст ответа из событий Chat Completions."""
+        payload = {"model": self.model, "messages": messages, "stream": True,
+                   "temperature": 0.1, "params": {"think": False}}
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                async with client.stream("POST", self.endpoint, headers=self._headers(), json=payload) as response:
+                    self._check(response)
+                    async for line in response.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        data = line.removeprefix("data:").strip()
+                        if data == "[DONE]":
+                            return
+                        event = json.loads(data)
+                        if event.get("error"):
+                            raise VolgatechError("Волгатех прервал генерацию.")
+                        for choice in event.get("choices", []):
+                            content = choice.get("delta", {}).get("content")
+                            if content:
+                                yield content
+            raise VolgatechError("Поток Волгатеха завершился без подтверждения.")
+        except httpx.RequestError as error:
+            raise VolgatechError("API Волгатеха недоступен.") from error
+        except VolgatechError:
+            raise
+        except (ValueError, TypeError, AttributeError) as error:
+            raise VolgatechError("API Волгатеха вернул некорректный поток.") from error

@@ -1,11 +1,10 @@
 import asyncio
 import json
 import logging
-import os
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-import ollama
+from llm.volgatech import VolgatechError, VolgatechProvider
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
@@ -24,7 +23,7 @@ async def lifespan(app: FastAPI):
     engine = create_db_engine()
     try:
         app.state.search = Retriever(engine, ModelsConfig.EMBEDDER, ModelsConfig.RERANKER)
-        app.state.generation = Generator(ollama.AsyncClient(), os.getenv("OLLAMA_MODEL", "qwen2.5:3b"))
+        app.state.generation = Generator(VolgatechProvider())
         app.state.model_lock = asyncio.Lock()
         yield
     finally:
@@ -49,16 +48,16 @@ async def answer(request: Question):
     """Ищет контекст и передаёт ответ по частям."""
     try:
         async with app.state.model_lock:
-            chunks = await asyncio.to_thread(app.state.search.search, request.question)
-        if chunks:
-            prompt = request.question
-            if request.history:
-                prompt = f"Предыдущие реплики:\n{request.history}\n\nТекущий вопрос: {prompt}"
-            async for token in app.state.generation.generate_stream(prompt, [c.text for c in chunks]):
+            contexts = await asyncio.to_thread(app.state.search.contexts, request.question)
+        if contexts:
+            async for token in app.state.generation.generate_stream(request.question, contexts, request.history):
                 yield event("token", token)
         else:
             yield event("token", "В базе пока нет документов для ответа.")
         yield event("done")
+    except VolgatechError as error:
+        logger.warning("%s", error)
+        yield event("error", str(error))
     except Exception:
         logger.exception("Ошибка генерации ответа")
         yield event("error", "Не удалось получить ответ RAG. Проверьте доступность модели.")

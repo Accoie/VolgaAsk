@@ -3,13 +3,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Lock
 
+from llm.base import BaseLLMProvider
+from llm.volgatech import VolgatechError, VolgatechProvider
+
 from .config import Settings
 from .dialog.extractor import FieldExtractor
 from .dialog.manager import DialogManager
 from .dialog.session import DialogSession, DialogState
 from .errors import DocumentError
-from .llm.base import BaseLLMProvider
-from .llm.ollama import OllamaProvider
 from .rendering.renderer import DocumentRenderer
 from .templates.database import DbRegistry
 from .templates.resolver import TemplateResolver
@@ -26,7 +27,7 @@ class DocumentGenerator:
     def __init__(self, settings: Settings | None = None, provider: BaseLLMProvider | None = None):
         """Собирает сервис генерации документов."""
         settings = settings or Settings.from_env()
-        provider = provider or OllamaProvider(settings.ollama_host, settings.ollama_model)
+        provider = provider if provider is not None else VolgatechProvider()
         self.registry = DbRegistry()
         self._manager = DialogManager(
             self.registry, TemplateResolver(self.registry, provider),
@@ -83,7 +84,7 @@ class DocumentGenerator:
                 self._manager.revise(session, message)
             else:
                 self._manager.handle(session, message, suggested)
-        except DocumentError as error:
+        except (DocumentError, VolgatechError) as error:
             session.message = str(error)
 
     def is_ready(self, session_id: str) -> bool:
