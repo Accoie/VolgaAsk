@@ -10,6 +10,14 @@ CREATE TABLE IF NOT EXISTS kb_documents (
     error_code text, payload bytea, created_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE kb_documents ADD COLUMN IF NOT EXISTS ocr_applied boolean NOT NULL DEFAULT false;
+ALTER TABLE kb_documents ADD COLUMN IF NOT EXISTS effective_date date;
+CREATE TABLE IF NOT EXISTS kb_document_relations (
+    document_id uuid NOT NULL REFERENCES kb_documents(id) ON DELETE CASCADE,
+    target_document_id uuid NOT NULL REFERENCES kb_documents(id) ON DELETE CASCADE,
+    PRIMARY KEY (document_id, target_document_id),
+    CHECK (document_id <> target_document_id)
+);
+CREATE INDEX IF NOT EXISTS kb_relations_target ON kb_document_relations(target_document_id);
 CREATE UNIQUE INDEX IF NOT EXISTS kb_active_checksum ON kb_documents(checksum) WHERE status <> 'failed';
 CREATE TABLE IF NOT EXISTS kb_seeds (checksum text PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS kb_sync (id boolean PRIMARY KEY DEFAULT true, refreshed timestamptz, error text);

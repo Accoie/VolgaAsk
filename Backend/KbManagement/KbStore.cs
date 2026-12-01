@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 namespace VolgaAsk;
 
 public sealed record KbDocument(Guid Id, string Title, string Filename, DateOnly? Date, string Status,
-    string? ErrorCode, bool OcrApplied);
+    string? ErrorCode, bool OcrApplied, DateOnly? EffectiveDate, Guid[] TargetIds);
 public sealed record PortalDocument(string Url, string Title, string Filename, string? Checksum, bool InLibrary,
     bool OtherCopy);
 public sealed record PortalSync(DateTime? Refreshed, string? Error);
@@ -12,8 +12,10 @@ public sealed class KbStore(DbContextOptions<KbStore> options) : DbContext(optio
 {
     public Task<List<KbDocument>> Documents(CancellationToken ct) => Database.SqlQuery<KbDocument>($"""
         SELECT id AS "Id", title AS "Title", filename AS "Filename", document_date AS "Date",
-               status AS "Status", error_code AS "ErrorCode", ocr_applied AS "OcrApplied"
-        FROM kb_documents ORDER BY created_at DESC
+               status AS "Status", error_code AS "ErrorCode", ocr_applied AS "OcrApplied",
+               effective_date AS "EffectiveDate", ARRAY(SELECT target_document_id
+                   FROM kb_document_relations WHERE document_id=d.id) AS "TargetIds"
+        FROM kb_documents d ORDER BY created_at DESC
         """).ToListAsync(ct);
 
     public Task<List<PortalDocument>> Catalog(CancellationToken ct) => Database.SqlQuery<PortalDocument>($"""
@@ -28,18 +30,36 @@ public sealed class KbStore(DbContextOptions<KbStore> options) : DbContext(optio
         SELECT refreshed AS "Refreshed", error AS "Error" FROM kb_sync
         """).FirstOrDefaultAsync(ct);
 
-    public Task<int> Import(Guid id, string url, string checksum, CancellationToken ct) =>
+    public Task<int> Import(Guid id, PortalImport input, CancellationToken ct) =>
         Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO kb_documents(id,title,filename,checksum,source,status)
-            SELECT {id},title,filename,checksum,url,'queued' FROM kb_catalog
-            WHERE url={url} AND available AND checksum={checksum} ON CONFLICT DO NOTHING
+            INSERT INTO kb_documents(id,title,filename,checksum,source,status,document_date,effective_date)
+            SELECT {id},title,filename,checksum,url,'queued',{input.Date},{input.EffectiveDate} FROM kb_catalog
+            WHERE url={input.Url} AND available AND checksum={input.Checksum} ON CONFLICT DO NOTHING
             """, ct);
 
-    public Task<int> Upload(Guid id, string title, string filename, DateOnly date, string hash, byte[] pdf, CancellationToken ct) =>
+    public Task<int> Upload(Guid id, string title, string filename, DateOnly date, DateOnly? effectiveDate, string hash, byte[] pdf, CancellationToken ct) =>
         Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO kb_documents(id,title,filename,document_date,checksum,status,payload)
-            VALUES ({id},{title},{filename},{date},{hash},'queued',{pdf}) ON CONFLICT DO NOTHING
+            INSERT INTO kb_documents(id,title,filename,document_date,effective_date,checksum,status,payload)
+            VALUES ({id},{title},{filename},{date},{effectiveDate},{hash},'queued',{pdf}) ON CONFLICT DO NOTHING
             """, ct);
+
+    public async Task<bool> Enqueue(Guid id, Guid[]? targets, Func<Task<int>> insert, CancellationToken ct)
+    {
+        await using var transaction = await Database.BeginTransactionAsync(ct);
+        if (await insert() != 1) return false;
+        var ids = targets?.Distinct().ToArray() ?? [];
+        if (ids.Length > 0)
+        {
+            var linked = await Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO kb_document_relations(document_id,target_document_id)
+                SELECT {id},id FROM kb_documents WHERE id=ANY({ids}) AND status='ready'
+                ORDER BY id FOR SHARE
+                """, ct);
+            if (linked != ids.Length) return false;
+        }
+        await transaction.CommitAsync(ct);
+        return true;
+    }
 
     public async Task<int> Delete(Guid id, CancellationToken ct)
     {

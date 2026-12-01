@@ -7,7 +7,8 @@ using Npgsql;
 
 namespace VolgaAsk;
 
-public sealed record PortalImport([Required] string Url, [Required] string Checksum);
+public sealed record PortalImport([Required] string Url, [Required] string Checksum,
+    DateOnly? Date = null, DateOnly? EffectiveDate = null, Guid[]? TargetIds = null);
 
 [ApiController, Route("api/kb"), Authorize(Roles = "Admin,Employee")]
 public sealed class KbController(KbStore store, IConfiguration config) : ControllerBase
@@ -25,13 +26,13 @@ public sealed class KbController(KbStore store, IConfiguration config) : Control
     public async Task<IActionResult> Import(PortalImport input, CancellationToken ct)
     {
         var id = Guid.NewGuid();
-        return await store.Import(id, input.Url, input.Checksum, ct) == 1
-            ? Accepted(new { id }) : Conflict("Документ уже добавлен или каталог изменился.");
+        return await store.Enqueue(id, input.TargetIds, () => store.Import(id, input, ct), ct)
+            ? Accepted(new { id }) : Conflict("Документ уже добавлен или список доступных документов изменился.");
     }
 
     [HttpPost("upload"), Consumes("multipart/form-data"), RequestSizeLimit(Limit + 65536)]
     public async Task<IActionResult> Upload(IFormFile file, [FromForm, MaxLength(500)] string title,
-        [FromForm] DateOnly date, CancellationToken ct)
+        [FromForm] DateOnly date, [FromForm] DateOnly? effectiveDate, [FromForm] Guid[]? targetIds, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(title) || date == default)
             return BadRequest("Укажите официальное название и дату документа.");
@@ -44,8 +45,9 @@ public sealed class KbController(KbStore store, IConfiguration config) : Control
         var id = Guid.NewGuid();
         var hash = Convert.ToHexString(SHA256.HashData(pdf)).ToLowerInvariant();
         var filename = Path.GetFileName(file.FileName.Replace('\\', '/'));
-        return await store.Upload(id, title.Trim(), filename, date, hash, pdf, ct) == 1
-            ? Accepted(new { id }) : Conflict("Этот PDF уже есть в базе или ожидает индексации.");
+        return await store.Enqueue(id, targetIds, () =>
+            store.Upload(id, title.Trim(), filename, date, effectiveDate, hash, pdf, ct), ct)
+            ? Accepted(new { id }) : Conflict("Этот PDF уже добавлен или выбранный документ больше недоступен.");
     }
 
     [HttpGet("documents/{id:guid}/file")]

@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS form_template_components (
     PRIMARY KEY(template_id,revision,component_key), UNIQUE(template_id,revision,position),
     FOREIGN KEY(template_id,revision) REFERENCES form_versions
 );
+ALTER TABLE form_templates ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 """
 
 
@@ -129,7 +130,7 @@ class DbRegistry:
         with connect() as db:
             rows = db.execute("""SELECT CASE WHEN revision=1 THEN id ELSE id || '__v' || revision END AS id,
                               title,description,aliases FROM form_templates
-                              WHERE revision>0 ORDER BY title""").fetchall()
+                              WHERE revision>0 AND deleted_at IS NULL ORDER BY title""").fetchall()
         return [TemplateChoice(**row) for row in rows]
 
     def get(self, template_id):

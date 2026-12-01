@@ -21,11 +21,29 @@ public sealed record TemplateChanges([Required, MaxLength(500)] string Title, in
 [ApiController, Route("api/templates"), Authorize(Roles = "Admin,Employee")]
 public sealed class TemplatesController(IHttpClientFactory clients) : ControllerBase
 {
+    private const int UploadLimit = 12 * 1024 * 1024;
+
     [HttpGet]
     public Task<IActionResult> Library(CancellationToken ct) => Forward("templates", ct);
 
     [HttpGet("catalog")]
     public Task<IActionResult> Catalog(CancellationToken ct) => Forward("templates/catalog", ct);
+
+    [HttpPost("upload"), Consumes("multipart/form-data"), RequestSizeLimit(UploadLimit + 65536)]
+    public async Task<IActionResult> Upload(IFormFile file, [FromForm, MaxLength(500)] string title, CancellationToken ct)
+    {
+        var filename = Path.GetFileName(file.FileName.Replace('\\', '/'));
+        if (string.IsNullOrWhiteSpace(title) || filename.Length > 255 || file.Length == 0 || file.Length > UploadLimit ||
+            !new[] { ".docx", ".pdf" }.Contains(Path.GetExtension(filename), StringComparer.OrdinalIgnoreCase))
+            return BadRequest("Укажите название и выберите DOCX или PDF до 12 МБ.");
+        using var content = new StreamContent(file.OpenReadStream());
+        var path = $"templates/upload?title={Uri.EscapeDataString(title.Trim())}&filename={Uri.EscapeDataString(filename)}";
+        return await Forward(path, ct, HttpMethod.Post, content);
+    }
+
+    [HttpDelete("{id:regex(^[[a-z0-9_]]+$)}")]
+    public Task<IActionResult> Delete(string id, CancellationToken ct) =>
+        Forward($"templates/{id}", ct, HttpMethod.Delete);
 
     [HttpPost("catalog/{source:regex(^[[0-9a-f]]+$)}/import")]
     public Task<IActionResult> Import(string source, CancellationToken ct) =>
@@ -58,7 +76,7 @@ public sealed class TemplatesController(IHttpClientFactory clients) : Controller
     {
         using var client = clients.CreateClient("generator");
         using var request = new HttpRequestMessage(method ?? HttpMethod.Get, path);
-        if (body is not null) request.Content = JsonContent.Create(body);
+        if (body is not null) request.Content = body as HttpContent ?? JsonContent.Create(body);
         using var response = await client.SendAsync(request, ct);
         if (!response.IsSuccessStatusCode)
         {
@@ -72,6 +90,8 @@ public sealed class TemplatesController(IHttpClientFactory clients) : Controller
             return new ContentResult { StatusCode = (int)response.StatusCode, ContentType = "text/plain; charset=utf-8",
                 Content = message };
         }
+        if (response.StatusCode == System.Net.HttpStatusCode.NoContent) return NoContent();
+        Response.StatusCode = (int)response.StatusCode;
         return File(await response.Content.ReadAsByteArrayAsync(ct),
             response.Content.Headers.ContentType?.MediaType ?? "application/json");
     }

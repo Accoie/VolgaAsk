@@ -5,7 +5,7 @@ import re
 from snowballstemmer import stemmer
 
 from ..errors import ProviderError
-from ..llm.base import BaseLLMProvider
+from llm.base import BaseLLMProvider
 from .schemas import TemplateChoice
 
 logger = logging.getLogger(__name__)
