@@ -5,6 +5,7 @@ import logging
 from llm.volgatech import VolgatechProvider
 
 from configs.config import ModelsConfig
+from database.search import PostgresSearch
 from database.session import create_db_engine
 from processing.retriever import Retriever
 from processing.generator import Generator
@@ -15,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 async def main(top_k: int):
     engine = create_db_engine()
-    retriever = Retriever(engine, ModelsConfig.EMBEDDER, ModelsConfig.RERANKER)
+    retriever = Retriever(PostgresSearch(engine), ModelsConfig.EMBEDDER, ModelsConfig.RERANKER)
     generator = Generator(VolgatechProvider())
 
     try:
