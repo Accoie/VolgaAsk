@@ -1,6 +1,7 @@
 import hashlib
 import re
 from pathlib import PurePosixPath
+from typing import BinaryIO
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit, urlunsplit
 
 import requests
@@ -58,7 +59,7 @@ def official_title(anchor, filename):
     return None
 
 
-def listing(html):
+def listing(html: bytes | str) -> dict[str, tuple[str, str]]:
     """Извлекает ссылки и официальные названия независимо от CSS-классов."""
     documents = {}
     for anchor in BeautifulSoup(html, "html.parser").select("a[href]"):
@@ -74,33 +75,48 @@ def listing(html):
     return documents
 
 
-def fetch(url, sink=None, *, previous=None):
-    """Читает PDF с ограничением размера и вычисляет SHA-256."""
+def pdf_checksum(response: requests.Response, sink: BinaryIO | None) -> str:
+    """Проверяет заголовок и размер PDF, затем вычисляет SHA-256."""
+    digest = hashlib.sha256()
+    size = 0
+    for block in response.iter_content(chunk_size=65536):
+        if not block:
+            continue
+        if not size and not block.startswith(b"%PDF-"):
+            raise ValueError("invalid_pdf")
+        size += len(block)
+        if size > LIMIT:
+            raise ValueError("too_large")
+        digest.update(block)
+        if sink is not None:
+            sink.write(block)
+    if not size:
+        raise ValueError("empty_pdf")
+    return digest.hexdigest()
+
+
+def checked_url(base: str, link: str) -> str:
+    """Возвращает допустимый адрес для скачивания."""
+    url = portal_url(base, link)
+    if url is None:
+        raise ValueError("portal_url")
+    return url
+
+
+def fetch(
+    url: str, sink: BinaryIO | None = None, *, previous: tuple[str | None, str | None] | None = None,
+) -> tuple[str, str | None]:
+    """Возвращает SHA-256 и ETag документа с учётом ответа 304."""
+    checksum, etag = previous if previous is not None else (None, None)
+    headers = {"If-None-Match": etag} if checksum and etag and sink is None else {}
+    url = checked_url(PAGE, url)
     for _ in range(5):
-        if not portal_url(PAGE, url):
-            raise ValueError("portal_url")
-        headers = {"If-None-Match": previous[1]} if previous and previous[0] and previous[1] else {}
         with requests.get(url, headers=headers, stream=True, allow_redirects=False, timeout=(8, 30)) as response:
-            if response.status_code == 304 and headers:
-                return previous
+            if response.status_code == 304 and checksum and headers:
+                return checksum, etag
             if response.is_redirect:
-                url = portal_url(url, response.headers["Location"])
-                if not url:
-                    raise ValueError("portal_url")
+                url = checked_url(url, response.headers["Location"])
                 continue
             response.raise_for_status()
-            digest = hashlib.sha256()
-            size = 0
-            for block in response.iter_content(65536):
-                if not size and not block.startswith(b"%PDF-"):
-                    raise ValueError("invalid_pdf")
-                size += len(block)
-                if size > LIMIT:
-                    raise ValueError("too_large")
-                digest.update(block)
-                if sink:
-                    sink.write(block)
-            if not size:
-                raise ValueError("empty_pdf")
-            return digest.hexdigest(), response.headers.get("ETag")
+            return pdf_checksum(response, sink), response.headers.get("ETag")
     raise ValueError("portal_redirect")
