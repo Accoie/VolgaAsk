@@ -4,13 +4,14 @@ import { DocumentAction, DocumentListSkeleton, DocumentRow } from './DocumentLis
 import { useSessionState } from './sessionState'
 
 type Entry = { id: string; title: string; filename: string; date?: string; effectiveDate?: string; targetIds: string[]; status: string; errorCode?: string }
-type Candidate = { title: string; filename: string; url: string; checksum?: string; inLibrary: boolean; otherCopy: boolean }
+type Candidate = { id: string; title: string; filename: string; url: string; checksum?: string; inLibrary: boolean; otherCopy: boolean }
 type Catalog = { documents: Candidate[]; sync?: { refreshed?: string; error?: string } }
 const titleCollator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true })
 const states: Record<string, string> = {
   queued: 'В очереди', indexing: 'Обрабатывается', ready: 'В базе', deleting: 'Удаляется', failed: 'Не добавлен'
 }
 const errors: Record<string, string> = {
+  index_cleared: 'Поисковый индекс очищен. Добавьте PDF повторно, чтобы вернуть его в поиск.',
   checker_timeout: 'Модель Волгатеха не успела проверить текст. Попробуйте загрузить PDF повторно.',
   checker_unavailable: 'Модель Волгатеха не смогла проверить текст. Повторите загрузку позже.',
   too_many_pages: 'Документ содержит более 2000 страниц. Разделите его на части.',
@@ -95,7 +96,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
         await api('kb/upload', { method: 'POST', body: data })
       }
       else if (adding) await api('kb/import', post({
-        url: adding.url, checksum: adding.checksum, date, effectiveDate: date, targetIds
+        catalogId: adding.id, checksum: adding.checksum, date, effectiveDate: date, targetIds
       }))
       dialog.current?.close()
       setTab('library')
@@ -131,10 +132,10 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
         })}>Подтвердить удаление</button><button onClick={() => setRemoving('')}>Отмена</button>
     </>} />
   }
-  const candidateRow = (doc: Candidate) => <DocumentRow key={'portal:' + doc.url}
+  const candidateRow = (doc: Candidate) => <DocumentRow key={'portal:' + doc.id}
     title={doc.title} href={doc.url} details={<>
       <small>{doc.filename}</small>
-      {doc.otherCopy && <small>В базе есть другая копия с таким именем или источником.</small>}
+      {doc.otherCopy && <small>В базе есть другая редакция этого документа.</small>}
     </>} titleActions={<DocumentAction icon="preview" label="Просмотреть документ" href={doc.url} />}
     actions={
       <button disabled={busy || !doc.checksum}

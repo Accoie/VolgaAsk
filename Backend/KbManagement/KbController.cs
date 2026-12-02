@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace VolgaAsk;
 
-public sealed record PortalImport([Required] string Url, [Required] string Checksum,
+public sealed record PortalImport(Guid CatalogId, [Required] string Checksum,
     DateOnly? Date = null, DateOnly? EffectiveDate = null, Guid[]? TargetIds = null);
 
 [ApiController, Route("api/kb"), Authorize(Roles = "Admin,Employee")]
@@ -25,6 +25,7 @@ public sealed class KbController(KbStore store, IConfiguration config) : Control
     [HttpPost("import")]
     public async Task<IActionResult> Import(PortalImport input, CancellationToken ct)
     {
+        if (input.CatalogId == Guid.Empty) return BadRequest("Укажите документ из каталога.");
         var id = Guid.NewGuid();
         return await store.Enqueue(id, input.TargetIds, () => store.Import(id, input, ct), ct)
             ? Accepted(new { id }) : Conflict("Документ уже добавлен или список доступных документов изменился.");

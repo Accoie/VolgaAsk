@@ -4,7 +4,7 @@ namespace VolgaAsk;
 
 public sealed record KbDocument(Guid Id, string Title, string Filename, DateOnly? Date, string Status,
     string? ErrorCode, bool OcrApplied, DateOnly? EffectiveDate, Guid[] TargetIds);
-public sealed record PortalDocument(string Url, string Title, string Filename, string? Checksum, bool InLibrary,
+public sealed record PortalDocument(Guid Id, string Url, string Title, string Filename, string? Checksum, bool InLibrary,
     bool OtherCopy);
 public sealed record PortalSync(DateTime? Refreshed, string? Error);
 
@@ -19,11 +19,17 @@ public sealed class KbStore(DbContextOptions<KbStore> options) : DbContext(optio
         """).ToListAsync(ct);
 
     public Task<List<PortalDocument>> Catalog(CancellationToken ct) => Database.SqlQuery<PortalDocument>($"""
-        SELECT c.url AS "Url", c.title AS "Title", c.filename AS "Filename", c.checksum AS "Checksum",
-            EXISTS(SELECT 1 FROM kb_documents d WHERE d.checksum=c.checksum AND d.status<>'failed') AS "InLibrary",
-            EXISTS(SELECT 1 FROM kb_documents d WHERE d.status='ready' AND d.checksum<>c.checksum
-                AND (d.source=c.url OR lower(d.filename)=lower(c.filename))) AS "OtherCopy"
-        FROM kb_catalog c WHERE c.available ORDER BY c.title
+        WITH entries AS (
+            SELECT c.id AS "Id", c.url AS "Url", c.title AS "Title", c.filename AS "Filename", c.checksum AS "Checksum",
+                EXISTS(SELECT 1 FROM kb_documents d WHERE d.checksum=c.checksum AND d.status<>'failed') AS "InLibrary",
+                EXISTS(SELECT 1 FROM kb_documents d WHERE d.status='ready' AND d.checksum<>c.checksum
+                    AND d.catalog_id=c.id) AS "OtherCopy"
+            FROM kb_catalog c WHERE c.available
+        )
+        SELECT * FROM (
+            SELECT DISTINCT ON (coalesce("Checksum","Id"::text)) * FROM entries
+            ORDER BY coalesce("Checksum","Id"::text), "OtherCopy" DESC, "Id"
+        ) catalog ORDER BY "Title", "Id"
         """).ToListAsync(ct);
 
     public Task<PortalSync?> Sync(CancellationToken ct) => Database.SqlQuery<PortalSync>($"""
@@ -32,9 +38,9 @@ public sealed class KbStore(DbContextOptions<KbStore> options) : DbContext(optio
 
     public Task<int> Import(Guid id, PortalImport input, CancellationToken ct) =>
         Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO kb_documents(id,title,filename,checksum,source,status,document_date,effective_date)
-            SELECT {id},title,filename,checksum,url,'queued',{input.Date},{input.EffectiveDate} FROM kb_catalog
-            WHERE url={input.Url} AND available AND checksum={input.Checksum} ON CONFLICT DO NOTHING
+            INSERT INTO kb_documents(id,title,filename,checksum,source,status,document_date,effective_date,catalog_id)
+            SELECT {id},title,filename,checksum,url,'queued',{input.Date},{input.EffectiveDate},kb_catalog.id FROM kb_catalog
+            WHERE kb_catalog.id={input.CatalogId} AND available AND checksum={input.Checksum} ON CONFLICT DO NOTHING
             """, ct);
 
     public Task<int> Upload(Guid id, string title, string filename, DateOnly date, DateOnly? effectiveDate, string hash, byte[] pdf, CancellationToken ct) =>
@@ -63,10 +69,12 @@ public sealed class KbStore(DbContextOptions<KbStore> options) : DbContext(optio
 
     public async Task<int> Delete(Guid id, CancellationToken ct)
     {
-        var removed = await Database.ExecuteSqlInterpolatedAsync($"DELETE FROM kb_documents WHERE id={id} AND status='failed'", ct);
+        var removed = await Database.ExecuteSqlInterpolatedAsync($"DELETE FROM kb_documents WHERE id={id} AND status='failed' AND error_code IS DISTINCT FROM 'index_cleared'", ct);
         if (removed == 1) return removed;
         return await Database.ExecuteSqlInterpolatedAsync($"""
-        UPDATE kb_documents SET status='deleting' WHERE id={id} AND status='ready'
+        UPDATE kb_documents SET status='deleting',
+            checksum=CASE WHEN status='failed' THEN id::text ELSE checksum END
+        WHERE id={id} AND (status='ready' OR (status='failed' AND error_code='index_cleared'))
         """, ct);
     }
 }

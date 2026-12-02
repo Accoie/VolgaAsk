@@ -11,7 +11,7 @@ docker compose build kb-init
 docker compose up -d document-indexer
 ```
 
-`kb-init` создаёт схему и регистрирует исходные PDF. Воркер использует тот же образ, PostgreSQL с pgvector и DeepSeek на API Волгатеха для проверки выборки текста. Образ можно собрать командой `docker compose build kb-init`.
+`kb-init` создаёт схему и каталоги хранения. PDF попадает в очередь, когда сотрудник добавляет его в базу знаний. Воркер использует тот же образ, PostgreSQL с pgvector и DeepSeek на API Волгатеха для проверки выборки текста. Образ можно собрать командой `docker compose build kb-init`.
 
 ## Локальное окружение Python
 

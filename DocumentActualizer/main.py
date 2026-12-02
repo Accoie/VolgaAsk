@@ -2,44 +2,48 @@ import logging
 import time
 
 import requests
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from database import CatalogDocument, create_sessions, save_sync, update_listing
+from catalog_database import CatalogDocument, create_sessions, save_sync
 from portal import PAGE, fetch, listing
+from reconcile import PortalPdf, reconcile
+
+SLEEP_TIME = 3600
+TIMEOUT = 30
 
 
-def update_pdf(sessions: sessionmaker[Session], url: str) -> bool:
-    """Проверяет PDF и сохраняет контрольную сумму."""
-    with sessions() as db:
-        document = db.get(CatalogDocument, url)
-        previous = (document.checksum, document.etag) if document else None
+def scan_pdf(url: str, title: str, filename: str, previous: tuple[str | None, str | None] | None) -> PortalPdf:
+    """Проверяет PDF и записывает ошибку скачивания в журнал."""
     try:
         checksum, etag = fetch(url, previous=previous)
     except (requests.RequestException, ValueError):
+        logging.exception("Не удалось проверить PDF: %s", url)
         checksum, etag = None, None
-    with sessions.begin() as db:
-        document = db.get(CatalogDocument, url)
-        if document:
-            document.checksum = checksum
-            document.etag = etag
-    return checksum is not None
+    return PortalPdf(title, filename, checksum, etag)
 
 
 def synchronize(sessions: sessionmaker[Session]) -> str | None:
     """Обновляет каталог и проверяет каждый найденный PDF."""
-    page = requests.get(PAGE, timeout=30)
+    page = requests.get(PAGE, timeout=TIMEOUT)
     page.raise_for_status()
     entries = listing(page.content)
     if not entries:
         raise ValueError("На странице не найдено документов")
+    with sessions() as db:
+        rows = db.execute(select(CatalogDocument.url, CatalogDocument.checksum, CatalogDocument.etag)).all()
+        previous = {url: (checksum, etag) for url, checksum, etag in rows}
+    observed = {url: scan_pdf(url, title, filename, previous.get(url))
+                for url, (title, filename) in entries.items()}
     with sessions.begin() as db:
-        update_listing(db, entries)
-    errors = sum(not update_pdf(sessions, url) for url in entries)
+        reconcile(db, observed)
+    errors = sum(item.checksum is None for item in observed.values())
     return f"Не удалось прочитать PDF: {errors}" if errors else None
 
 
 def main() -> None:
     """Периодически обновляет каталог."""
+    logging.basicConfig(level=logging.INFO)
     sessions = create_sessions()
     while True:
         try:
@@ -51,7 +55,7 @@ def main() -> None:
         else:
             with sessions.begin() as db:
                 save_sync(db, warning, refreshed=True)
-        time.sleep(3600)
+        time.sleep(SLEEP_TIME)
 
 
 if __name__ == "__main__":

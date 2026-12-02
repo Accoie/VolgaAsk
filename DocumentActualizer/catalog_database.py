@@ -1,7 +1,8 @@
 import os
 from datetime import datetime
+from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, Text, create_engine, func, update
+from sqlalchemy import Boolean, DateTime, Text, create_engine, func
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
@@ -14,7 +15,8 @@ class Base(DeclarativeBase):
 class CatalogDocument(Base):
     __tablename__ = "kb_catalog"
 
-    url: Mapped[str] = mapped_column(Text, primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    url: Mapped[str] = mapped_column(Text, unique=True)
     title: Mapped[str] = mapped_column(Text)
     filename: Mapped[str] = mapped_column(Text)
     checksum: Mapped[str | None] = mapped_column(Text)
@@ -34,20 +36,6 @@ def create_sessions() -> sessionmaker[Session]:
     """Подключается к существующей базе каталога."""
     url = make_url(os.environ["KB_DSN"]).set(drivername="postgresql+psycopg")
     return sessionmaker(create_engine(url, pool_pre_ping=True))
-
-
-def update_listing(db: Session, entries: dict[str, tuple[str, str]]) -> None:
-    """Обновляет названия, имена файлов и доступность документов."""
-    db.execute(update(CatalogDocument).where(~CatalogDocument.url.in_(entries)).values(available=False))
-    statement = insert(CatalogDocument)
-    db.execute(
-        statement.on_conflict_do_update(
-            index_elements=[CatalogDocument.url],
-            set_={"title": statement.excluded.title, "filename": statement.excluded.filename, "available": True},
-        ),
-        [{"url": url, "title": title, "filename": filename, "available": True}
-         for url, (title, filename) in entries.items()],
-    )
 
 
 def save_sync(db: Session, error: str | None, *, refreshed: bool) -> None:
