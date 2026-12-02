@@ -9,6 +9,6 @@ class BaseLLMProvider(ABC):
 
 
 class LLMGateway(Protocol):
-    def review(self, document: bytes) -> str:
-        """Анализирует проверенную обезличенную копию."""
+    def review(self, text: str) -> str:
+        """Анализирует текст проверенной обезличенной копии."""
         ...

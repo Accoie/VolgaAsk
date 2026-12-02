@@ -26,7 +26,7 @@ def review(chat_id: UUID, file_id: UUID, request: ReviewRequest):
             return {"report": service.review(path, allow_external=True)}
         checked = service.check(path)
         return {"report": "Проверка обезличивания пройдена." if checked.safe
-                else "Проверка обезличивания обнаружила риск раскрытия данных."}
+                else "Проверка обнаружила риск утечки или изменение содержания."}
     except ReviewError as exc:
         raise HTTPException(422, str(exc)) from exc
     except (OSError, ValueError) as exc:

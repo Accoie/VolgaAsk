@@ -8,7 +8,7 @@ from llm.volgatech import VolgatechProvider
 from .anonymization_checker import AnonymizationChecker
 from .anonymizer import anonymize
 from .document_utils import load_document, paragraphs
-from .review_prompt import REVIEW_PROMPT
+from .prompts import REVIEW_PROMPT, REVIEW_REQUEST
 from .schemas import CheckResult, ReviewError
 
 
@@ -17,8 +17,7 @@ class DocumentReviewService:
         """Подключает модели обезличивания и ревью."""
         self.model = VolgatechProvider.for_documents()
         self.checker = AnonymizationChecker(self.model)
-        self.gateway = gateway if gateway is not None else GigaChatProvider(
-            REVIEW_PROMPT, lambda document: "\n".join(paragraphs(document)))
+        self.gateway = gateway if gateway is not None else GigaChatProvider(REVIEW_PROMPT)
 
     def _prepare(self, source: str | Path) -> tuple[bytes, CheckResult]:
         """Обезличивает и проверяет одну копию в памяти."""
@@ -40,8 +39,9 @@ class DocumentReviewService:
             raise ReviewError("Для этого документа требуется явное разрешение внешней отправки.")
         copy, result = self._prepare(source)
         if not result.safe:
-            raise ReviewError("Модель Волгатеха обнаружила риск раскрытия данных. Отправка заблокирована.")
+            raise ReviewError("Проверка обнаружила риск утечки или изменение содержания. Отправка заблокирована.")
         try:
-            return self.gateway.review(copy)
+            text = "\n".join(paragraphs(copy))
+            return self.gateway.review(REVIEW_REQUEST.format(text=text))
         except GigaChatError as error:
             raise ReviewError(str(error)) from error

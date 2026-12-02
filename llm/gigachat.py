@@ -1,15 +1,13 @@
 import os
 import ssl
-from collections.abc import Callable
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import httpx
 from dotenv import load_dotenv
 
 AUTH_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
 API_URL = "https://api.giga.chat/v1"
-DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 class GigaChatError(Exception):
@@ -17,15 +15,14 @@ class GigaChatError(Exception):
 
 
 class GigaChatProvider:
-    def __init__(self, instruction: str, fallback_text: Callable[[bytes], str],
+    def __init__(self, instruction: str,
                  transport: httpx.BaseTransport | None = None):
         """Настраивает транспорт GigaChat."""
         self.instruction = instruction
-        self.fallback_text = fallback_text
         self.transport = transport
 
-    def review(self, document: bytes) -> str:
-        """Авторизуется, проверяет документ и удаляет загрузку."""
+    def review(self, text: str) -> str:
+        """Отправляет обезличенный текст на проверку."""
         load_dotenv(Path.cwd() / ".env", override=False)
         credentials = os.getenv("GIGACHAT_CREDENTIALS")
         if not credentials:
@@ -34,7 +31,7 @@ class GigaChatProvider:
             tls = ssl.create_default_context(cafile=os.getenv("GIGACHAT_CA_BUNDLE"))
             with httpx.Client(verify=tls, transport=self.transport, timeout=60, trust_env=False) as client:
                 self._authorize(client, credentials)
-                return self._review_attachment(client, document)
+                return self._analyze(client, text)
         except httpx.TimeoutException:
             raise GigaChatError("Истекло время ожидания GigaChat.") from None
         except httpx.HTTPStatusError as error:
@@ -56,37 +53,17 @@ class GigaChatProvider:
             raise GigaChatError("GigaChat не выдал токен.")
         client.headers["Authorization"] = f"Bearer {token}"
 
-    def _review_attachment(self, client: httpx.Client, document: bytes) -> str:
-        """Прикладывает файл к запросу и очищает хранилище."""
-        upload = client.post(
-            API_URL + "/files", data={"purpose": "general"},
-            files={"file": ("anonymized.docx", document, DOCX_TYPE)},
-        )
-        file_id = str(UUID(upload.raise_for_status().json()["id"]))
-        try:
-            return self._analyze(client, file_id, document)
-        finally:
-            try:
-                client.post(f"{API_URL}/files/{file_id}/delete").raise_for_status()
-            except httpx.HTTPError:
-                raise GigaChatError(f"Удаление файла {file_id} из GigaChat не подтверждено.") from None
-
-    def _analyze(self, client: httpx.Client, file_id: str, document: bytes) -> str:
+    def _analyze(self, client: httpx.Client, text: str) -> str:
         """Возвращает краткие замечания по документу."""
         payload = {
+            "function_call": "none",
             "model": os.getenv("GIGACHAT_MODEL", "GigaChat"),
             "messages": [
                 {"role": "system", "content": self.instruction},
-                {"role": "user", "content": "Проверь приложенное заявление.", "attachments": [file_id]},
+                {"role": "user", "content": text},
             ],
         }
-        try:
-            return GigaChatProvider._complete(client, payload)
-        except FunctionRequested:
-            text = self.fallback_text(document)
-            payload["messages"][1] = {"role": "user", "content": "Проверь текст заявления:\n" + text}
-            payload["function_call"] = "none"
-            return GigaChatProvider._complete(client, payload)
+        return self._complete(client, payload)
 
     @staticmethod
     def _complete(client: httpx.Client, payload: dict) -> str:
@@ -105,13 +82,7 @@ class GigaChatProvider:
                 if not isinstance(content, str) or not content.strip():
                     raise GigaChatError("GigaChat вернул пустой текст.")
                 return content.strip()
-            if reason == "function_call":
-                raise FunctionRequested("GigaChat запросил функцию вместо итогового отчёта.")
             if reason != "length":
                 detail = reasons.get(reason, "Неизвестная причина остановки.")
                 raise GigaChatError(f"GigaChat: {detail} finish_reason={reason!r}.")
         raise GigaChatError("GigaChat исчерпал лимит и при повторном запросе (8192 токена, finish_reason=length).")
-
-
-class FunctionRequested(GigaChatError):
-    """Модель запросила инструмент вместо отчёта."""

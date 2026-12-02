@@ -1,8 +1,6 @@
 import json
-from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import uuid4
 
 import httpx
 import pytest
@@ -10,8 +8,7 @@ from docx import Document
 
 from document_review import DocumentReviewService
 from llm.gigachat import GigaChatError, GigaChatProvider
-from document_review.document_utils import paragraphs
-from document_review.review_prompt import REVIEW_PROMPT
+from document_review.prompts import REVIEW_PROMPT, REVIEW_REQUEST
 from document_review.schemas import ReviewError
 
 
@@ -27,12 +24,12 @@ def source():
 
 
 def local_model(instruction, data, schema):
-    """Имитирует два независимых локальных вызова."""
+    """Имитирует предложение замены и проверку."""
     if "items" in schema["properties"]:
-        return {"items": [{"original": "Петров Пётр", "replacement": "Соколов Антон"}]}
+        return {"items": [{"paragraph_index": 0, "original": "Петров Пётр", "replacement": "Соколов Антон"}]}
     assert data[0]["original"] == "Заявитель: Петров Пётр"
     assert_fake_applicant(data[0]["anonymized"])
-    return {"reason": "Имя заменено", "has_leak": False}
+    return {"reason": "Имя заменено", "has_leak": False, "content_changed": False}
 
 
 def assert_fake_applicant(text):
@@ -43,10 +40,8 @@ def assert_fake_applicant(text):
     assert not {"Петров", "Пётр"}.intersection(name.split())
 
 
-@pytest.mark.parametrize("fallback", [False, True])
-def test_external_review(source, monkeypatch, fallback):
-    """Проверяет отправку обезличенного файла и получение отчёта."""
-    file_id = str(uuid4())
+def test_external_review(source, monkeypatch):
+    """Проверяет отправку обезличенного текста и получение отчёта."""
     paths = []
     report = "Приложите квитанцию для подтверждения суммы."
 
@@ -56,37 +51,25 @@ def test_external_review(source, monkeypatch, fallback):
             assert request.headers["Authorization"] == "Basic test-key"
             return httpx.Response(200, json={"access_token": "test-token"})
         assert request.headers["Authorization"] == "Bearer test-token"
-        if request.url.path.endswith("/files"):
-            start = request.content.index(bytes.fromhex("504b0304"))
-            doc = Document(BytesIO(request.content[start:]))
-            assert_fake_applicant(doc.paragraphs[0].text)
-            return httpx.Response(200, json={"id": file_id})
-        if request.url.path.endswith("/completions"):
-            payload = json.loads(request.content)
-            assert "response_format" not in payload
-            messages = payload["messages"]
-            assert REVIEW_PROMPT == messages[0]["content"]
-            if "attachments" in messages[1]:
-                assert messages[1]["attachments"] == [file_id]
-                if fallback:
-                    return httpx.Response(200, json={"choices": [{"finish_reason": "function_call"}]})
-            else:
-                assert fallback and payload["function_call"] == "none"
-                assert_fake_applicant(messages[1]["content"].splitlines()[-1])
-            choice = {"finish_reason": "stop", "message": {"content": report}}
-            return httpx.Response(200, json={"choices": [choice]})
-        return httpx.Response(200, json={})
+        payload = json.loads(request.content)
+        system, user = payload["messages"]
+        assert system["content"] == REVIEW_PROMPT
+        document = user["content"].splitlines()[-1]
+        assert_fake_applicant(document)
+        assert user["content"] == REVIEW_REQUEST.format(text=document)
+        choice = {"finish_reason": "stop", "message": {"content": report}}
+        return httpx.Response(200, json={"choices": [choice]})
 
     monkeypatch.setenv("GIGACHAT_CREDENTIALS", "test-key")
     service = DocumentReviewService(GigaChatProvider(
-        REVIEW_PROMPT, lambda doc: "\n".join(paragraphs(doc)), httpx.MockTransport(respond)))
+        REVIEW_PROMPT, httpx.MockTransport(respond)))
     monkeypatch.setattr(service.model, "request_json", local_model)
     assert service.review(source, allow_external=True) == report
-    chats = ["/v1/chat/completions"] * (2 if fallback else 1)
-    assert paths == ["/api/v2/oauth", "/v1/files", *chats, f"/v1/files/{file_id}/delete"]
+    assert paths == ["/api/v2/oauth", "/v1/chat/completions"]
 
 
-def test_external_guard(source, monkeypatch):
+@pytest.mark.parametrize("rejected_field", ["has_leak", "content_changed"])
+def test_external_guard(source, monkeypatch, rejected_field):
     """Блокирует отправку без разрешения или положительной проверки."""
     service = DocumentReviewService()
     monkeypatch.setattr(service.gateway, "review", lambda *_: pytest.fail("Вызван внешний шлюз"))
@@ -94,8 +77,13 @@ def test_external_guard(source, monkeypatch):
     assert service.check(source).safe
     with pytest.raises(ReviewError, match="разрешение"):
         service.review(source)
-    monkeypatch.setattr(service.model, "request_json", lambda *args: {"reason": "Есть утечка", "has_leak": True}
-                        if "has_leak" in args[-1]["properties"] else local_model(*args))
+    def reject(*args):
+        response = local_model(*args)
+        if "has_leak" in response:
+            response[rejected_field] = True
+        return response
+
+    monkeypatch.setattr(service.model, "request_json", reject)
     with pytest.raises(ReviewError, match="заблокирована"):
         service.review(source, allow_external=True)
 
@@ -108,12 +96,12 @@ def test_completion_stop_reason(reason):
     def respond(request):
         payload = json.loads(request.content)
         limits.append(payload["max_tokens"])
-        assert payload["messages"][0]["attachments"] == ["same-file"]
+        assert payload["messages"][0]["content"] == "Заявление"
         status = reason if len(limits) == 1 else "stop"
         return httpx.Response(200, json={"choices": [{"finish_reason": status, "message": {"content": "{}"}}]})
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
-        payload = {"messages": [{"attachments": ["same-file"]}]}
+        payload = {"messages": [{"role": "user", "content": "Заявление"}]}
         if reason == "length":
             assert GigaChatProvider._complete(client, payload) == "{}"
             assert limits == [4096, 8192]
@@ -124,9 +112,8 @@ def test_completion_stop_reason(reason):
 
 
 @pytest.mark.parametrize("failure", ["timeout", "unavailable", "invalid"])
-def test_failed_analysis_deletes_file(monkeypatch, failure):
-    """Проверяет очистку файла после ошибки внешнего анализа."""
-    file_id = str(uuid4())
+def test_failed_analysis(monkeypatch, failure):
+    """Проверяет ошибки внешнего анализа."""
     paths = []
 
     def respond(request):
@@ -134,8 +121,6 @@ def test_failed_analysis_deletes_file(monkeypatch, failure):
         paths.append(path)
         if path.endswith("/oauth"):
             return httpx.Response(200, json={"access_token": "test-token"})
-        if path.endswith("/files"):
-            return httpx.Response(200, json={"id": file_id})
         if path.endswith("/completions"):
             if failure == "timeout":
                 raise httpx.ReadTimeout("timeout", request=request)
@@ -146,7 +131,7 @@ def test_failed_analysis_deletes_file(monkeypatch, failure):
         return httpx.Response(200)
 
     monkeypatch.setenv("GIGACHAT_CREDENTIALS", "test-key")
-    provider = GigaChatProvider(REVIEW_PROMPT, lambda _: "", httpx.MockTransport(respond))
+    provider = GigaChatProvider(REVIEW_PROMPT, httpx.MockTransport(respond))
     with pytest.raises(GigaChatError):
-        provider.review(b"synthetic")
-    assert paths[-1] == f"/v1/files/{file_id}/delete"
+        provider.review("Заявление")
+    assert paths == ["/api/v2/oauth", "/v1/chat/completions"]
