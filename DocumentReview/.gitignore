@@ -4,5 +4,4 @@ __pycache__/
 build/
 dist/
 output/
-test_documents/
 .env
