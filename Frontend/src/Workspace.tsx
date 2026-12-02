@@ -5,6 +5,7 @@ import { Management } from './Management'
 import { DocumentManagement } from './DocumentManagement'
 import { DocumentCard } from './DocumentCard'
 import { MarkdownText } from './MarkdownText'
+import { useSessionState } from './sessionState'
 import questionIcon from './assets/baffled.png'
 import documentIcon from './assets/ai-document.png'
 import managementIcon from './assets/management.png'
@@ -20,7 +21,10 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
   account: Account | null; signedOut: () => void; signIn: () => void; themeToggle: ReactNode
 }) {
   const [sidebar, setSidebar] = useState(false)
-  const [page, setPage] = useState<'chat' | 'accounts' | 'kb'>('chat')
+  const storageKey = 'volgaask.management.' + (account?.id ?? 'guest')
+  const [savedPage, setPage] = useSessionState<'chat' | 'accounts' | 'kb'>(storageKey + '.page', 'chat')
+  const page = savedPage === 'kb' && account && account.role !== 'User' ? 'kb'
+    : savedPage === 'accounts' && account?.role === 'Admin' ? 'accounts' : 'chat'
   const [chats, setChats] = useState<Chat[]>([])
   const [deleteTarget, setDeleteTarget] = useState<Chat | null>(null)
   const deleteDialog = useRef<HTMLDialogElement>(null)
@@ -144,7 +148,7 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
           <img src={managementIcon} alt="" />Управление
         </button>}
         {account.role === 'Admin' && <button disabled={busy} onClick={() => {setPage('accounts'); setSidebar(false)}}>Пользователи</button>}</div></aside>}
-      {page === 'kb' ? <DocumentManagement back={() => setPage('chat')} /> :
+      {page === 'kb' ? <DocumentManagement storageKey={storageKey} back={() => setPage('chat')} /> :
         page === 'accounts' && account ? <Management account={account} back={() => setPage('chat')} /> :
         <main className="chat" onClick={sidebar ? () => setSidebar(false) : undefined}><section className="conversation">
         {!turns.length && !pending ? <div className="greeting"><Brand showEmblem />

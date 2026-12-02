@@ -53,6 +53,14 @@ public sealed class TemplatesController(IHttpClientFactory clients) : Controller
     public Task<IActionResult> CreateComponent(TemplateComponent component, CancellationToken ct) =>
         Forward("templates/components", ct, HttpMethod.Post, component);
 
+    [HttpPut("components/{key:regex(^[[a-z0-9_]]+$)}")]
+    public Task<IActionResult> UpdateComponent(string key, TemplateComponent component, CancellationToken ct) =>
+        Forward($"templates/components/{key}", ct, HttpMethod.Put, component);
+
+    [HttpDelete("components/{key:regex(^[[a-z0-9_]]+$)}")]
+    public Task<IActionResult> DeleteComponent(string key, CancellationToken ct) =>
+        Forward($"templates/components/{key}", ct, HttpMethod.Delete);
+
     [HttpGet("{id:regex(^[[a-z0-9_]]+$)}/editor")]
     public Task<IActionResult> Editor(string id, CancellationToken ct) => Forward($"templates/{id}/editor", ct);
 

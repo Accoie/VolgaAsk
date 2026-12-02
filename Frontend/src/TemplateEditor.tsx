@@ -1,6 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
 import { api, post, request } from './api'
 import { DocumentPreview } from './DocumentPreview'
+import { DocumentAction } from './DocumentList'
+import { readSession, writeSession } from './sessionState'
 import { WordLayout, type WordEdit, type WordSelection } from './WordLayout'
 
 type FieldType = 'string' | 'integer' | 'date' | 'boolean' | 'choice' | 'enum'
@@ -11,6 +13,8 @@ type Block = { text: string; align?: string }
 export type EditorData = { id: string; title: string; filename: string; revision: number; blocks: Block[]; components: Component[] }
 
 const marker = (key: string) => '{{ ' + key + ' }}'
+const fieldKeys = (blocks: Block[]) => new Set(blocks.flatMap(block =>
+  Array.from(block.text.matchAll(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g), match => match[1])))
 const types: Record<FieldType, string> = {
   string: 'Текст', integer: 'Целое число', date: 'Дата', boolean: 'Да или нет', choice: 'Выбор из списка', enum: 'Выбор из списка'
 }
@@ -27,13 +31,19 @@ function paragraphs(initial: Block[], edits: WordEdit[]) {
 }
 
 type FieldOptions = Omit<Component, 'key'>
+type FormValues = Record<string, string>
+type EditorDraft = {
+  title: string; history: WordEdit[]; cursor: number; configured: Record<string, Component>
+  componentSearch: string; fieldForm: string; formValues?: FormValues
+}
 
-function ComponentForm({ initial, save, cancel }: {
+function ComponentForm({ initial, values, remember, save, cancel }: {
+  values?: FormValues; remember: (values: FormValues) => void
   initial?: Component; save: (data: FieldOptions) => Promise<void>; cancel: () => void
 }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [type, setType] = useState<FieldType>(initial?.type ?? 'string')
+  const [type, setType] = useState<FieldType>((values?.type as FieldType | undefined) ?? initial?.type ?? 'string')
   const allowBounds = type === 'string' || type === 'integer'
   const allowOptions = type === 'choice' || type === 'enum' || type === 'string'
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -48,37 +58,44 @@ function ComponentForm({ initial, save, cancel }: {
     } catch (e) { setError((e as Error).message) }
     finally { setBusy(false) }
   }
-  return <form className="component-form" onSubmit={create}>
-    <label>Название поля<input name="label" required maxLength={160} defaultValue={initial?.label} autoFocus /></label>
-    <label>Вопрос заявителю (необязательно)<input name="question" maxLength={500} defaultValue={initial?.question || ''} /></label>
-    <label className="check-field"><input type="checkbox" name="required" defaultChecked={initial?.required ?? true} />Обязательное поле</label>
+  return <form className="component-form" onSubmit={create}
+    onChange={event => remember(Object.fromEntries(new FormData(event.currentTarget)) as FormValues)}>
+    <label>Название поля<input name="label" required maxLength={160} defaultValue={values?.label ?? initial?.label} autoFocus /></label>
+    <label>Вопрос заявителю (необязательно)<input name="question" maxLength={500} defaultValue={values?.question ?? initial?.question ?? ''} /></label>
+    <label className="check-field"><input type="checkbox" name="required" defaultChecked={values ? 'required' in values : initial?.required ?? true} />Обязательное поле</label>
     <label>Тип поля<select value={type} onChange={e => setType(e.target.value as FieldType)}>
       {(Object.keys(types) as FieldType[]).filter(value => value !== 'enum' || initial?.type === 'enum')
         .map(value => <option key={value} value={value}>{types[value]}</option>)}
     </select></label>
     {(allowBounds || allowOptions) && <fieldset><legend>Ограничения</legend>
       {allowBounds && <div className="field-bounds">
-        <label>Минимум{type === 'string' && ' символов'}<input type="number" name="min" step="1" defaultValue={initial?.constraints?.min} /></label>
-        <label>Максимум{type === 'string' && ' символов'}<input type="number" name="max" step="1" defaultValue={initial?.constraints?.max} /></label>
+        <label>Минимум{type === 'string' && ' символов'}<input type="number" name="min" step="1" defaultValue={values?.min ?? initial?.constraints?.min} /></label>
+        <label>Максимум{type === 'string' && ' символов'}<input type="number" name="max" step="1" defaultValue={values?.max ?? initial?.constraints?.max} /></label>
       </div>}
-      {type === 'string' && <label>Формат (регулярное выражение)<input name="pattern" maxLength={300} defaultValue={initial?.constraints?.pattern} /></label>}
+      {type === 'string' && <label>Формат (регулярное выражение)<input name="pattern" maxLength={300} defaultValue={values?.pattern ?? initial?.constraints?.pattern} /></label>}
       {allowOptions && <label>Варианты, по одному на строку<textarea name="options" rows={3}
-        required={type !== 'string'} defaultValue={initial?.options?.join('\n')} /></label>}
+        required={type !== 'string'} defaultValue={values?.options ?? initial?.options?.join('\n')} /></label>}
     </fieldset>}
     {error && <p role="alert">{error}</p>}
     <div className="actions"><button disabled={busy} className="primary">{initial ? 'Применить' : 'Создать'}</button>
       <button disabled={busy} type="button" onClick={cancel}>Отмена</button></div></form>
 }
 
-export function TemplateEditor({ initial, close }: { initial: EditorData; close: () => void }) {
-  const [title, setTitle] = useState(initial.title)
+export function TemplateEditor({ initial, storageKey, close }: { initial: EditorData; storageKey: string; close: () => void }) {
+  const draftKey = `${storageKey}.draft.${initial.id}.${initial.revision}`
+  const [saved] = useState(() => readSession<EditorDraft | null>(draftKey, null))
+  const [title, setTitle] = useState(saved?.title ?? initial.title)
   const [fields, setFields] = useState(initial.components)
-  const [{ history, cursor }, setHistory] = useState({ history: [] as WordEdit[], cursor: 0 })
-  const [layoutEdits, setLayoutEdits] = useState<WordEdit[]>([])
+  const [{ history, cursor }, setHistory] = useState({ history: saved?.history ?? [], cursor: saved?.cursor ?? 0 })
+  const [layoutEdits, setLayoutEdits] = useState(() => history.slice(0, cursor))
   const [selection, setSelection] = useState<WordSelection>()
-  const [fieldForm, setFieldForm] = useState('')
-  const [componentSearch, setComponentSearch] = useState('')
-  const [configured, setConfigured] = useState<Record<string, Component>>({})
+  const [fieldForm, setFieldForm] = useState(() => saved?.fieldForm === 'new' ||
+    initial.components.some(field => field.key === saved?.fieldForm) ? saved!.fieldForm : '')
+  const [formValues, setFormValues] = useState(fieldForm ? saved?.formValues : undefined)
+  const [deleteField, setDeleteField] = useState<Component>()
+  const [deletingField, setDeletingField] = useState(false)
+  const [componentSearch, setComponentSearch] = useState(saved?.componentSearch ?? '')
+  const [configured, setConfigured] = useState<Record<string, Component>>(saved?.configured ?? {})
   const [layout, setLayout] = useState<{ file: Blob; blocks: string[] }>()
   const [preview, setPreview] = useState('')
   const [busy, setBusy] = useState(false)
@@ -90,8 +107,11 @@ export function TemplateEditor({ initial, close }: { initial: EditorData; close:
   const componentQuery = componentSearch.trim().toLocaleLowerCase()
   const visibleComponents = Array.from(components.values()).filter(field =>
     `${field.label} ${field.key} ${field.question || ''}`.toLocaleLowerCase().includes(componentQuery))
-  const used = new Set(blocks.flatMap(block => Array.from(block.text.matchAll(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g), m => m[1])))
+  const used = fieldKeys(blocks)
   const prefix = 'templates/' + initial.id
+  useLayoutEffect(() => {
+    writeSession<EditorDraft>(draftKey, { title, history, cursor, configured, componentSearch, fieldForm, formValues })
+  }, [draftKey, title, history, cursor, configured, componentSearch, fieldForm, formValues])
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
   useEffect(() => {
     const controller = new AbortController()
@@ -110,19 +130,32 @@ export function TemplateEditor({ initial, close }: { initial: EditorData; close:
     setLayoutEdits(next)
     setSelection(undefined); setError('')
   }
+  function closeDraft() {
+    writeSession(draftKey, null)
+    close()
+  }
+  function openFieldForm(key: string) {
+    if (key !== fieldForm) setFormValues(undefined)
+    setFieldForm(key)
+  }
   function changeText(edit: WordEdit) {
     setHistory(current => ({ history: [...current.history.slice(0, current.cursor), edit], cursor: current.cursor + 1 }))
     setError('')
   }
   function move(next: number) {
+    const nextEdits = history.slice(0, next)
+    if (Array.from(fieldKeys(paragraphs(initial.blocks, nextEdits))).some(key => !components.has(key))) {
+      setError('Эта версия черновика содержит удалённый компонент.')
+      return
+    }
     setHistory({ history, cursor: next }); setSelection(undefined)
-    setLayoutEdits(history.slice(0, next))
+    setLayoutEdits(nextEdits)
   }
   async function submit(action: 'preview' | 'publish') {
     setBusy(true); setError('')
     try {
       const body = post({ title, revision: initial.revision, edits, fields: Object.values(configured) })
-      if (action === 'publish') { await api(prefix + '/publish', body); close() }
+      if (action === 'publish') { await api(prefix + '/publish', body); closeDraft() }
       else setPreview(URL.createObjectURL(await (await request(prefix + '/preview?format=pdf', body)).blob()))
     } catch (e) { setError((e as Error).message) }
     finally { setBusy(false) }
@@ -130,22 +163,47 @@ export function TemplateEditor({ initial, close }: { initial: EditorData; close:
   async function saveField(options: FieldOptions) {
     if (fieldForm === 'new') {
       const field = await api<Component>('templates/components', post(options))
-      setFields([...fields, field])
+      setFields(current => [...current, field])
+    } else if (used.has(fieldForm)) {
+      setConfigured(current => ({ ...current, [fieldForm]: { ...components.get(fieldForm)!, ...options } }))
     } else {
-      setConfigured({ ...configured, [fieldForm]: { ...components.get(fieldForm)!, ...options } })
+      const field = await api<Component>('templates/components/' + fieldForm, { ...post(options), method: 'PUT' })
+      setFields(current => current.map(item => item.key === field.key ? field : item))
+      forgetSettings(field.key)
     }
-    setFieldForm('')
+    openFieldForm('')
+  }
+
+  function forgetSettings(key: string) {
+    setConfigured(current => {
+      const next = { ...current }
+      delete next[key]
+      return next
+    })
+  }
+
+  async function removeField(field: Component) {
+    setDeletingField(true)
+    setError('')
+    try {
+      await api('templates/components/' + field.key, { method: 'DELETE' })
+      setFields(current => current.filter(item => item.key !== field.key))
+      forgetSettings(field.key)
+      setDeleteField(undefined)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally { setDeletingField(false) }
   }
   return <main className="template-editor">
     <div className="editor-heading"><button disabled={busy} onClick={() =>
-      cursor || title !== initial.title || Object.keys(configured).length ? setDiscard(true) : close()}>← К шаблонам</button>
+      cursor || title !== initial.title || Object.keys(configured).length || formValues ? setDiscard(true) : closeDraft()}>← К шаблонам</button>
       <h1>Редактор шаблона</h1><div className="actions">
         <button disabled={busy || !title.trim()} onClick={() => submit('preview')}>Предпросмотр</button>
         <button className="primary" disabled={busy || !title.trim()} onClick={() => submit('publish')}>Сохранить</button>
       </div></div>
     {error && <p role="alert">{error}</p>}
     {discard && <div className="actions" role="alert">Выйти без сохранения?
-      <button onClick={close}>Выйти</button><button onClick={() => setDiscard(false)}>Продолжить работу</button></div>}
+      <button onClick={closeDraft}>Выйти</button><button onClick={() => setDiscard(false)}>Продолжить работу</button></div>}
     <label>Название шаблона<input value={title} maxLength={500} onChange={e => setTitle(e.target.value)} /></label>
     <div className="editor-layout"><section className="editor-document">
       <div className="editor-toolbar">
@@ -158,16 +216,34 @@ export function TemplateEditor({ initial, close }: { initial: EditorData; close:
         select={setSelection} change={changeText} /></section>
       <section className="component-panel"><h2>Компоненты</h2>
         <p>Нажмите на текст, чтобы редактировать или вставить компонент. Выделите текст, чтобы заменить его компонентом.</p>
+        {deleteField && <div role="group" aria-label="Подтверждение удаления компонента">
+          <p>Удалить «{deleteField.label}» из библиотеки?</p>
+          <div className="actions">
+            <button type="button" disabled={deletingField || used.has(deleteField.key)}
+              onClick={() => removeField(deleteField)}>Удалить</button>
+            <button type="button" disabled={deletingField} onClick={() => setDeleteField(undefined)}>Отмена</button>
+          </div>
+        </div>}
+        {fieldForm && fieldForm !== 'new' && <p>{used.has(fieldForm) ? 'Настройки для этого шаблона' : 'Настройки в библиотеке'}</p>}
         {fieldForm ? <ComponentForm key={fieldForm} initial={components.get(fieldForm)} save={saveField}
-          cancel={() => setFieldForm('')} /> : <button onClick={() => setFieldForm('new')}>＋ Создать компонент</button>}
+          values={formValues} remember={setFormValues} cancel={() => openFieldForm('')} />
+          : <button onClick={() => openFieldForm('new')}>＋ Создать компонент</button>}
         <label className="component-search">Поиск компонентов<input type="search" placeholder="По названию или ключу"
           value={componentSearch} onChange={event => setComponentSearch(event.target.value)} /></label>
         <div className="component-list">{visibleComponents.length ? visibleComponents.map(field => <div className="component-row" key={field.key}>
-          <button disabled={!selection}
+          <button disabled={!selection || deletingField}
             onMouseDown={e => e.preventDefault()} onClick={() => selection && apply({ ...selection, text: '', component: field.key })}>
             <span>{field.label}<small>{field.required ? 'Обязательное' : 'Необязательное'}</small></span><b>＋</b>
-          </button>{used.has(field.key) && <button className="configure-field" title="Настроить поле в этом шаблоне"
-            aria-label={'Настроить поле «' + field.label + '»'} onClick={() => setFieldForm(field.key)}>⚙</button>}</div>)
+          </button>
+          <button className="configure-field" title="Настроить компонент" disabled={deletingField}
+            aria-label={'Настроить поле «' + field.label + '»'} onClick={() => openFieldForm(field.key)}>⚙</button>
+          <div className="document-title-actions"><DocumentAction icon="delete"
+            label={used.has(field.key) ? 'Сначала уберите компонент из шаблона' : 'Удалить «' + field.label + '»'}
+            disabled={used.has(field.key) || deletingField} onClick={() => {
+              openFieldForm('')
+              setDeleteField(field)
+            }} /></div>
+        </div>)
           : <p>{components.size ? 'Компоненты не найдены.' : 'Компонентов пока нет.'}</p>}</div>
       </section></div>
     {preview && <DocumentPreview pdfUrl={preview} title={title} close={() => setPreview('')} />}

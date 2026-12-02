@@ -267,6 +267,7 @@ label input, select { min-width: 0; padding: 10px; border: 1px solid #ccd4df; bo
 .kb summary { cursor: pointer; padding: 10px 0; color: var(--blue) }
 .kb [aria-pressed="true"] { background: var(--blue-light); color: var(--blue) }
 .kb-search { width: 100%; margin-top: 16px; padding: 10px 12px; border: 1px solid #ccd4df; border-radius: 8px; background: white }
+.kb-upload-action { margin-block: 14px }
 .kb .row { gap: 12px; flex-wrap: wrap; overflow-wrap: anywhere }
 .document-list-row { align-items: flex-start }
 .document-list-content { display: grid; flex: 1; min-width: 0; gap: 8px }
@@ -285,6 +286,15 @@ label input, select { min-width: 0; padding: 10px; border: 1px solid #ccd4df; bo
   background: transparent;
 }
 .document-title-actions .document-icon-action:hover:not(:disabled) { background: var(--blue-light) }
+.kb-upload-action .document-icon-action {
+  display: inline-flex;
+  gap: 8px;
+  width: auto;
+  height: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+}
+.kb-upload-action .document-icon-action span { flex: none }
 .document-title-actions .document-icon-action--delete { color: var(--document-delete) }
 .document-title-actions .document-icon-action--delete:hover:not(:disabled) {
   background: color-mix(in srgb, var(--document-delete) 13%, transparent);
@@ -298,6 +308,7 @@ label input, select { min-width: 0; padding: 10px; border: 1px solid #ccd4df; bo
 .document-icon-action svg { width: 20px; height: 20px }
 .document-icon-action--edit { --document-icon: url('./assets/edit-document.png') }
 .document-icon-action--download { --document-icon: url('./assets/download-document.png') }
+.document-icon-action--upload { --document-icon: url('./assets/upload-document.png') }
 .document-icon-action--delete { --document-icon: url('./assets/delete-document.png') }
 .document-list-row--open { cursor: pointer }
 .document-list-row--open:hover :is(button, a).expandable-title__text { color: var(--blue) }

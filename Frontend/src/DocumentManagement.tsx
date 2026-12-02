@@ -3,6 +3,7 @@ import { api, post } from './api'
 import { KnowledgeBase } from './KnowledgeBase'
 import { TemplateEditor, type EditorData } from './TemplateEditor'
 import { DocumentAction, DocumentListSkeleton, DocumentRow } from './DocumentList'
+import { useSessionState } from './sessionState'
 import './templates.css'
 
 type Template = { id: string; title: string; filename: string; revision: number }
@@ -10,10 +11,32 @@ type Source = { id: string; title: string; filename: string; url: string; templa
 type TemplateListItem = { kind: 'library'; item: Template } | { kind: 'catalog'; item: Source }
 const titleCollator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true })
 
-export function DocumentManagement({ back }: { back: () => void }) {
-  const [section, setSection] = useState<'kb' | 'templates'>('kb')
+export function DocumentManagement({ back, storageKey }: { back: () => void; storageKey: string }) {
+  const [section, setSection] = useSessionState<'kb' | 'templates'>(storageKey + '.section', 'kb')
+  const [editorId, setEditorId] = useSessionState(storageKey + '.editor', '')
   const [editor, setEditor] = useState<EditorData>()
-  if (editor) return <TemplateEditor key={editor.id} initial={editor} close={() => setEditor(undefined)} />
+  const [restoreError, setRestoreError] = useState('')
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    if (!editorId || editor) return
+    const controller = new AbortController()
+    api<EditorData>(`templates/${editorId}/editor`, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setEditor(data) })
+      .catch(e => { if (!controller.signal.aborted) setRestoreError((e as Error).message) })
+    return () => controller.abort()
+  }, [editorId, editor, retry])
+  function closeEditor() {
+    setEditorId('')
+    setEditor(undefined)
+    setRestoreError('')
+  }
+  if (editor) return <TemplateEditor key={editor.id} initial={editor} storageKey={storageKey} close={closeEditor} />
+  if (editorId) return <main className="management">
+    {restoreError ? <><p role="alert">{restoreError}</p><button onClick={() => {
+      setRestoreError(''); setRetry(value => value + 1)
+    }}>Повторить</button></> : <p role="status">Загрузка редактора…</p>}
+    <button onClick={closeEditor}>← К шаблонам</button>
+  </main>
   return <main className="management"><div className="management-title-row">
     <div className="management-title-block"><h1>Управление документами</h1></div>
     <div className="management-back-block"><button onClick={back}>← К чату</button></div>
@@ -22,7 +45,10 @@ export function DocumentManagement({ back }: { back: () => void }) {
       <button aria-pressed={section === 'kb'} onClick={() => setSection('kb')}>База знаний</button>
       <button aria-pressed={section === 'templates'} onClick={() => setSection('templates')}>Шаблоны документов</button>
     </div>
-    {section === 'kb' ? <KnowledgeBase /> : <TemplateLibrary edit={setEditor} />}
+    {section === 'kb' ? <KnowledgeBase storageKey={storageKey} /> : <TemplateLibrary storageKey={storageKey} edit={data => {
+      setEditor(data)
+      setEditorId(data.id)
+    }} />}
   </main>
 }
 
@@ -46,10 +72,10 @@ function useTemplateList<T>(path: string, enabled = true) {
   }
 }
 
-function TemplateLibrary({ edit }: { edit: (data: EditorData) => void }) {
-  const [view, setView] = useState<'library' | 'portal' | 'all'>('library')
-  const [portalRequested, setPortalRequested] = useState(false)
-  const [search, setSearch] = useState('')
+function TemplateLibrary({ edit, storageKey }: { edit: (data: EditorData) => void; storageKey: string }) {
+  const [view, setView] = useSessionState<'library' | 'portal' | 'all'>(storageKey + '.templates.view', 'library')
+  const [portalRequested, setPortalRequested] = useState(view !== 'library')
+  const [search, setSearch] = useSessionState(storageKey + '.templates.search', '')
   const [opening, setOpening] = useState(false)
   const [removing, setRemoving] = useState('')
   const [error, setError] = useState('')

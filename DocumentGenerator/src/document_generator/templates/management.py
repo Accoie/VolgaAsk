@@ -165,6 +165,31 @@ def add_component(data: ComponentInput):
         return store.create_component(db, {k: v for k, v in definition.items() if k != "key"})
 
 
+@router.put("/components/{key}")
+def update_component(key: str, data: ComponentInput):
+    """Меняет настройки компонента в общей библиотеке."""
+    with store.connect() as db:
+        store.lock_components(db)
+        previous = store.components(db).get(key)
+        if not previous:
+            raise HTTPException(404, "Компонент не найден.")
+        definition = field_definition(previous, data)
+        store.update_component(db, key, definition)
+        return definition
+
+
+@router.delete("/components/{key}", status_code=204)
+def remove_component(key: str):
+    """Убирает компонент из библиотеки, сохраняя старые версии шаблонов."""
+    with store.connect() as db:
+        store.lock_components(db)
+        if key not in store.components(db):
+            raise HTTPException(404, "Компонент не найден.")
+        if not store.remove_component(db, key):
+            raise HTTPException(409, "Компонент используется в опубликованном шаблоне. Сначала уберите его из шаблона и сохраните изменения.")
+    return Response(status_code=204)
+
+
 def field_definition(previous, data):
     """Проверяет тип и ограничения существующего поля."""
     values = {**previous, **data.model_dump(exclude_none=True, exclude={"key"}), "question": data.question or None}
@@ -265,6 +290,7 @@ def layout(key: str, data: TemplateInput):
 def publish(key: str, data: TemplateInput):
     """Публикует DOCX и связи компонентов одной транзакцией."""
     with store.connect() as db:
+        store.lock_components(db)
         form, configured = edited(db, key, data, lock=True)
         keys = form.keys()
         if not keys:

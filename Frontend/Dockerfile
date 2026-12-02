@@ -1,6 +1,7 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package*.json ./
+COPY scripts/docx-layout.mjs ./scripts/
 RUN npm ci
 COPY . .
 RUN npm run build

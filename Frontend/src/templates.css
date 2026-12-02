@@ -21,11 +21,17 @@
 .component-panel h2 { margin: 0; font-size: 1.1rem }
 .component-panel p { margin: 0; font-size: .9rem; color: #53647d }
 .component-list { display: grid; gap: 6px; max-height: 55vh; overflow-y: auto }
-.component-list button { display: flex; justify-content: space-between; align-items: center; text-align: left }
+.component-row > button:first-child { display: flex; justify-content: space-between; align-items: center; text-align: left; flex: 1; min-width: 0 }
 .component-list small { display: block; color: #52627a; font-size: .75rem }
 .component-list b { color: var(--blue) }
 .component-row { display: flex; gap: 4px }
-.component-row > button:first-child { flex: 1; min-width: 0 }
+.component-row .document-title-actions .document-icon-action {
+  align-self: stretch;
+  width: 30px;
+  height: auto;
+  min-height: 36px;
+  place-items: center;
+}
 .configure-field { color: #52627a; padding: 6px }
 .component-form { display: grid; gap: 10px }
 .component-form fieldset { display: grid; gap: 8px; margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px }

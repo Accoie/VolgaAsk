@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, post } from './api'
 import { DocumentAction, DocumentListSkeleton, DocumentRow } from './DocumentList'
+import { useSessionState } from './sessionState'
 
-type Entry = { id: string; title: string; filename: string; date?: string; effectiveDate?: string; targetIds: string[]; status: string; errorCode?: string; ocrApplied: boolean }
+type Entry = { id: string; title: string; filename: string; date?: string; effectiveDate?: string; targetIds: string[]; status: string; errorCode?: string }
 type Candidate = { title: string; filename: string; url: string; checksum?: string; inLibrary: boolean; otherCopy: boolean }
 type Catalog = { documents: Candidate[]; sync?: { refreshed?: string; error?: string } }
 const titleCollator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true })
@@ -22,14 +23,14 @@ const errors: Record<string, string> = {
   download_failed: 'Не удалось скачать документ с портала.', index_failed: 'Ошибка индексации. Попробуйте загрузить документ ещё раз.'
 }
 
-export function KnowledgeBase() {
-  const [tab, setTab] = useState<'library' | 'portal' | 'all'>('library')
+export function KnowledgeBase({ storageKey }: { storageKey: string }) {
+  const [tab, setTab] = useSessionState<'library' | 'portal' | 'all'>(storageKey + '.kb.tab', 'library')
   const [entries, setEntries] = useState<Entry[]>([])
   const [catalog, setCatalog] = useState<Catalog>({ documents: [] })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState('')
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useSessionState(storageKey + '.kb.search', '')
   const [loading, setLoading] = useState(true)
   const [adding, setAdding] = useState<Candidate | 'upload' | null>(null)
   const [amends, setAmends] = useState(false)
@@ -82,16 +83,19 @@ export function KnowledgeBase() {
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
+    const date = data.get('date') || null
     const targetIds = data.getAll('targetIds')
     if (amends && !targetIds.length) {
       setError('Выберите хотя бы один изменяемый документ.')
       return
     }
     void change(async () => {
-      if (adding === 'upload') await api('kb/upload', { method: 'POST', body: data })
+      if (adding === 'upload') {
+        if (typeof date === 'string') data.set('effectiveDate', date)
+        await api('kb/upload', { method: 'POST', body: data })
+      }
       else if (adding) await api('kb/import', post({
-        url: adding.url, checksum: adding.checksum, date: data.get('date') || null,
-        effectiveDate: data.get('effectiveDate') || null, targetIds
+        url: adding.url, checksum: adding.checksum, date, effectiveDate: date, targetIds
       }))
       dialog.current?.close()
       setTab('library')
@@ -111,10 +115,10 @@ export function KnowledgeBase() {
   const entryRow = (doc: Entry) => {
     const href = doc.status === 'ready' ? '/api/kb/documents/' + doc.id + '/file' : undefined
     return <DocumentRow key={'library:' + doc.id} title={doc.title} href={href} details={<>
-      <small>{doc.filename} · {doc.date || 'Дата не указана'} · <span className={href ? 'document-list-status' : undefined}>
-        {states[doc.status]}</span>{doc.ocrApplied && ' · Текст распознан'}</small>
+      <small>{doc.filename} · {doc.date || doc.effectiveDate || 'Дата не указана'} · <span className={href ? 'document-list-status' : undefined}>
+        {states[doc.status]}</span></small>
       {doc.errorCode && <p role="alert">{errors[doc.errorCode] || 'Не удалось обработать документ.'}</p>}
-      {doc.effectiveDate && <small>Вступает в силу {doc.effectiveDate}</small>}
+      {doc.date && doc.effectiveDate && doc.date !== doc.effectiveDate && <small>Вступает в силу {doc.effectiveDate}</small>}
       {doc.targetIds?.length > 0 && <small>Изменяет: {entries.filter(item => doc.targetIds.includes(item.id)).map(item => item.title).join(', ')}</small>}
     </>} titleActions={['ready', 'failed'].includes(doc.status) && <>
       {href && <DocumentAction icon="preview" label="Просмотреть документ" href={href} />}
@@ -154,7 +158,9 @@ export function KnowledgeBase() {
       placeholder="Поиск по названию или имени файла" value={search}
       onChange={event => setSearch(event.target.value)} />
     {error && !adding && <p role="alert">{error}</p>}
-    {tab !== 'portal' && <button onClick={() => openForm('upload')}>Загрузить свой PDF</button>}
+    {tab !== 'portal' && <div className="document-title-actions kb-upload-action">
+      <DocumentAction icon="upload" label="Загрузить свой файл" showLabel disabled={busy} onClick={() => openForm('upload')} />
+    </div>}
     <dialog ref={dialog} className="kb-upload" aria-labelledby="kb-upload-title"
       onClose={() => setAdding(null)} onCancel={event => { if (busy) event.preventDefault() }}>
       {adding && <form onSubmit={upload}>
@@ -163,8 +169,7 @@ export function KnowledgeBase() {
           <label>Файл PDF до 48 МБ<input name="file" type="file" accept=".pdf,application/pdf" required /></label>
           <label>Название документа<input name="title" maxLength={500} required /></label>
         </> : <><small>{adding.filename}</small><strong>{adding.title}</strong></>}
-        <label>Дата документа<input name="date" type="date" required={adding === 'upload'} /></label>
-        <label>Дата вступления в силу<input name="effectiveDate" type="date" /></label>
+        <label>Дата документа (вступления в силу)<input name="date" type="date" required={adding === 'upload'} /></label>
         <label className="kb-choice"><input type="checkbox" checked={amends}
           onChange={event => setAmends(event.target.checked)} />Вносит изменения в существующий документ</label>
         {amends && <fieldset><legend>Изменяемые документы</legend>

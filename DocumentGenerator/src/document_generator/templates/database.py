@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS form_template_components (
     FOREIGN KEY(template_id,revision) REFERENCES form_versions
 );
 ALTER TABLE form_templates ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+ALTER TABLE form_components ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 """
 
 
@@ -64,7 +65,7 @@ def seed(db, template):
     fields = []
     for field in template.fields:
         definition = field.model_dump()
-        db.execute("INSERT INTO form_components VALUES (%s,%s) ON CONFLICT DO NOTHING",
+        db.execute("INSERT INTO form_components(key,definition) VALUES (%s,%s) ON CONFLICT DO NOTHING",
                    (field.key, Jsonb(definition)))
         base = db.execute("SELECT definition FROM form_components WHERE key=%s", (field.key,)).fetchone()
         fields.append((field.key, {k: v for k, v in definition.items() if v != base["definition"].get(k)}))
@@ -89,7 +90,8 @@ def initialize(directory):
 
 def components(db):
     """Загружает библиотеку компонентов."""
-    rows = db.execute("SELECT key,definition FROM form_components ORDER BY definition->>'label',key")
+    rows = db.execute("""SELECT key,definition FROM form_components
+        WHERE deleted_at IS NULL ORDER BY definition->>'label',key""")
     return {row["key"]: with_constraints(row["definition"]) for row in rows}
 
 
@@ -97,8 +99,31 @@ def create_component(db, field):
     """Создаёт общее поле с независимым ключом."""
     key = "field_" + uuid4().hex
     definition = dict(key=key, **field)
-    db.execute("INSERT INTO form_components VALUES (%s,%s)", (key, Jsonb(definition)))
+    db.execute("INSERT INTO form_components(key,definition) VALUES (%s,%s)", (key, Jsonb(definition)))
     return definition
+
+
+def lock_components(db):
+    """Согласует изменение каталога с публикацией шаблона."""
+    db.execute("SELECT pg_advisory_xact_lock(384712982)")
+
+
+def update_component(db, key, definition):
+    """Обновляет библиотеку, сохраняя настройки опубликованных версий."""
+    db.execute("""UPDATE form_template_components
+        SET overrides = (SELECT definition FROM form_components WHERE key=%s) || overrides
+        WHERE component_key=%s""", (key, key))
+    db.execute("UPDATE form_components SET definition=%s WHERE key=%s", (Jsonb(definition), key))
+
+
+def remove_component(db, key):
+    """Удаляет поле из библиотеки, если действующие шаблоны его не используют."""
+    return db.execute("""UPDATE form_components SET deleted_at=now()
+        WHERE key=%s AND deleted_at IS NULL AND NOT EXISTS (
+            SELECT 1 FROM form_template_components b JOIN form_templates t
+                ON t.id=b.template_id AND t.revision=b.revision
+            WHERE b.component_key=%s AND t.deleted_at IS NULL
+        ) RETURNING key""", (key, key)).fetchone()
 
 
 def bindings(db, template_id, revision):
