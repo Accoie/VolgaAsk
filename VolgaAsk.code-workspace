@@ -1,0 +1,24 @@
+{
+  "folders": [
+    {
+      "name": "VolgaAsk",
+      "path": "."
+    },
+    {
+      "path": "RagService"
+    },
+    {
+      "path": "DocumentGenerator"
+    },
+    {
+      "path": "DocumentReview"
+    },
+    {
+      "path": "DocumentIndexer"
+    }
+  ],
+  "settings": {
+    "python.terminal.useEnvFile": true,
+    "python.envFile": "${workspaceFolder:VolgaAsk}/.env"
+  }
+}
