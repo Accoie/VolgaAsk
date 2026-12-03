@@ -1,7 +1,10 @@
 :root {
   font-family: 'Inter', 'Segoe UI', sans-serif;
   color: #192536;
-  background: #f9fafc url('./assets/chat-background.png') center / cover no-repeat fixed;
+  --page-background: #f9fafc;
+  --page-background-blend: normal;
+  background: var(--page-background) url('./assets/chat-background.png') center / cover no-repeat fixed;
+  background-blend-mode: var(--page-background-blend);
   --blue: #404080;
   --blue-hover: #34346f;
   --blue-light: #efeff7;
@@ -79,6 +82,15 @@ small { display: block; font-size: 12px; color: #627186; margin-top: 2px }
 .layout { flex: 1; min-height: 0; display: flex; position: relative }
 aside { width: 260px; padding: 26px 18px 16px; border-right: 1px solid var(--line); background: var(--history-background); display: flex; flex-direction: column; gap: 10px }
 aside h2 { font-size: 13px; color: #63738a; margin: 18px 8px 2px }
+.layout > aside { position: relative; z-index: 2 }
+.sidebar-handle {
+  position: absolute;
+  inset: 0 -6px 0 auto;
+  width: 12px;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
 nav { overflow-x: hidden; overflow-y: auto; flex: 1 }
 nav button, .tools button { display: block; width: 100%; text-align: left; border: 0; background: transparent; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tools .management-link {
@@ -151,21 +163,36 @@ nav button, .tools button { display: block; width: 100%; text-align: left; borde
 .delete-dialog h2 { margin: 0; font-size: 22px }
 .delete-dialog p { overflow-wrap: anywhere }
 .delete-dialog .actions { justify-content: flex-end; margin-top: 24px }
-.new { font-weight: 600; color: var(--blue) }
+.new { font-weight: 600; color: var(--blue); border-color: transparent; box-shadow: none }
+.layout > aside .new:hover:enabled { box-shadow: none }
 .chat {
+  --chat-scrollbar-width: 12px;
+  position: relative;
   min-width: 0;
   flex: 1;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
 }
-.conversation { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr) }
+.conversation { grid-area: 1 / 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr) }
 .conversation:has(.thread) {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
-  scroll-padding-bottom: 22px;
+  grid-row: 1 / 3;
+  scroll-padding-bottom: var(--compose-height);
 }
-.compose-area { overflow: hidden; flex-shrink: 0 }
+.chat:has(.thread)::after {
+  content: '';
+  position: absolute;
+  inset: calc(100% - var(--compose-height) - 8px) var(--chat-scrollbar-width) 0;
+  pointer-events: none;
+  background: var(--page-background) url('./assets/chat-background.png') center / cover no-repeat fixed;
+  background-blend-mode: var(--page-background-blend);
+  mask-image: linear-gradient(transparent, #000 30px);
+}
+.compose-area { grid-area: 2 / 1; position: relative; z-index: 1; overflow: hidden; pointer-events: none }
+.compose-area .compose { pointer-events: auto }
 .conversation, .compose-area { scrollbar-gutter: stable both-edges }
-.conversation::-webkit-scrollbar, .compose-area::-webkit-scrollbar, .compose textarea::-webkit-scrollbar { width: 12px }
+.conversation::-webkit-scrollbar, .compose-area::-webkit-scrollbar, .compose textarea::-webkit-scrollbar {
+  width: var(--chat-scrollbar-width);
+}
 .conversation::-webkit-scrollbar-thumb, .compose textarea::-webkit-scrollbar-thumb {
   border: 4px solid transparent;
   border-radius: 999px;
@@ -177,6 +204,7 @@ nav button, .tools button { display: block; width: 100%; text-align: left; borde
   background-color: var(--chat-scroll-hover);
 }
 @supports not selector(::-webkit-scrollbar) {
+  .chat { --chat-scrollbar-width: 17px }
   .conversation, .compose-area, .compose textarea { scrollbar-width: thin }
   .conversation, .compose textarea { scrollbar-color: var(--chat-scroll-thumb) transparent }
   .conversation:hover, .conversation:hover + .compose-area, .compose textarea:hover {
@@ -195,7 +223,7 @@ nav button, .tools button { display: block; width: 100%; text-align: left; borde
 h1 { font-size: clamp(25px,3vw,38px); letter-spacing: -.045em; margin: 8px 0 24px }
 .greeting h1 { font-size: clamp(18px,3vw,32px); font-weight: 550 }
 .thread, .compose { width: min(100%, 840px); margin-inline: auto; padding: 22px }
-.thread { padding-bottom: 28px }
+.thread { padding-bottom: calc(var(--compose-height) + 20px) }
 article + article { margin-top: 28px }
 .question, .answer {
   width: fit-content;
@@ -341,7 +369,7 @@ label input, select { min-width: 0; padding: 10px; border: 1px solid #ccd4df; bo
 @keyframes skeleton-shimmer { to { background-position: -200% 0 } }
 @media (prefers-reduced-motion: reduce) { .document-skeleton-line { animation: none } }
 @media (max-width: 760px) {
-  aside { position: absolute; inset: 0 auto 0 0; z-index: 2; box-shadow: 8px 0 18px #162c4514 }
+  .layout > aside { position: absolute; inset: 0 auto 0 0; box-shadow: 8px 0 18px #162c4514 }
   header { height: 60px; gap: 8px; padding: 0 18px }
   .header-user-controls { gap: 6px }
   .profile { gap: 6px; font-size: 12px }
@@ -424,6 +452,7 @@ input, textarea, select { transition: border-color .16s ease, box-shadow .16s ea
   color: #53647d;
 }
 .menu:hover:enabled { background: var(--blue-light); border-color: var(--blue-border) }
+.menu[aria-expanded="false"] { border-color: transparent; box-shadow: none }
 .profile-user {
   border: 1px solid #e7e7ef;
   background: linear-gradient(135deg, #f7f9fc, #f0f3f8);

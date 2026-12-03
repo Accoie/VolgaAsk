@@ -40,8 +40,8 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   color: #f1f1f1;
-  background-color: #23232e;
-  background-blend-mode: multiply;
+  --page-background: #23232e;
+  --page-background-blend: multiply;
   --blue: #b4b4df;
   --blue-hover: #c3c3ef;
   --blue-light: #30304a;

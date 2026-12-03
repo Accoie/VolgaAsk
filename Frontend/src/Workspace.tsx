@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { api, post, roles, stream, type Account, type Chat, type IntentChoice, type Turn } from './api'
 import { Brand } from './Brand'
 import { Management } from './Management'
@@ -21,6 +21,7 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
   account: Account | null; signedOut: () => void; signIn: () => void; themeToggle: ReactNode
 }) {
   const [sidebar, setSidebar] = useState(false)
+  const sidebarDrag = useRef<{ pointerId: number; x: number; y: number } | null>(null)
   const storageKey = 'volgaask.management.' + (account?.id ?? 'guest')
   const [savedPage, setPage] = useSessionState<'chat' | 'accounts' | 'kb'>(storageKey + '.page', 'chat')
   const page = savedPage === 'kb' && account && account.role !== 'User' ? 'kb'
@@ -33,33 +34,52 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
   const [draft, setDraft] = useState('')
   const [mode, setMode] = useState('auto')
   const [revision, setRevision] = useState<Turn | null>(null)
-  const [status, setStatus] = useState('')
   const composer = useRef<HTMLTextAreaElement>(null)
-  const [pending, setPending] = useState<Turn | null>(null)
+  const composeArea = useRef<HTMLDivElement>(null)
+  const [streams, setStreams] = useState<Record<string, { turn: Turn; status: string }>>({})
+  const pending = streams[id]?.turn
+  const status = streams[id]?.status
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [loading, setBusy] = useState(false)
+  const busy = loading || !!pending
   const end = useRef<HTMLDivElement>(null)
-  const active = useRef<AbortController | null>(null)
+  const active = useRef(new Map<string, AbortController>())
+  const selected = useRef('')
+  const historyVersion = useRef(0)
   const refresh = () => api<Chat[]>('chats').then(setChats)
   useEffect(() => {
     if (account) refresh().catch(e => setError(e.message))
-    return () => active.current?.abort()
+    return () => { for (const controller of active.current.values()) controller.abort() }
   }, [])
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [turns, pending])
+  useLayoutEffect(() => {
+    const area = composeArea.current
+    const chat = area?.parentElement
+    if (!area || !chat) return
+    const measure = () => chat.style.setProperty('--compose-height', `${area.offsetHeight}px`)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(area)
+    return () => observer.disconnect()
+  }, [page])
   useEffect(() => {
     if (deleteTarget && !deleteDialog.current?.open) deleteDialog.current?.showModal()
   }, [deleteTarget])
 
   async function open(chatId: string) {
+    const version = ++historyVersion.current
+    selected.current = chatId
+    setId(chatId); setTurns([]); setPage('chat'); setDraft('')
+    setRevision(null); setMode('auto')
     setBusy(true)
     setError('')
     try {
       const history = chatId ? await api<Turn[]>(`chats/${chatId}/messages`) : []
-      setTurns(history); setId(chatId); setPage('chat'); setDraft('')
-      setRevision(null); setMode('auto')
+      if (version !== historyVersion.current) return
+      setTurns(history)
       if (window.innerWidth < 760) setSidebar(false)
-    } catch (e) { setError((e as Error).message) }
-    finally { setBusy(false) }
+    } catch (e) { if (version === historyVersion.current) setError((e as Error).message) }
+    finally { if (version === historyVersion.current) setBusy(false) }
   }
 
   async function removeChat(chat: Chat) {
@@ -71,6 +91,7 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
       await api(`chats/${chat.id}`, { method: 'DELETE' })
       setChats(current => current.filter(item => item.id !== chat.id))
       if (id === chat.id) {
+        selected.current = ''
         setId('')
         setTurns([])
         setDraft('')
@@ -86,39 +107,49 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
   }
 
   async function send(question: string, choice?: IntentChoice) {
-    if (!question || busy) return
-    setBusy(true); setError(''); setPending({ question, answer: '' })
+    if (!question || busy || active.current.has(id)) return
+    let chatId = id
+    setError('')
     if (!choice) setDraft('')
     const controller = new AbortController()
-    active.current = controller
     let answer = ''
+    let progress = ''
+    function update() {
+      const entry = { turn: { question, answer }, status: progress }
+      setStreams(current => ({ ...current, [chatId]: entry }))
+    }
     try {
-      if (!account) {
-        await stream(null, { question }, token => {
-          answer += token
-          setPending({ question, answer })
-        }, setStatus, controller.signal)
-        setTurns(current => [...current, { question, answer }])
-        return
+      if (account && !chatId) {
+        setBusy(true)
+        const chat = await api<Chat>('chats', post())
+        chatId = chat.id
+        selected.current = chatId
+        setChats(current => [chat, ...current]); setId(chatId); setBusy(false)
       }
-      const chatId = id || (await api<Chat>('chats', post())).id
-      setId(chatId)
+      active.current.set(chatId, controller)
+      update()
       const input = choice ? { question, mode: 'auto', choice } : { question, mode, reviseFile: revision?.fileId }
-      await stream(chatId, input, token => {
-        answer += token
-        setPending({ question, answer })
-      }, setStatus, controller.signal)
-      setTurns(await api<Turn[]>(`chats/${chatId}/messages`))
+      await stream(account ? chatId : null, account ? input : { question }, token => {
+        answer += token; update()
+      }, text => { progress = text; update() }, controller.signal)
+      if (account) {
+        const history = await api<Turn[]>(`chats/${chatId}/messages`)
+        if (selected.current !== chatId) return
+        ++historyVersion.current
+        setBusy(false); setTurns(history)
+      } else setTurns(current => [...current, { question, answer }])
       setRevision(null); setMode('auto')
     } catch (e) {
+      if (selected.current !== chatId || controller.signal.aborted) return
       setError((e as Error).message)
-      if (choice && id) setTurns(await api<Turn[]>(`chats/${id}/messages`).catch(() => turns))
+      if (choice && chatId) { void open(chatId); return }
+      if (!chatId) setBusy(false)
       if (!choice) setDraft(question)
     }
     finally {
-      setStatus(''); setPending(null); active.current = null
-      if (account && !controller.signal.aborted) await refresh().catch(e => setError(e.message))
-      setBusy(false)
+      active.current.delete(chatId)
+      setStreams(current => { const next = { ...current }; delete next[chatId]; return next })
+      if (account && !controller.signal.aborted) await refresh().catch(() => {})
     }
   }
 
@@ -136,10 +167,10 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
       </div> : <button className="guest-sign-in" type="button" onClick={signIn}>Войти в аккаунт</button>}
       {themeToggle}
     </div></header>
-    <div className="layout">{account && sidebar && <aside><button className="new" disabled={busy} onClick={() => open('')}>＋ Новый чат</button>
+    <div className="layout">{account && sidebar && <aside><button className="new" disabled={loading} onClick={() => open('')}>＋ Новый чат</button>
       <h2>История</h2><nav>{chats.map(c => <div className="history-item" key={c.id}>
-        <button disabled={busy} className={id === c.id ? 'selected' : ''} onClick={() => open(c.id)}>{c.title}</button>
-        <button className="delete-chat" disabled={busy} aria-label={`Удалить чат «${c.title}»`}
+        <button disabled={loading} className={id === c.id ? 'selected' : ''} onClick={() => open(c.id)}>{c.title}</button>
+        <button className="delete-chat" disabled={busy || !!streams[c.id]} aria-label={`Удалить чат «${c.title}»`}
           title="Удалить чат" onClick={() => setDeleteTarget(c)}>×</button>
       </div>)}</nav>
       <div className="tools">
@@ -147,7 +178,26 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
           onClick={() => {setPage('kb'); setSidebar(false)}}>
           <img src={managementIcon} alt="" />Управление
         </button>}
-        {account.role === 'Admin' && <button disabled={busy} onClick={() => {setPage('accounts'); setSidebar(false)}}>Пользователи</button>}</div></aside>}
+        {account.role === 'Admin' && <button disabled={busy} onClick={() => {setPage('accounts'); setSidebar(false)}}>Пользователи</button>}</div>
+      <div className="sidebar-handle" aria-hidden="true"
+        onPointerDown={event => {
+          if (!event.isPrimary || event.button !== 0) return
+          event.currentTarget.setPointerCapture(event.pointerId)
+          sidebarDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY }
+        }}
+        onPointerMove={event => {
+          const start = sidebarDrag.current
+          if (start?.pointerId !== event.pointerId) return
+          const left = start.x - event.clientX
+          const vertical = Math.abs(start.y - event.clientY)
+          if (left >= 32 && left > vertical) {
+            sidebarDrag.current = null
+            setSidebar(false)
+          }
+        }}
+        onLostPointerCapture={event => {
+          if (sidebarDrag.current?.pointerId === event.pointerId) sidebarDrag.current = null
+        }} /></aside>}
       {page === 'kb' ? <DocumentManagement storageKey={storageKey} back={() => setPage('chat')} /> :
         page === 'accounts' && account ? <Management account={account} back={() => setPage('chat')} /> :
         <main className="chat" onClick={sidebar ? () => setSidebar(false) : undefined}><section className="conversation">
@@ -177,11 +227,11 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
               <span className="spinner" aria-hidden="true" />
               {status || (t.answer ? 'Продолжаю ответ…' : 'Думаю…')}
             </div>}
-            {t.fileId && <DocumentCard chatId={id} turn={t} busy={busy} revise={() => {
+            {t.fileId && <DocumentCard key={t.fileId} chatId={id} turn={t} busy={busy} revise={() => {
               setRevision(t); setMode('document'); composer.current?.focus()
             }} />}
           </div></article>)}<div ref={end} /></div>}
-        </section><div className="compose-area"><div className="compose">{error && <p role="alert">{error}</p>}
+        </section><div className="compose-area" ref={composeArea}><div className="compose">{error && <p role="alert">{error}</p>}
           <form onSubmit={e => { e.preventDefault(); void send(draft.trim()) }}>
             {revision && <small>Доработка · {revision.documentTitle}</small>}
             <textarea ref={composer} aria-label="Сообщение" value={draft} maxLength={4000}
