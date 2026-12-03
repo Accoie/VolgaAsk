@@ -1,26 +1,18 @@
 import re
 
-from pydantic import BaseModel, StrictBool
+from typing import get_args, cast
 
-from llm.base import BaseLLMProvider
+from llm.volgatech import VolgatechError, VolgatechProvider, VolgatechInvalidResponse
 
-from .document_utils import paragraphs
-from .prompts import ANONYMIZATION_CHECK_PROMPT
-from .schemas import CheckResult, ReviewError
+from .prompts import ANONYMIZATION_CHECK_PROMPT, CHECK_RETRY
+from .schemas import CheckResult, CheckVerdict, ReviewError
 
-MAX_COMPARISON_BATCH_CHARS = 10_000
-MAX_COMPARISON_BATCH_PAIRS = 24
+MAX_COMPARISON_BATCH_CHARS = 20_000
 CONTACT = re.compile(
     r"[\w.+-]+@[\w.-]+\.[A-Za-zА-Яа-я]{2,}"
     r"|(?<![\w+])(?:\+7[ .-]*|8[ .-]+|8(?=\())(?:\(\d{3}\)|\d{3})"
     r"[ .-]*\d{3}[ .-]*\d{2}[ .-]*\d{2}(?!\w)"
 )
-
-
-class LeakAssessment(BaseModel):
-    reason: str
-    has_leak: StrictBool
-    content_changed: StrictBool
 
 
 def identifiers(texts: list[str]) -> set[str]:
@@ -47,7 +39,7 @@ def comparison_batches(before: list[str], after: list[str]):
             continue
         if length > MAX_COMPARISON_BATCH_CHARS:
             raise ReviewError("Абзац слишком длинный для повторной проверки.")
-        if size + length > MAX_COMPARISON_BATCH_CHARS or len(batch) >= MAX_COMPARISON_BATCH_PAIRS:
+        if size + length > MAX_COMPARISON_BATCH_CHARS:
             yield batch
             batch, size = [], 0
         batch.append({"original": source, "anonymized": result})
@@ -57,21 +49,31 @@ def comparison_batches(before: list[str], after: list[str]):
 
 
 class AnonymizationChecker:
-    def __init__(self, model: BaseLLMProvider):
+    def __init__(self, model: VolgatechProvider):
         """Подключает модель повторной проверки."""
         self.model = model
 
-    def check(self, original: bytes, copy: bytes) -> CheckResult:
+    def check(self, before: list[str], after: list[str]) -> CheckResult:
         """Повторно проверяет готовую копию перед передачей."""
-        before, after = paragraphs(original), paragraphs(copy)
         if identifiers(before) & identifiers(after):
-            return CheckResult(safe=False)
+            return CheckResult(safe=False, verdict="leak")
         for batch in comparison_batches(before, after):
+            verdict = self._assess(batch)
+            if verdict != "safe":
+                return CheckResult(safe=False, verdict=verdict)
+        return CheckResult(safe=True, verdict="safe")
+
+    def _assess(self, batch: list[dict[str, str]]) -> CheckVerdict:
+        """Проверяет вердикт модели перед отправкой."""
+        schema = {"type": "object", "properties": {"verdict": {"enum": list(get_args(CheckVerdict))}},
+                  "required": ["verdict"], "additionalProperties": False}
+        for prompt in (ANONYMIZATION_CHECK_PROMPT, ANONYMIZATION_CHECK_PROMPT + CHECK_RETRY):
             try:
-                raw = self.model.request_json(ANONYMIZATION_CHECK_PROMPT, batch, LeakAssessment.model_json_schema())
-                assessment = LeakAssessment.model_validate(raw)
-            except ValueError:
-                raise ReviewError("Модель Волгатеха не подтвердила результат повторной проверки.") from None
-            if assessment.has_leak or assessment.content_changed:
-                return CheckResult(safe=False)
-        return CheckResult(safe=True)
+                verdict = self.model.request_json(prompt, batch, schema).get("verdict")
+            except VolgatechInvalidResponse:
+                continue
+            except VolgatechError as error:
+                raise ReviewError(str(error)) from error
+            if verdict in get_args(CheckVerdict):
+                return cast(CheckVerdict, verdict)
+        return "uncertain"

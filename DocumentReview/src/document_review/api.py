@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from .schemas import ReviewError
+from .schemas import AnonymizationError, ReviewError
 from .service import DocumentReviewService
 
 app = FastAPI()
@@ -25,9 +25,10 @@ def review(chat_id: UUID, file_id: UUID, request: ReviewRequest):
         if request.allow_external:
             return {"report": service.review(path, allow_external=True)}
         checked = service.check(path)
-        return {"report": "Проверка обезличивания пройдена." if checked.safe
-                else "Проверка обнаружила риск утечки или изменение содержания."}
-    except ReviewError as exc:
+        return {"report": checked.message}
+    except (AnonymizationError, ReviewError) as exc:
         raise HTTPException(422, str(exc)) from exc
-    except (OSError, ValueError) as exc:
-        raise HTTPException(422, "Не удалось завершить проверку документа.") from exc
+    except OSError as exc:
+        raise HTTPException(422, "Не удалось прочитать файл для проверки.") from exc
+    except ValueError as exc:
+        raise HTTPException(422, "Не удалось обработать содержимое DOCX для проверки.") from exc

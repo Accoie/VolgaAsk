@@ -8,8 +8,8 @@ from docx import Document
 
 from document_review import DocumentReviewService
 from llm.gigachat import GigaChatError, GigaChatProvider
-from document_review.prompts import REVIEW_PROMPT, REVIEW_REQUEST
-from document_review.schemas import ReviewError
+from document_review.prompts import ANONYMIZATION_PROMPT, REVIEW_PROMPT, REVIEW_REQUEST
+from document_review.schemas import AnonymizationError, ReviewError
 
 
 @pytest.fixture
@@ -24,12 +24,9 @@ def source():
 
 
 def local_model(instruction, data, schema):
-    """Имитирует предложение замены и проверку."""
-    if "items" in schema["properties"]:
+    if instruction == ANONYMIZATION_PROMPT:
         return {"items": [{"paragraph_index": 0, "original": "Петров Пётр", "replacement": "Соколов Антон"}]}
-    assert data[0]["original"] == "Заявитель: Петров Пётр"
-    assert_fake_applicant(data[0]["anonymized"])
-    return {"reason": "Имя заменено", "has_leak": False, "content_changed": False}
+    return {"verdict": "safe"}
 
 
 def assert_fake_applicant(text):
@@ -68,8 +65,8 @@ def test_external_review(source, monkeypatch):
     assert paths == ["/api/v2/oauth", "/v1/chat/completions"]
 
 
-@pytest.mark.parametrize("rejected_field", ["has_leak", "content_changed"])
-def test_external_guard(source, monkeypatch, rejected_field):
+@pytest.mark.parametrize("verdict", ["leak", "content_changed", "uncertain"])
+def test_external_guard(source, monkeypatch, verdict):
     """Блокирует отправку без разрешения или положительной проверки."""
     service = DocumentReviewService()
     monkeypatch.setattr(service.gateway, "review", lambda *_: pytest.fail("Вызван внешний шлюз"))
@@ -77,13 +74,22 @@ def test_external_guard(source, monkeypatch, rejected_field):
     assert service.check(source).safe
     with pytest.raises(ReviewError, match="разрешение"):
         service.review(source)
+
     def reject(*args):
         response = local_model(*args)
-        if "has_leak" in response:
-            response[rejected_field] = True
-        return response
+        return {"verdict": verdict} if "verdict" in response else response
 
     monkeypatch.setattr(service.model, "request_json", reject)
+    with pytest.raises(ReviewError, match="заблокирована"):
+        service.review(source, allow_external=True)
+
+
+@pytest.mark.parametrize("invalid", ["verdict: safe", "", "Ошибка"])
+def test_unknown_verdict_blocks_review(source, monkeypatch, invalid):
+    service = DocumentReviewService()
+    monkeypatch.setattr(service.gateway, "review", lambda *_: pytest.fail("Вызван внешний шлюз"))
+    monkeypatch.setattr(service.model, "request_json", lambda prompt, data, schema:
+                        local_model(prompt, data, schema) if prompt == ANONYMIZATION_PROMPT else {"verdict": invalid})
     with pytest.raises(ReviewError, match="заблокирована"):
         service.review(source, allow_external=True)
 

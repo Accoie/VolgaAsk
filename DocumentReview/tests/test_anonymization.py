@@ -1,30 +1,24 @@
 from io import BytesIO
 import re
 
+import pytest
 from docx import Document
 
-from document_review.anonymizer import anonymize
+from document_review.anonymizer import anonymize, validate_replacements
+from document_review.schemas import AnonymizationError
 from document_review.anonymization_checker import AnonymizationChecker
 from document_review.prompts import ANONYMIZATION_CHECK_PROMPT, ANONYMIZATION_PROMPT
-from llm.base import BaseLLMProvider
+from document_review.document_utils import paragraphs
 
 
-class ExampleModel(BaseLLMProvider):
+class ExampleModel:
     def request_json(self, instruction, message, schema):
         if instruction == ANONYMIZATION_PROMPT:
-            return {"items": [
-                {"paragraph_index": 0, "original": "+7 (900) 123-45-67", "replacement": "+7 (000) 555-23-45"},
-                {"paragraph_index": 1, "original": "Петров Никита Павлович", "replacement": "Соколов Антон Игоревич"},
-                {"paragraph_index": 6, "original": "123456789012", "replacement": "000000000001"},
-                {"paragraph_index": 7, "original": "123456", "replacement": "000001"},
-            ]}
+            return {"items": [{"paragraph_index": 0, "original": "Петров Никита Павлович",
+                               "replacement": "Соколов Антон Игоревич"}]}
         assert instruction == ANONYMIZATION_CHECK_PROMPT
-        assert message[-1]["original"] == message[-1]["anonymized"] == "Сумма материальной помощи: 123456 рублей"
-        return {
-            "reason": "Проверка исходных реквизитов",
-            "has_leak": any("ИНН: 123456789012" in pair["anonymized"] for pair in message),
-            "content_changed": False,
-        }
+        leaked = any("ИНН: 123456789012" in pair["anonymized"] for pair in message)
+        return {"verdict": "leak" if leaked else "safe"}
 
 
 def test_anonymization_and_check():
@@ -55,11 +49,18 @@ def test_anonymization_and_check():
     assert re.fullmatch(r"Ф\.И\.О\. \(полностью\) [А-ЯЁ][а-яё]+ [А-ЯЁ][а-яё]+ [А-ЯЁ][а-яё]+", name)
     assert not {"Петров", "Никита", "Павлович"}.intersection(name.split())
     assert [p.text for p in result.paragraphs[2:-2]] == captions
-    assert result.paragraphs[-2].text == "Номер паспорта: 000001"
+    assert re.fullmatch(r"Номер паспорта: \d{6}", result.paragraphs[-2].text)
+    assert result.paragraphs[-2].text != "Номер паспорта: 123456"
     assert result.paragraphs[-1].text == "Сумма материальной помощи: 123456 рублей"
     checker = AnonymizationChecker(model)
-    assert checker.check(original, copy).safe
+    assert checker.check(paragraphs(original), paragraphs(copy)).safe
     result.tables[0].cell(0, 0).text = "ИНН: 123456789012"
     leaked = BytesIO()
     result.save(leaked)
-    assert not checker.check(original, leaked.getvalue()).safe
+    assert not checker.check(paragraphs(original), paragraphs(leaked.getvalue())).safe
+
+
+def test_model_cannot_replace_amount():
+    text = "Сумма материальной помощи: 150 000 рублей."
+    with pytest.raises(AnonymizationError, match="сумму"):
+        validate_replacements([{"paragraph_index": 0, "original": "150 000", "replacement": "250 000"}], [text])

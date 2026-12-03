@@ -16,6 +16,10 @@ class VolgatechTimeout(VolgatechError):
     """Истекло время ожидания модели Волгатеха."""
 
 
+class VolgatechInvalidResponse(VolgatechError):
+    """Модель вернула ответ в неожиданном формате."""
+
+
 class VolgatechProvider(BaseLLMProvider):
     def __init__(self, *, model: str | None = None, timeout: int = 180, think: bool = False):
         """Читает параметры API Волгатеха."""
@@ -69,7 +73,7 @@ class VolgatechProvider(BaseLLMProvider):
         except VolgatechError:
             raise
         except (ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
-            raise VolgatechError("Модель Волгатеха вернула некорректный JSON.") from error
+            raise VolgatechInvalidResponse("Модель Волгатеха вернула некорректный JSON.") from error
 
     async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:
         """Читает текст ответа из событий Chat Completions."""
