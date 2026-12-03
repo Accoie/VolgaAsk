@@ -11,21 +11,50 @@ FIELD = re.compile(
     re.IGNORECASE,
 )
 
-
 def field_replacement(match: re.Match, known: dict) -> dict[str, str]:
-    """Создаёт одинаковую подстановку для повторов реквизита."""
     kind = match.lastgroup
     assert kind is not None
+
     value = match[kind]
-    if kind == "email":
-        key = (kind, value.casefold())
-        if key not in known:
-            known[key] = f"contact-{token_hex(5)}@example.invalid"
-        return {value: known[key]}
-    digits = "".join(c for c in value if c.isdigit())
-    prefix = 1 if kind == "phone" else 0
-    key = (kind, digits[prefix:])
+
+    match kind:
+        case "email":
+            replacement = replace_email(value, known)
+        case "phone":
+            replacement = replace_number(value, kind, known, prefix=1)
+        case _:
+            replacement = replace_number(value, kind, known)
+
+    return {value: replacement}
+
+def replace_email(value: str, known: dict) -> str:
+    key = ("email", value.casefold())
+
     if key not in known:
-        known[key] = "".join(str((int(c) + 1 + randbelow(9)) % 10) for c in digits[prefix:])
+        known[key] = f"contact-{token_hex(5)}@example.invalid"
+
+    return known[key]
+
+def replace_number(
+    value: str,
+    kind: str,
+    known: dict,
+    prefix: int = 0
+) -> str:
+    digits = "".join(c for c in value if c.isdigit())
+    key = (kind, digits[prefix:])
+
+    if key not in known:
+        known[key] = "".join(
+            random_digit(c) for c in digits[prefix:]
+        )
+
     numbers = iter(digits[:prefix] + known[key])
-    return {value: "".join(next(numbers) if c.isdigit() else c for c in value)}
+
+    return "".join(
+        next(numbers) if c.isdigit() else c
+        for c in value
+    )
+
+def random_digit(digit: str) -> str:
+    return str((int(digit) + 1 + randbelow(9)) % 10)

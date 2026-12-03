@@ -1,8 +1,9 @@
 import re
+from collections.abc import Iterator
+from typing import cast, get_args
 
-from typing import get_args, cast
-
-from llm.volgatech import VolgatechError, VolgatechProvider, VolgatechInvalidResponse
+from llm.base import BaseLLMProvider
+from llm.volgatech import VolgatechError, VolgatechInvalidResponse
 
 from .prompts import ANONYMIZATION_CHECK_PROMPT, CHECK_RETRY
 from .schemas import CheckResult, CheckVerdict, ReviewError
@@ -14,66 +15,93 @@ CONTACT = re.compile(
     r"[ .-]*\d{3}[ .-]*\d{2}[ .-]*\d{2}(?!\w)"
 )
 
-
-def identifiers(texts: list[str]) -> set[str]:
-    """Собирает адреса и номера без различий в оформлении."""
-    result = set()
-    for text in texts:
-        for match in CONTACT.finditer(text):
-            value = match.group()
-            if "@" in value:
-                result.add(value.casefold())
-            else:
-                result.add("7" + "".join(char for char in value if char.isdigit())[1:])
-    return result
-
-
-def comparison_batches(before: list[str], after: list[str]):
-    """Сопоставляет абзацы в пределах контекста модели."""
-    if len(before) != len(after) or not any(text.strip() for text in after):
-        raise ReviewError("Не удалось сопоставить текст для повторной проверки.")
-    batch, size = [], 0
-    for source, result in zip(before, after):
-        length = len(source) + len(result)
-        if not length:
-            continue
-        if length > MAX_COMPARISON_BATCH_CHARS:
-            raise ReviewError("Абзац слишком длинный для повторной проверки.")
-        if size + length > MAX_COMPARISON_BATCH_CHARS:
-            yield batch
-            batch, size = [], 0
-        batch.append({"original": source, "anonymized": result})
-        size += length
-    if batch:
-        yield batch
+CHECK_VERDICTS = get_args(CheckVerdict)
+VERDICT_SCHEMA = {
+    "type": "object",
+    "properties": {"verdict": {"enum": list(CHECK_VERDICTS)}},
+    "required": ["verdict"],
+    "additionalProperties": False,
+}
 
 
 class AnonymizationChecker:
-    def __init__(self, model: VolgatechProvider):
+    def __init__(self, model: BaseLLMProvider):
         """Подключает модель повторной проверки."""
         self.model = model
 
     def check(self, before: list[str], after: list[str]) -> CheckResult:
         """Повторно проверяет готовую копию перед передачей."""
-        if identifiers(before) & identifiers(after):
+        original_contacts = identifiers(before)
+        copy_contacts = identifiers(after)
+        has_unchanged_contacts = not original_contacts.isdisjoint(copy_contacts)
+        if has_unchanged_contacts:
             return CheckResult(safe=False, verdict="leak")
+
         for batch in comparison_batches(before, after):
             verdict = self._assess(batch)
             if verdict != "safe":
                 return CheckResult(safe=False, verdict=verdict)
+            
         return CheckResult(safe=True, verdict="safe")
 
     def _assess(self, batch: list[dict[str, str]]) -> CheckVerdict:
-        """Проверяет вердикт модели перед отправкой."""
-        schema = {"type": "object", "properties": {"verdict": {"enum": list(get_args(CheckVerdict))}},
-                  "required": ["verdict"], "additionalProperties": False}
-        for prompt in (ANONYMIZATION_CHECK_PROMPT, ANONYMIZATION_CHECK_PROMPT + CHECK_RETRY):
+        """Повторяет запрос, если модель не вернула допустимый вердикт."""
+        prompts = (ANONYMIZATION_CHECK_PROMPT, ANONYMIZATION_CHECK_PROMPT + CHECK_RETRY)
+        
+        for prompt in prompts:
             try:
-                verdict = self.model.request_json(prompt, batch, schema).get("verdict")
+                response = self.model.request_json(prompt, batch, VERDICT_SCHEMA)
             except VolgatechInvalidResponse:
                 continue
             except VolgatechError as error:
                 raise ReviewError(str(error)) from error
-            if verdict in get_args(CheckVerdict):
+
+            verdict = response.get("verdict")
+            if verdict in CHECK_VERDICTS:
                 return cast(CheckVerdict, verdict)
+            
         return "uncertain"
+
+
+def comparison_batches(before: list[str], after: list[str]) -> Iterator[list[dict[str, str]]]:
+    """Группирует пары абзацев с учётом лимита символов."""
+    counts_match = len(before) == len(after)
+    copy_has_text = any(text.strip() for text in after)
+    if not counts_match or not copy_has_text:
+        raise ReviewError("Не удалось сопоставить текст для повторной проверки.")
+
+    batch: list[dict[str, str]] = []
+    batch_size = 0
+    for original, anonymized in zip(before, after, strict=True):
+        pair_size = len(original) + len(anonymized)
+        if not pair_size:
+            continue
+        if pair_size > MAX_COMPARISON_BATCH_CHARS:
+            raise ReviewError("Абзац слишком длинный для повторной проверки.")
+
+        exceeds_limit = batch_size + pair_size > MAX_COMPARISON_BATCH_CHARS
+        if exceeds_limit:
+            yield batch
+            batch = []
+            batch_size = 0
+
+        batch.append({"original": original, "anonymized": anonymized})
+        batch_size += pair_size
+
+    if batch:
+        yield batch
+
+
+def identifiers(texts: list[str]) -> set[str]:
+    """Собирает телефоны и email в едином формате."""
+    contacts: set[str] = set()
+    for text in texts:
+        for match in CONTACT.finditer(text):
+            value = match.group()
+            is_email = "@" in value
+            if is_email:
+                contacts.add(value.casefold())
+            else:
+                digits = "".join(char for char in value if char.isdigit())
+                contacts.add("7" + digits[1:])
+    return contacts

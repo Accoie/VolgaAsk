@@ -9,6 +9,6 @@ class BaseLLMProvider(ABC):
 
 
 class LLMGateway(Protocol):
-    def review(self, text: str) -> str:
-        """Анализирует текст проверенной обезличенной копии."""
+    def generate(self, text: str) -> str:
+        """Генерирует текстовый ответ на запрос."""
         ...

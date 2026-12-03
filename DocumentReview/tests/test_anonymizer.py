@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 from docx import Document
 
-from document_review.anonymizer import anonymize, validate_replacements
+from document_review.anonymizer import Anonymizer, validate_replacements
 from document_review.document_utils import paragraphs
 from document_review.prompts import ANONYMIZATION_PROMPT
 from document_review.schemas import AnonymizationError
@@ -23,10 +23,11 @@ def test_anonymize_replaces_free_text_and_preserves_surrounding_text(tmp_path, n
     document.save(source)
     model = Mock()
     model.request_json.return_value = name_replacement
+    anonymizer = Anonymizer(model)
 
     # Act
     with source.open("rb") as stream:
-        result = anonymize(BytesIO(stream.read()), model)
+        result = anonymizer.anonymize(BytesIO(stream.read()))
 
     # Assert
     assert paragraphs(result) == [
@@ -50,11 +51,13 @@ def test_anonymize_replaces_structured_fields_without_model(tmp_path):
     source = tmp_path / "fields.docx"
     document.save(source)
     model = Mock()
+    anonymizer = Anonymizer(model)
 
     # Act
-    result = Document(BytesIO(anonymize(BytesIO(source.read_bytes()), model)))
+    copy = anonymizer.anonymize(BytesIO(source.read_bytes()))
 
     # Assert
+    result = Document(BytesIO(copy))
     assert result.paragraphs[0].text.startswith("Контактный телефон: +7 (")
     assert result.paragraphs[0].text != document.paragraphs[0].text
     assert result.paragraphs[1].text.startswith("Номер паспорта: ")

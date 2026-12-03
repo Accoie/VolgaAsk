@@ -52,16 +52,31 @@ def copy_content(source, target, references: dict) -> None:
         elif name in {"headerReference", "footerReference"}:
             copy_reference(child, target, references)
         elif name in STRUCTURE:
-            node = OxmlElement("w:" + name)
+            node = copy_structure_node(child, name)
             target.append(node)
-            if name == "t":
-                node.text = child.text
-                node.set(qn("xml:space"), "preserve")
-            elif name in {"gridSpan", "vMerge"} and child.get(qn("w:val")):
-                value = child.get(qn("w:val"))
-                if value.isdecimal() or value in {"restart", "continue"}:
-                    node.set(qn("w:val"), value)
             copy_content(child, node, references)
+
+
+def copy_structure_node(source, name: str):
+    """Создаёт XML-узел и переносит текст или свойства ячейки."""
+    node = OxmlElement("w:" + name)
+    if name == "t":
+        node.text = source.text
+        node.set(qn("xml:space"), "preserve")
+    elif name in {"gridSpan", "vMerge"}:
+        copy_cell_merge_value(source, node)
+    return node
+
+
+def copy_cell_merge_value(source, target) -> None:
+    """Копирует допустимое значение объединения ячеек."""
+    attribute = qn("w:val")
+    value = source.get(attribute)
+    if not value:
+        return
+    valid_value = value.isdecimal() or value in {"restart", "continue"}
+    if valid_value:
+        target.set(attribute, value)
 
 
 def copy_reference(child, target, references: dict) -> None:

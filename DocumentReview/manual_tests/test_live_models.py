@@ -6,7 +6,7 @@ from docx import Document
 
 from document_review import DocumentReviewService
 from document_review.anonymization_checker import AnonymizationChecker
-from document_review.anonymizer import anonymize
+from document_review.anonymizer import Anonymizer
 from document_review.document_utils import paragraphs
 from llm.volgatech import VolgatechProvider
 
@@ -31,9 +31,10 @@ def test_deepseek_replaces_name_and_preserves_amount(synthetic_application):
     # Arrange
     original = synthetic_application.read_bytes()
     model = VolgatechProvider.for_documents()
+    anonymizer = Anonymizer(model)
 
     # Act
-    copy = anonymize(BytesIO(original), model)
+    copy = anonymizer.anonymize(BytesIO(original))
     before, after = paragraphs(original), paragraphs(copy)
     result = AnonymizationChecker(model).check(before, after)
 

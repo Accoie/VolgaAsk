@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, StrictBool
 
 CheckVerdict = Literal["safe", "leak", "content_changed", "uncertain"]
 CHECK_MESSAGES = {
@@ -20,27 +20,6 @@ class CheckResult(BaseModel):
     def message(self) -> str:
         """Возвращает сообщение о решении проверки."""
         return CHECK_MESSAGES[self.verdict]
-
-
-class Finding(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    location: str = Field(min_length=1)
-    description: str = Field(min_length=1)
-    recommendation: str = Field(min_length=1)
-
-
-class ReviewResult(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    summary: str = Field(min_length=1)
-    remarks: list[Finding]
-    errors: list[Finding]
-    recommendations: list[str]
-
-
-class CombinedReviewResult(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    legal: ReviewResult
-    accounting: ReviewResult
 
 
 class ReviewError(Exception):

@@ -21,17 +21,17 @@ class GigaChatProvider:
         self.instruction = instruction
         self.transport = transport
 
-    def review(self, text: str) -> str:
-        """Отправляет обезличенный текст на проверку."""
+    def generate(self, text: str) -> str:
+        """Генерирует текстовый ответ на запрос."""
         load_dotenv(Path.cwd() / ".env", override=False)
         credentials = os.getenv("GIGACHAT_CREDENTIALS")
         if not credentials:
-            raise GigaChatError("Задай GIGACHAT_CREDENTIALS для внешнего анализа.")
+            raise GigaChatError("Задай GIGACHAT_CREDENTIALS для доступа к GigaChat.")
         try:
             tls = ssl.create_default_context(cafile=os.getenv("GIGACHAT_CA_BUNDLE"))
             with httpx.Client(verify=tls, transport=self.transport, timeout=60, trust_env=False) as client:
                 self._authorize(client, credentials)
-                return self._analyze(client, text)
+                return self._generate_response(client, text)
         except httpx.TimeoutException:
             raise GigaChatError("Истекло время ожидания GigaChat.") from None
         except httpx.HTTPStatusError as error:
@@ -43,7 +43,7 @@ class GigaChatProvider:
 
     @staticmethod
     def _authorize(client: httpx.Client, credentials: str) -> None:
-        """Получает токен для текущей проверки."""
+        """Получает токен доступа к GigaChat."""
         response = client.post(
             AUTH_URL, headers={"Authorization": f"Basic {credentials}", "RqUID": str(uuid4()), "Accept": "application/json"},
             data={"scope": os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")},
@@ -53,8 +53,8 @@ class GigaChatProvider:
             raise GigaChatError("GigaChat не выдал токен.")
         client.headers["Authorization"] = f"Bearer {token}"
 
-    def _analyze(self, client: httpx.Client, text: str) -> str:
-        """Возвращает краткие замечания по документу."""
+    def _generate_response(self, client: httpx.Client, text: str) -> str:
+        """Формирует запрос на генерацию ответа."""
         payload = {
             "function_call": "none",
             "model": os.getenv("GIGACHAT_MODEL", "GigaChat"),
@@ -63,11 +63,11 @@ class GigaChatProvider:
                 {"role": "user", "content": text},
             ],
         }
-        return self._complete(client, payload)
+        return self._request_completion(client, payload)
 
     @staticmethod
-    def _complete(client: httpx.Client, payload: dict) -> str:
-        """Повторяет укороченный ответ с увеличенным лимитом."""
+    def _request_completion(client: httpx.Client, payload: dict) -> str:
+        """Запрашивает ответ и повышает лимит при обрыве по длине."""
         reasons = {
             "blacklist": "Сработали тематические ограничения сервиса.",
             "function_call": "Модель запросила вызов функции.",

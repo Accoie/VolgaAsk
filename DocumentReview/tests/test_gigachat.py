@@ -26,7 +26,7 @@ def test_gigachat_authorizes_sends_text_and_returns_report(handler):
     provider = GigaChatProvider("Проверь документ", httpx.MockTransport(handler))
 
     # Act
-    report = provider.review("Заявление")
+    report = provider.generate("Заявление")
 
     # Assert
     assert report == "Добавьте пояснение."
@@ -54,7 +54,7 @@ def test_gigachat_retries_truncated_response_with_larger_limit(handler):
     provider = GigaChatProvider("Проверь документ", httpx.MockTransport(handler))
 
     # Act
-    report = provider.review("Заявление")
+    report = provider.generate("Заявление")
 
     # Assert
     assert report == "Отчёт"
@@ -73,7 +73,7 @@ def test_gigachat_does_not_retry_blacklist(handler):
 
     # Act & Assert
     with pytest.raises(GigaChatError, match="blacklist"):
-        provider.review("Заявление")
+        provider.generate("Заявление")
 
     # Assert
     assert handler.call_count == 2
@@ -94,7 +94,7 @@ def test_gigachat_reports_failed_analysis(handler, failure, message):
 
     # Act & Assert
     with pytest.raises(GigaChatError, match=message):
-        provider.review("Заявление")
+        provider.generate("Заявление")
 
     # Assert
     assert [call.args[0].url.path for call in handler.call_args_list] == [
