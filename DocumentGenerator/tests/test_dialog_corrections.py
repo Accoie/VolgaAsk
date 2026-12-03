@@ -72,3 +72,35 @@ def test_short_answer_advances_to_review_without_model():
     manager.handle(session, "Справка")
     assert session.state == DialogState.REVIEW
     assert session.values == {"attachment": "Справка"}
+
+
+@pytest.mark.parametrize("with_details", [False, True])
+def test_document_request_is_not_a_field_value(with_details):
+    """Сохраняет данные из первой реплики и запрашивает пропущенное поле."""
+    template = DocumentTemplate(
+        id="form", title="Заявление о переводе", description="Бланк",
+        fields=[
+            {"key": "basis", "label": "Основание", "type": "string", "question": "Укажи основание."},
+            {"key": "attachment", "label": "Приложение", "type": "string", "question": "Укажи приложение."},
+        ],
+    )
+    request = "хочу перевестись"
+
+    class Registry:
+        def get(self, key):
+            return template
+
+    class Provider:
+        def request_json(self, instruction, message, schema):
+            return {
+                "document_request": request,
+                "fields": {"basis": request, "attachment": "Справка №42"},
+            }
+
+    manager = DialogManager(Registry(), None, FieldExtractor(Provider()), None)
+    message = request + ", приложение: Справка №42" if with_details else request
+    session = DialogSession(state=DialogState.TEMPLATE_SUGGESTED, template_id="form", initial_messages=[message])
+    manager.confirm_template(session, accepted=True)
+    assert session.values == ({"attachment": "Справка №42"} if with_details else {})
+    assert session.state == DialogState.COLLECTING_DATA
+    assert "Укажи основание." in session.message

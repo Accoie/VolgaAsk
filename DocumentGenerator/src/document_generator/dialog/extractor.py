@@ -57,16 +57,51 @@ class FieldExtractor:
         """Извлекает явно указанные значения из сообщения."""
         labels = {field.key: field.caption for field in template.fields}
         if initial:
-            names = sorted([template.title, *template.aliases], key=len, reverse=True)
-            prefix = "|".join(re.escape(name) for name in names)
-            message = re.sub(rf"^(?:{prefix})\s*(?:[,.:;—-]\s*|$)", "", message, flags=re.IGNORECASE)
-            if not message:
-                return {}
-        return self._extract_fields(labels, message, current, initial, ordered)
+            return self._extract_initial(template, message, labels)
+        return self._extract_fields(labels, message, current, ordered)
+
+    def _extract_initial(
+        self, template: DocumentTemplate, message: str, labels: dict[str, str],
+    ) -> dict[str, str]:
+        """Отделяет выбор документа от явно указанных данных."""
+        fields = {
+            "type": "object",
+            "properties": {key: {"type": ["string", "null"]} for key in labels},
+            "additionalProperties": False,
+        }
+        schema = {
+            "type": "object",
+            "properties": {
+                "document_request": {"type": "string"},
+                "fields": fields,
+            },
+            "required": ["document_request", "fields"],
+            "additionalProperties": False,
+        }
+        instruction = (
+            "Разбери сообщение, с которого пользователь начал оформление. В document_request дословно процитируй "
+            "фрагмент, в котором он просит оформить документ или называет нужный вид документа. "
+            "Если фраза выражает только выбор документа, процитируй её целиком и верни пустой fields. "
+            "Если указаны и выбор, и данные, процитируй в document_request только выбор, без самих данных. "
+            "В fields копируй значения дословно только из остального текста. "
+            "Причина или основание должны описывать обстоятельство, которое сообщил пользователь. "
+            "Название документа и желание его оформить не подтверждают ни одного поля. "
+            "Пропускай отсутствующие и неоднозначные поля. "
+            f"Выбранный документ: {template.title}. Поля и их смысл: " + json.dumps(labels, ensure_ascii=False)
+        )
+        result = self.provider.request_json(instruction, message, schema)
+        request = result.get("document_request")
+        values = result.get("fields")
+        if not isinstance(request, str) or not self.is_quoted(request, message) or not isinstance(values, dict):
+            return {}
+        pattern = r"(?<!\w)" + re.escape(request.strip()) + r"(?!\w)"
+        segments = re.split(pattern, message, flags=re.IGNORECASE)
+        return {key: value for key, value in values.items()
+                if key in labels and any(self.is_quoted(value, segment) for segment in segments)}
 
     def _extract_fields(
         self, labels: dict[str, str], message: str, current: TemplateField | None,
-        check_all: bool, ordered: list[TemplateField] | None,
+        ordered: list[TemplateField] | None,
     ) -> dict[str, str]:
         """Запрашивает значения заданных полей."""
         schema = {
@@ -75,22 +110,12 @@ class FieldExtractor:
             "additionalProperties": False,
         }
         instruction = self._instruction(labels, current)
-        if check_all:
-            schema["required"] = list(labels)
-            instruction = (
-                "Извлеки данные для заявления из сообщения. Игнорируй просьбу оформить документ. "
-                "Заполни все явно указанные поля. Для остальных верни null. "
-                "ФИО из трёх слов запиши только в full_name. Фамилия и имя не относятся к факультету. "
-                "Копируй значения дословно. Телефон и ИНН копируй строкой, включая знаки и ведущие нули. "
-                "Например, «телефон +70000000000» даёт phone со значением «+70000000000». "
-                "Ключи полей и их значения по смыслу: " + json.dumps(labels, ensure_ascii=False)
-            )
         if ordered:
             order = ", ".join(f"{field.key} ({field.caption})" for field in ordered)
             instruction = (
-                "Разбери список ответов на вопросы анкеты. Если значения перечислены без названий, "
-                "сопоставь их по порядку: " + order + ". "
-                "Если ответов меньше, учитывай смысл каждого значения и оставляй пропуски. "
+                "Разбери список ответов на вопросы анкеты. Используй порядок для списка без названий, "
+                "только если число значений совпадает с числом ожидаемых полей: " + order + ". "
+                "Если значений меньше, сопоставляй по смыслу, оставляй пропуски и не сдвигай ответы. "
                 "Если реплика является вопросом или командой без данных, верни пустой объект. "
                 "Если пользователь назвал поля явно, сопоставь по названиям. "
                 "Копируй значения дословно, включая знаки, цифры и регистр. "
