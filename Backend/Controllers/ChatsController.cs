@@ -116,9 +116,7 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             committed = true;
-            if (fileId.HasValue)
-                await ReviewGenerated(turn);
-            else if (route.RagQuery == null)
+            if (route.RagQuery == null)
                 await Emit("token", answer, ct);
             await Emit("done", "", ct);
         }
@@ -132,28 +130,6 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
             if (!committed && fileId.HasValue) System.IO.File.Delete(Documents.PathFor(id, fileId.Value));
         }
         return new EmptyResult();
-    }
-
-    private async Task ReviewGenerated(Turn turn)
-    {
-        try
-        {
-            await Emit("status", "Документ сформирован. Обезличиваю и проверяю его…", HttpContext.RequestAborted);
-        }
-        catch (Exception) when (HttpContext.RequestAborted.IsCancellationRequested) { }
-        try
-        {
-            turn.SetReport(await documents.Review(turn.ChatId, turn.FileId!.Value, true, CancellationToken.None));
-        }
-        catch (ReviewException ex)
-        {
-            turn.SetReport(ex.Message);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
-        {
-            turn.SetReport("Проверка не завершена. Документ сохранён и доступен для скачивания.");
-        }
-        await db.SaveChangesAsync();
     }
 
     [HttpDelete("{id:guid}")]

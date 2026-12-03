@@ -51,6 +51,7 @@ foreach (var service in new[] { "generator", "reviewer" })
         client.Timeout = TimeSpan.FromMinutes(10);
     });
 services.AddScoped<Documents>();
+services.AddHostedService<ReviewWorker>();
 services.AddControllers().AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(
     new JsonStringEnumConverter(allowIntegerValues: false)));
 services.AddSwaggerGen();

@@ -51,7 +51,11 @@ public sealed class Turn
         FileId = fileId;
         DocumentTitle = step.File?.Title;
         Preview = step.File?.Preview;
-        if (fileId.HasValue) Revision = step.Session.GetRawText();
+        if (fileId.HasValue)
+        {
+            Revision = step.Session.GetRawText();
+            Report = string.Empty;
+        }
     }
 
     public void SetReport(string report) => Report = report;

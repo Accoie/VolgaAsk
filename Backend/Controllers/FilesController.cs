@@ -24,6 +24,7 @@ public sealed class FilesController(AppDb db, Documents documents, IHttpClientFa
     {
         var turn = await Owned(chatId, fileId).SingleOrDefaultAsync(ct);
         if (turn == null) return NotFound();
+        if (turn.Report == string.Empty) return Conflict("Проверка уже выполняется.");
         string report;
         try
         {
@@ -36,6 +37,14 @@ public sealed class FilesController(AppDb db, Documents documents, IHttpClientFa
         turn.SetReport(report);
         await db.SaveChangesAsync(ct);
         return new ReviewReport(report);
+    }
+
+    [HttpGet("{fileId:guid}/review")]
+    [ResponseCache(NoStore = true)]
+    public async Task<IActionResult> Report(Guid chatId, Guid fileId, CancellationToken ct)
+    {
+        var result = await Owned(chatId, fileId).Select(t => new { t.Report }).SingleOrDefaultAsync(ct);
+        return result == null ? NotFound() : Ok(result);
     }
 
     [HttpGet("{fileId:guid}/preview")]
