@@ -18,7 +18,7 @@ public sealed class Documents(IHttpClientFactory clients)
     {
         var state = draft == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(draft);
         var last = previous == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(previous);
-        using var client = clients.CreateClient("generator");
+        using var client = clients.CreateClient("intent-router");
         using var response = await client.PostAsJsonAsync("chat-route",
             new { question, draft = state, mode, previous = last, history, choice }, ct);
         response.EnsureSuccessStatusCode();

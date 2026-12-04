@@ -103,9 +103,7 @@ services:
   generator:
     build:
       context: ./src/DocumentGenerator
-      target: chat_runtime
       additional_contexts:
-        intent_routing: ./src/IntentRouting
         template_actualizer: ./src/TemplateActualizer
         llm: ./src/llm
     environment:
@@ -123,6 +121,21 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+    restart: unless-stopped
+
+  intent-router:
+    build:
+      context: ./src/IntentRouter
+      additional_contexts:
+        llm: ./src/llm
+    environment:
+      GENERATOR_URL: http://generator:8000
+      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
+      VOLGATECH_MODEL: ${VOLGATECH_MODEL:-qwen3.5:27b}
+      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
+    depends_on:
+      generator:
+        condition: service_healthy
     restart: unless-stopped
 
   reviewer:
@@ -161,6 +174,8 @@ services:
       generator:
         condition: service_healthy
       reviewer:
+        condition: service_started
+      intent-router:
         condition: service_started
     volumes:
       - auth_keys:/app/keys

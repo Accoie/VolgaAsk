@@ -12,8 +12,4 @@ RUN pip install --no-deps .
 COPY --from=llm /src /app/llm
 CMD ["uvicorn","document_generator.api:app","--host","0.0.0.0","--port","8000"]
 
-FROM generator AS chat_runtime
-COPY --from=intent_routing /src /app/intent_routing
-CMD ["uvicorn","intent_routing.runtime:app","--host","0.0.0.0","--port","8000"]
-
 FROM generator AS standalone

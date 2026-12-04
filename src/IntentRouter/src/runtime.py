@@ -1,0 +1,34 @@
+import os
+
+import httpx
+from fastapi import FastAPI
+from llm.volgatech import VolgatechProvider
+
+from .api import create_api
+from .router import IntentRouter
+from .state import PublishedTemplate
+
+
+GENERATOR_URL = os.getenv("GENERATOR_URL", "http://generator:8000").rstrip("/")
+CATALOG_TIMEOUT_SECONDS = 10
+DOCUMENT_TIMEOUT_SECONDS = 240
+
+
+def catalog() -> list[PublishedTemplate]:
+    """Читает опубликованные шаблоны через интерфейс генератора."""
+    response = httpx.get(f"{GENERATOR_URL}/templates/published", timeout=CATALOG_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    return [PublishedTemplate(**item) for item in response.json()]
+
+
+def advance(question: str, session: dict | None, mode: str, template_id: str | None) -> dict:
+    """Выполняет шаг заполнения через интерфейс генератора."""
+    request = {"question": question, "session": session, "mode": mode, "template_id": template_id}
+    response = httpx.post(f"{GENERATOR_URL}/message", json=request, timeout=DOCUMENT_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    return response.json()
+
+
+model = VolgatechProvider()
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(create_api(IntentRouter(catalog, advance, model.request_json)))

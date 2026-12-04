@@ -2,10 +2,10 @@ import os
 
 import pytest
 
-from IntentRouting.intent import intent
-from IntentRouting.model import ModelUnavailable
-from IntentRouting.router import IntentRouter
-from IntentRouting.state import Draft, Message, PublishedTemplate
+from intent_router.intent import intent
+from intent_router.model import ModelUnavailable
+from intent_router.router import IntentRouter
+from intent_router.state import Draft, Message, PublishedTemplate
 
 
 CATALOG = [PublishedTemplate("leave", "Заявление на отпуск", "", ["отпуск"])]

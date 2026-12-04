@@ -1,0 +1,41 @@
+from unittest.mock import patch
+
+import httpx
+
+from intent_router import runtime
+from intent_router.state import PublishedTemplate
+
+
+def test_catalog_reads_published_templates_from_generator():
+    # Arrange
+    url = f"{runtime.GENERATOR_URL}/templates/published"
+    template = {"id": "leave", "title": "Заявление", "description": "", "aliases": ["отпуск"]}
+    response = httpx.Response(200, json=[template], request=httpx.Request("GET", url))
+
+    # Act
+    with patch.object(runtime.httpx, "get", return_value=response) as get:
+        catalog = runtime.catalog()
+
+    # Assert
+    get.assert_called_once_with(url, timeout=runtime.CATALOG_TIMEOUT_SECONDS)
+    assert catalog == [PublishedTemplate(**template)]
+
+
+def test_advance_sends_saved_document_session_to_generator():
+    # Arrange
+    url = f"{runtime.GENERATOR_URL}/message"
+    session = {"template_id": "leave", "state": "COLLECTING_DATA"}
+    step = {"answer": "Укажи дату", "session": session, "state": "COLLECTING_DATA", "file": None}
+    response = httpx.Response(200, json=step, request=httpx.Request("POST", url))
+
+    # Act
+    with patch.object(runtime.httpx, "post", return_value=response) as post:
+        result = runtime.advance("Уточняю данные", session, "continue", "leave")
+
+    # Assert
+    post.assert_called_once_with(
+        url,
+        json={"question": "Уточняю данные", "session": session, "mode": "continue", "template_id": "leave"},
+        timeout=runtime.DOCUMENT_TIMEOUT_SECONDS,
+    )
+    assert result == step

@@ -1,5 +1,6 @@
 from typing import Literal
 
+import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from llm.volgatech import VolgatechError
@@ -31,6 +32,14 @@ def create_api(router: IntentRouter) -> APIRouter:
             result = router.route(message)
         except VolgatechError as error:
             return {"draft": request.draft, "answer": str(error), "ragQuery": None, "document": None}
+        except httpx.TimeoutException as error:
+            raise HTTPException(504, "Генератор документов не ответил вовремя.") from error
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code == 404:
+                raise HTTPException(404, "Шаблон недоступен.") from error
+            raise HTTPException(502, "Не удалось получить ответ от генератора документов.") from error
+        except httpx.RequestError as error:
+            raise HTTPException(502, "Генератор документов недоступен.") from error
         return {"draft": result.draft, "answer": result.answer, "ragQuery": result.rag_query,
                 "document": result.document}
 
