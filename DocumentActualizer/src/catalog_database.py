@@ -6,6 +6,7 @@ from sqlalchemy import Boolean, DateTime, Text, create_engine, func
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.sql import ColumnElement
 
 
 class Base(DeclarativeBase):
@@ -13,6 +14,8 @@ class Base(DeclarativeBase):
 
 
 class CatalogDocument(Base):
+    """Запись каталога документов портала."""
+
     __tablename__ = "kb_catalog"
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
@@ -25,6 +28,8 @@ class CatalogDocument(Base):
 
 
 class CatalogSync(Base):
+    """Результат последней попытки обновления каталога."""
+
     __tablename__ = "kb_sync"
 
     id: Mapped[bool] = mapped_column(Boolean, primary_key=True)
@@ -34,13 +39,14 @@ class CatalogSync(Base):
 
 def create_sessions() -> sessionmaker[Session]:
     """Подключается к существующей базе каталога."""
-    url = make_url(os.environ["KB_DSN"]).set(drivername="postgresql+psycopg")
-    return sessionmaker(create_engine(url, pool_pre_ping=True))
+    database_url = make_url(os.environ["KB_DSN"]).set(drivername="postgresql+psycopg")
+    return sessionmaker(create_engine(database_url, pool_pre_ping=True))
 
 
 def save_sync(db: Session, error: str | None, *, refreshed: bool) -> None:
     """Записывает результат синхронизации, сохраняя дату последнего успеха при сбое."""
-    values = {"error": error, **({"refreshed": func.now()} if refreshed else {})}
-    db.execute(insert(CatalogSync).values(id=True, **values).on_conflict_do_update(
-        index_elements=[CatalogSync.id], set_=values,
-    ))
+    status: dict[str, str | ColumnElement[datetime] | None] = {"error": error}
+    if refreshed:
+        status["refreshed"] = func.now()
+    upsert = insert(CatalogSync).values(id=True, **status)
+    db.execute(upsert.on_conflict_do_update(index_elements=[CatalogSync.id], set_=status))

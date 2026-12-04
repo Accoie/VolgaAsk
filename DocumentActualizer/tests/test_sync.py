@@ -40,58 +40,119 @@ class SynchronizationTest(unittest.TestCase):
         with self.sessions() as db:
             return {doc.url: doc for doc in db.scalars(select(CatalogDocument))}
 
-    def test_same_url_keeps_id_on_repeat_and_content_update(self):
+    def test_same_url_keeps_metadata_on_repeat(self):
+        # Arrange
         self.sync({OLD: (ORDER, "v1")})
         original = self.catalog()[OLD]
+
+        # Act
         self.sync({OLD: (ORDER, "v1")})
-        same = self.catalog()[OLD]
-        self.assertEqual((same.id, same.checksum, same.etag), (original.id, "v1", '"v1"'))
+
+        # Assert
+        unchanged = self.catalog()[OLD]
+        self.assertEqual((unchanged.id, unchanged.checksum, unchanged.etag), (original.id, "v1", '"v1"'))
+
+    def test_same_url_keeps_id_on_content_update(self):
+        # Arrange
+        self.sync({OLD: (ORDER, "v1")})
+        original = self.catalog()[OLD]
+
+        # Act
         self.sync({OLD: (ORDER, "v2")})
-        self.assertEqual((self.catalog()[OLD].id, self.catalog()[OLD].checksum), (original.id, "v2"))
+
+        # Assert
+        updated = self.catalog()[OLD]
+        self.assertEqual((updated.id, updated.checksum), (original.id, "v2"))
 
     def test_move_keeps_id_for_same_checksum(self):
+        # Arrange
         self.sync({OLD: (ORDER, "v1")})
-        identifier = self.catalog()[OLD].id
-        self.sync({NEW: ("Название изменилось", "v1")})
-        self.assertEqual(self.catalog()[NEW].id, identifier)
-        self.assertNotIn(OLD, self.catalog())
+        original_id = self.catalog()[OLD].id
 
-    def test_same_title_and_requisites_do_not_match_different_checksums(self):
+        # Act
+        self.sync({NEW: ("Название изменилось", "v1")})
+
+        # Assert
+        catalog = self.catalog()
+        self.assertEqual(catalog[NEW].id, original_id)
+        self.assertNotIn(OLD, catalog)
+
+    def test_same_title_does_not_match_different_checksums(self):
+        # Arrange
         self.sync({OLD: (ORDER, "v1")})
+
+        # Act
         self.sync({NEW: (ORDER, "v2")})
+
+        # Assert
         catalog = self.catalog()
         self.assertNotEqual(catalog[OLD].id, catalog[NEW].id)
         self.assertFalse(catalog[OLD].available)
         self.assertTrue(catalog[NEW].available)
 
     def test_same_file_can_keep_both_urls_while_present(self):
+        # Arrange
         self.sync({OLD: (ORDER, "v1")})
-        identifier = self.catalog()[OLD].id
+        original_id = self.catalog()[OLD].id
+
+        # Act
         self.sync({OLD: (ORDER, "v1"), NEW: (ORDER, "v1")})
-        self.assertEqual(self.catalog()[OLD].id, identifier)
-        self.assertTrue(all(doc.available for doc in self.catalog().values()))
+
+        # Assert
+        catalog = self.catalog()
+        self.assertEqual(set(catalog), {OLD, NEW})
+        self.assertEqual(catalog[OLD].id, original_id)
+        self.assertTrue(all(document.available for document in catalog.values()))
 
     def test_ambiguous_match_keeps_candidates_separate(self):
+        # Arrange
         self.sync({OLD: (ORDER, "same"), NEW: (ORDER, "same")})
-        previous = {doc.id for doc in self.catalog().values()}
+        previous_ids = {document.id for document in self.catalog().values()}
+
+        # Act & Assert
         with self.assertLogs(level="WARNING"):
             self.sync({THIRD: (ORDER, "same")})
+
+        # Assert
         catalog = self.catalog()
-        self.assertNotIn(catalog[THIRD].id, previous)
+        self.assertNotIn(catalog[THIRD].id, previous_ids)
         self.assertFalse(catalog[OLD].available)
         self.assertFalse(catalog[NEW].available)
 
-    def test_portal_failure_and_pdf_error_preserve_known_metadata(self):
+    def test_portal_failure_keeps_document_available(self):
+        # Arrange
         self.sync({OLD: (ORDER, "v1")})
+
+        # Act & Assert
         with patch("main.requests.get", side_effect=requests.ConnectionError):
             with self.assertRaises(requests.ConnectionError):
                 synchronize(self.sessions)
+
+        # Assert
         self.assertTrue(self.catalog()[OLD].available)
+
+    def test_pdf_errors_keep_known_metadata_without_adding_unreadable_pdf(self):
+        # Arrange
+        self.sync({OLD: (ORDER, "v1")})
+
+        # Act & Assert
         with self.assertLogs(level="ERROR"):
-            self.assertTrue(self.sync({OLD: (ORDER, None), NEW: ("Новый приказ", None)}))
-        document = self.catalog()[OLD]
-        self.assertEqual((document.checksum, document.etag), ("v1", '"v1"'))
-        self.assertNotIn(NEW, self.catalog())
+            warning = self.sync({OLD: (ORDER, None), NEW: ("Новый приказ", None)})
+
+        # Assert
+        catalog = self.catalog()
+        self.assertTrue(warning)
+        self.assertEqual((catalog[OLD].checksum, catalog[OLD].etag), ("v1", '"v1"'))
+        self.assertNotIn(NEW, catalog)
+
+    def test_successful_refresh_keeps_metadata_for_missing_document(self):
+        # Arrange
+        self.sync({OLD: (ORDER, "v1")})
+
+        # Act
         self.sync({NEW: ("Новый приказ", "v2")})
-        self.assertFalse(self.catalog()[OLD].available)
-        self.assertEqual(self.catalog()[OLD].checksum, "v1")
+
+        # Assert
+        missing_document = self.catalog()[OLD]
+        self.assertFalse(missing_document.available)
+        self.assertEqual(missing_document.checksum, "v1")

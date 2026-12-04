@@ -1,0 +1,80 @@
+import logging
+import time
+
+import requests
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from catalog_database import CatalogDocument, create_sessions, save_sync
+from catalog_update import PortalPdf, update_catalog
+from portal import PAGE, fetch, listing
+
+SYNC_INTERVAL_SECONDS = 3600
+PORTAL_TIMEOUT_SECONDS = 30
+
+
+def main() -> None:
+    """Периодически обновляет каталог."""
+    logging.basicConfig(level=logging.INFO)
+    sessions = create_sessions()
+    while True:
+        refresh_catalog(sessions)
+        time.sleep(SYNC_INTERVAL_SECONDS)
+
+
+def refresh_catalog(sessions: sessionmaker[Session]) -> None:
+    """Обновляет каталог и записывает результат попытки."""
+    try:
+        warning = synchronize(sessions)
+    except (ValueError, requests.RequestException):
+        logging.exception("Ошибка обновления каталога")
+        with sessions.begin() as db:
+            save_sync(db, "Портал временно недоступен", refreshed=False)
+    else:
+        with sessions.begin() as db:
+            save_sync(db, warning, refreshed=True)
+
+
+def synchronize(sessions: sessionmaker[Session]) -> str | None:
+    """Сверяет каталог с доступными документами портала."""
+    page = requests.get(PAGE, timeout=PORTAL_TIMEOUT_SECONDS)
+    page.raise_for_status()
+    portal_entries = listing(page.content)
+    if not portal_entries:
+        raise ValueError("На странице не найдено документов")
+
+    previous_versions = load_previous_versions(sessions)
+    scanned_documents = {}
+    for url, (title, filename) in portal_entries.items():
+        scanned_documents[url] = scan_pdf(url, title, filename, previous_versions.get(url))
+
+    with sessions.begin() as db:
+        update_catalog(db, scanned_documents)
+
+    failed_count = sum(pdf.checksum is None for pdf in scanned_documents.values())
+
+    return f"Не удалось прочитать PDF: {failed_count}" if failed_count else None
+
+
+def load_previous_versions(sessions: sessionmaker[Session]) -> dict[str, tuple[str | None, str | None]]:
+    """Читает сохранённые контрольные суммы и ETag по URL."""
+    query = select(CatalogDocument.url, CatalogDocument.checksum, CatalogDocument.etag)
+    with sessions() as db:
+        return {url: (checksum, etag) for url, checksum, etag in db.execute(query)}
+
+
+def scan_pdf(
+    url: str, title: str, filename: str, previous: tuple[str | None, str | None] | None,
+) -> PortalPdf:
+    """Проверяет PDF и записывает ошибку скачивания в журнал."""
+    try:
+        checksum, etag = fetch(url, previous=previous)
+    except (requests.RequestException, ValueError):
+        logging.exception("Не удалось проверить PDF: %s", url)
+        checksum, etag = None, None
+
+    return PortalPdf(title, filename, checksum, etag)
+
+
+if __name__ == "__main__":
+    main()

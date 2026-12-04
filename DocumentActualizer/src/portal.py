@@ -1,0 +1,151 @@
+import hashlib
+import re
+from pathlib import PurePosixPath
+from typing import BinaryIO
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit, urlunsplit
+
+import requests
+from bs4 import BeautifulSoup, Tag
+
+PAGE = "https://www.volgatech.net/about_the_university/documents/"
+MAX_PDF_BYTES = 48 * 1024 * 1024
+PDF_CHUNK_BYTES = 64 * 1024
+MAX_REQUEST_ATTEMPTS = 5
+CONNECT_TIMEOUT_SECONDS = 8
+READ_TIMEOUT_SECONDS = 30
+
+
+def listing(html: bytes | str) -> dict[str, tuple[str, str]]:
+    """Извлекает ссылки и официальные названия независимо от CSS-классов."""
+    documents: dict[str, tuple[str, str]] = {}
+    for anchor in BeautifulSoup(html, "html.parser").select("a[href]"):
+        href = anchor.get("href")
+        if not isinstance(href, str):
+            continue
+        url = portal_url(PAGE, href)
+        if not url:
+            continue
+        filename = pdf_name(url, anchor)
+        if not filename:
+            continue
+        title = official_title(anchor, filename)
+        if title:
+            documents.setdefault(url, (title, filename))
+    return documents
+
+
+def fetch(
+    url: str, sink: BinaryIO | None = None, *, previous: tuple[str | None, str | None] | None = None,
+) -> tuple[str, str | None]:
+    """Возвращает SHA-256 и ETag документа с учётом ответа 304."""
+    checksum, etag = previous if previous is not None else (None, None)
+    headers: dict[str, str] = {}
+    if checksum and etag and sink is None:
+        headers["If-None-Match"] = etag
+    url = checked_url(PAGE, url)
+    for _ in range(MAX_REQUEST_ATTEMPTS):
+        with requests.get(
+            url,
+            headers=headers,
+            stream=True,
+            allow_redirects=False,
+            timeout=(CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS),
+        ) as response:
+            if response.status_code == 304 and checksum and headers:
+                return checksum, etag
+            if response.is_redirect:
+                url = checked_url(url, response.headers["Location"])
+                continue
+            response.raise_for_status()
+            return pdf_checksum(response, sink), response.headers.get("ETag")
+    raise ValueError("portal_redirect")
+
+
+def checked_url(base: str, link: str) -> str:
+    """Возвращает допустимый адрес для скачивания."""
+    url = portal_url(base, link)
+    if url is None:
+        raise ValueError("portal_url")
+    return url
+
+
+def portal_url(base: str, link: str) -> str | None:
+    """Разрешает только HTTPS-ссылки университета."""
+    try:
+        url = urlsplit(urljoin(base, link))
+        host = url.hostname or ""
+        port = url.port
+    except ValueError:
+        return None
+    allowed_scheme = url.scheme in {"http", "https"}
+    has_credentials = bool(url.username or url.password)
+    allowed_port = port in (None, 443)
+    if not allowed_scheme or has_credentials or not allowed_port:
+        return None
+    belongs_to_university = host == "volgatech.net" or host.endswith(".volgatech.net")
+    if not belongs_to_university:
+        return None
+    return urlunsplit(("https", url.netloc, url.path, url.query, ""))
+
+
+def pdf_name(url: str, anchor: Tag) -> str | None:
+    """Находит имя PDF в пути, параметрах или атрибуте скачивания."""
+    parts = urlsplit(url)
+    download_name = anchor.get("download", "")
+    names = [download_name if isinstance(download_name, str) else "", unquote(parts.path)]
+    for values in parse_qs(parts.query).values():
+        names.extend(values)
+    for name in names:
+        if name.casefold().endswith(".pdf"):
+            return PurePosixPath(name).name
+    media_type = anchor.get("type", "")
+    if isinstance(media_type, str) and media_type.lower() == "application/pdf":
+        return "document.pdf"
+    return None
+
+
+def official_title(anchor: Tag, filename: str) -> str | None:
+    """Выбирает подпись ссылки или окружающего её элемента."""
+    titles = [anchor.get_text(" ", strip=True), anchor.get("title", ""), anchor.get("aria-label", "")]
+    image = anchor.find("img", alt=True)
+    if isinstance(image, Tag):
+        titles.append(image.get("alt", ""))
+    parent = anchor.find_parent(["li", "tr", "p"])
+
+    if parent and len(parent.find_all("a", href=True)) == 1:
+        caption = parent.get_text(" ", strip=True).replace(filename, "")
+        titles.append(re.sub(r"\(?\.?pdf\)?|скачать|открыть", "", caption, flags=re.I).strip(" —:.-"))
+
+    for value in titles:
+        if not isinstance(value, str):
+            continue
+        title = " ".join(value.split())
+        has_words = bool(re.search(r"[а-яёa-z]{3}", title, re.I))
+        is_filename = title.lower().endswith(".pdf")
+        if not has_words or is_filename:
+            continue
+        if not re.fullmatch(r"(скачать|открыть|смотреть|файл|pdf|download)(\s+(файл|pdf|документ))?", title, re.I):
+            return title
+
+    return None
+
+
+def pdf_checksum(response: requests.Response, sink: BinaryIO | None) -> str:
+    """Проверяет заголовок и размер PDF, затем вычисляет SHA-256."""
+    digest = hashlib.sha256()
+    bytes_read = 0
+    for block in response.iter_content(chunk_size=PDF_CHUNK_BYTES):
+        if not block:
+            continue
+        invalid_header = not bytes_read and not block.startswith(b"%PDF-")
+        if invalid_header:
+            raise ValueError("invalid_pdf")
+        bytes_read += len(block)
+        if bytes_read > MAX_PDF_BYTES:
+            raise ValueError("too_large")
+        digest.update(block)
+        if sink is not None:
+            sink.write(block)
+    if not bytes_read:
+        raise ValueError("empty_pdf")
+    return digest.hexdigest()
