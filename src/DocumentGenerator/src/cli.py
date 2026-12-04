@@ -1,4 +1,4 @@
-from .dialog.session import DialogState
+from .dialog.session import DialogSession, DialogState
 from .service import DocumentGenerator
 
 
@@ -10,11 +10,11 @@ def main() -> None:
         print("Нет опубликованных бланков. Открой раздел управления шаблонами.")
         return
     print("Какое заявление нужно оформить? Для выхода напиши «отмена».")
+    session = DialogSession()
     try:
-        session = generator.start(input("Вы: "))
-        print("DG:", session.message)
         while session.state not in {DialogState.CANCELLED, DialogState.GENERATED}:
-            session = generator.send_message(session.id, input("Вы: "))
+            message = input("Вы: ")
+            generator.advance(session, message)
             print("DG:", session.message)
     except (EOFError, KeyboardInterrupt):
         print("\nДиалог завершён.")

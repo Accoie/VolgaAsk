@@ -19,6 +19,12 @@ from .templates.management import router
 settings = Settings.from_env()
 generator = DocumentGenerator(settings)
 
+class Message(BaseModel):
+    question: str
+    session: DialogSession | None = None
+    mode: Literal["start", "continue", "revise"] = "continue"
+    template_id: str | None = None
+
 @asynccontextmanager
 async def lifespan(app):
     """Подготавливает каталог в PostgreSQL до приёма запросов."""
@@ -28,7 +34,6 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(router)
-
 
 @app.post("/preview-pdf")
 async def document_pdf(request: Request):
@@ -42,30 +47,10 @@ async def document_pdf(request: Request):
         raise HTTPException(422, "Не удалось открыть DOCX.")
     return await run_in_threadpool(pdf_response, bytes(data))
 
-
-class Message(BaseModel):
-    question: str
-    session: DialogSession | None = None
-    mode: Literal["start", "continue", "revise"] = "continue"
-    template_id: str | None = None
-
-
 @app.get("/templates/published")
 def published_templates():
     """Возвращает названия и синонимы опубликованных шаблонов."""
     return generator.registry.list_templates()
-
-
-def preview(path) -> str:
-    """Извлекает текст абзацев и таблиц готового DOCX."""
-    lines = []
-    for block in Document(path).iter_inner_content():
-        if isinstance(block, Table):
-            lines.extend(" | ".join(cell.text for cell in row.cells) for row in block.rows)
-        else:
-            lines.append(block.text)
-    return "\n".join(lines)
-
 
 @app.post("/message")
 def message(request: Message):
@@ -96,3 +81,13 @@ def generated_file(session: DialogSession):
     session.output_path = None
     session.message = "Документ сформирован."
     return file
+
+def preview(path) -> str:
+    """Извлекает текст абзацев и таблиц готового DOCX."""
+    lines = []
+    for block in Document(path).iter_inner_content():
+        if isinstance(block, Table):
+            lines.extend(" | ".join(cell.text for cell in row.cells) for row in block.rows)
+        else:
+            lines.append(block.text)
+    return "\n".join(lines)
