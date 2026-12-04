@@ -23,8 +23,6 @@
 
 Сервисы запускаются через Docker Compose из корня репозитория.
 
-Compose запускает проект под именем `volgaask`. При переходе со стека `ragservice` сохраните доступ к его томам через `VOLGAASK_VOLUME_PREFIX=ragservice` и `VOLGAASK_EXTERNAL_VOLUMES=true` в локальном `.env`. Остановите старый проект командой `docker compose -p ragservice down` перед запуском нового.
-
 ## Быстрый запуск
 
 1. Создайте `.env` на основе `.env.example` и задайте пароли приложения, базы знаний и администратора.
