@@ -2,20 +2,28 @@
 
 Чат-помощник Волгатеха: отвечает на вопросы по документам университета и помогает оформлять заявления.
 
+## Архитектура C4
+
+- [Контекст системы (C4, уровень 1)](docs/c4_context.png)
+- [Диаграмма контейнеров (C4, уровень 2)](docs/c4_container.png)
+
 ## Сервисы
 
 | Путь | Назначение |
 |---|---|
 | `src/Frontend/` | Веб-интерфейс чата, истории и управления документами |
 | `src/Backend/` | ASP.NET Core API, учётные записи и чаты |
-| `src/IntentRouting/` | Выбор сценария по истории чата, черновику и каталогу шаблонов |
+| `src/IntentRouter/` | Выбор сценария по истории чата, черновику и каталогу шаблонов |
 | `src/RagService/` | Поиск по базе знаний и генерация ответов |
 | `src/DocumentIndexer/` | Обработка, проверка и индексация PDF |
-| `src/DocumentActualizer/` | Обновление каталога документов с сайта университета |
+| `src/DocumentActualizer/` | Обновление каталога нормативных PDF |
+| `src/TemplateActualizer/` | Каталог бланков МФЦ, импорт и загрузка исходных шаблонов |
 | `src/DocumentGenerator/` | Диалоговое заполнение и создание DOCX |
 | `src/DocumentReview/` | Проверка и анализ готовых документов |
 
 Сервисы запускаются через Docker Compose из корня репозитория.
+
+Compose запускает проект под именем `volgaask`. При переходе со стека `ragservice` сохраните доступ к его томам через `VOLGAASK_VOLUME_PREFIX=ragservice` и `VOLGAASK_EXTERNAL_VOLUMES=true` в локальном `.env`. Остановите старый проект командой `docker compose -p ragservice down` перед запуском нового.
 
 ## Быстрый запуск
 
@@ -38,7 +46,7 @@ docker compose -f docker-compose.yml -f compose.cpu.yml up -d --build
 
 Определение намерения, ответы RAG и заполнение документов используют API Волгатеха. Укажите `VOLGATECH_API_KEY` в `.env`. Адрес и модель задаются через `VOLGATECH_BASE_URL` и `VOLGATECH_MODEL`.
 
-Исходники каждого Python-модуля лежат в его папке `src/`. Общие интерфейсы и провайдеры Волгатеха, Ollama и GigaChat находятся в `src/llm/src/`. Для запуска Python-сервисов вне Docker установите этот пакет в их окружение командой `python -m pip install -e ./src/llm` из корня проекта. Для локального запуска API маршрутизации установите также `python -m pip install -e "./src/DocumentGenerator[api]" -e ./src/IntentRouting`.
+Исходники каждого Python-модуля лежат в его папке `src/`. Общие интерфейсы и провайдеры Волгатеха, Ollama и GigaChat находятся в `src/llm/src/`. Для запуска Python-сервисов вне Docker установите этот пакет в их окружение командой `python -m pip install -e ./src/llm` из корня проекта. Для локального запуска IntentRouter установите пакеты командой `python -m pip install -e ./src/llm -e "./src/IntentRouter[test]" --config-settings editable_mode=strict`. Запустите `python -m uvicorn intent_router.runtime:app --port 8001` и задайте `GENERATOR_URL` с адресом работающего DocumentGenerator. В Docker Compose IntentRouter запускается отдельным сервисом `intent-router`.
 
 DocumentReview и DocumentIndexer используют модель Волгатеха `VOLGATECH_DOCUMENT_MODEL` (по умолчанию `deepseek-r1:8b`). При обезличивании API Волгатеха получает исходные абзацы DOCX, при повторной проверке — исходные и обработанные абзацы. Индексатор отправляет выборку текста для оценки качества распознавания. OCR PDF выполняется локально.
 
@@ -59,4 +67,11 @@ DocumentReview и DocumentIndexer используют модель Волгат
 cd src/DocumentActualizer
 $env:PYTHONPATH = "src"
 python -m unittest discover -s tests -q
+```
+
+Для тестов каталога бланков МФЦ установите TemplateActualizer и запустите его набор тестов из корня проекта.
+
+```powershell
+python -m pip install -e "./src/TemplateActualizer[api]" --config-settings editable_mode=strict lxml-stubs
+python -m unittest discover -s src/TemplateActualizer/tests -q
 ```
