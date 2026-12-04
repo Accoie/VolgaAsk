@@ -77,7 +77,7 @@ class IntentRouter:
             return self.resume(draft)
         result = self.fill(question, Draft(), "start", template_id)
         started = Draft.load(result.draft)
-        if draft.template_id and started.state == "IDLE" and not started.candidates:
+        if draft.template_id and started.state == "IDLE":
             return Route(replace(draft, routing_question="").save(), result.answer)
         return result
 

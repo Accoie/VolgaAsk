@@ -17,15 +17,18 @@ class TemplateResolver:
         self.registry = registry
         self.provider = provider
 
-    def resolve(self, message: str) -> list[TemplateChoice]:
-        """Ищет подходящие шаблоны для запроса."""
+    def resolve(self, message: str) -> TemplateChoice | None:
+        """Выбирает один подходящий шаблон для запроса."""
         templates = self.registry.list_templates()
         if not templates or not message.strip():
-            return []
-        return self.match(message, templates) or self._ask_model(message, templates)
+            return None
+        matches = self.match(message, templates)
+        if len(matches) == 1:
+            return matches[0]
+        return self._ask_model(message, matches or templates)
 
     @staticmethod
-    def match(message: str, templates: list[TemplateChoice], *, exact: bool = False) -> list[TemplateChoice]:
+    def match(message: str, templates: list[TemplateChoice]) -> list[TemplateChoice]:
         """Сопоставляет название и синонимы из опубликованного каталога."""
         stem = stemmer("russian")
         query = TemplateResolver._phrase(stem, message)
@@ -33,11 +36,9 @@ class TemplateResolver:
             return []
         matches = []
         for template in templates:
-            phrases = [template.title, *template.aliases]
-            if not exact:
-                phrases.append(template.description)
-            candidates = [TemplateResolver._phrase(stem, phrase) for phrase in phrases]
-            if any(query == phrase if exact else phrase.strip() and phrase in query for phrase in candidates):
+            phrases = [template.title, *template.aliases, template.description]
+            normalized = [TemplateResolver._phrase(stem, phrase) for phrase in phrases]
+            if any(phrase.strip() and phrase in query for phrase in normalized):
                 matches.append(template)
         return matches
 
@@ -47,24 +48,26 @@ class TemplateResolver:
         words = re.findall(r"\w+", text.casefold().replace("ё", "е"))
         return " " + " ".join(stem.stemWords(words)) + " "
 
-    def _ask_model(self, message: str, templates: list[TemplateChoice]) -> list[TemplateChoice]:
-        """Уточняет выбор среди известных документов."""
+    def _ask_model(self, message: str, templates: list[TemplateChoice]) -> TemplateChoice | None:
+        """Просит модель выбрать один документ из переданного каталога."""
         catalog = [item.model_dump(include={"id", "title", "description", "aliases"}) for item in templates]
-        ids = [item.id for item in templates]
+        by_id = {item.id: item for item in templates}
         schema = {
             "type": "object",
-            "properties": {"ids": {"type": "array", "items": {"enum": ids}}},
-            "required": ["ids"],
+            "properties": {"template_id": {"enum": [*by_id, None]}},
+            "required": ["template_id"],
             "additionalProperties": False,
         }
         instruction = (
-            "Подбери документы для запроса. Верни объект с массивом ids. "
-            "Если запрос неоднозначен, перечисли подходящие варианты. "
-            "Если совпадений нет, верни пустой массив. Каталог: "
+            "Выбери один наиболее подходящий документ из каталога по смыслу запроса. "
+            "Верни его идентификатор в template_id. Если подходящего документа нет, верни null. Каталог: "
             + json.dumps(catalog, ensure_ascii=False)
         )
-        result = self.provider.request_json(instruction, message, schema).get("ids")
-        if not isinstance(result, list) or any(item not in ids for item in result):
-            logger.warning("Ответ модели содержит некорректный список шаблонов")
-            raise ProviderError("Модель не смогла выбрать документ. Уточни запрос.")
-        return [item for item in templates if item.id in result]
+        result = self.provider.request_json(instruction, message, schema)
+        template_id = result.get("template_id")
+        if template_id is None and "template_id" in result:
+            return None
+        if isinstance(template_id, str) and template_id in by_id:
+            return by_id[template_id]
+        logger.warning("Ответ модели содержит некорректный идентификатор шаблона")
+        raise ProviderError("Модель не смогла выбрать документ. Уточни запрос.")

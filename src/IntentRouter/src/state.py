@@ -23,9 +23,12 @@ class Draft:
         pending = stored.get("routing_question") or ""
         paused = bool(stored.get("paused"))
         if "document" in stored:
-            return cls(stored["document"], pending, paused)
-        document = {key: value for key, value in stored.items() if key not in {"routing_question", "paused"}}
-        if pending and document.get("state") == "IDLE" and not document.get("template_id") and not document.get("candidates"):
+            document = stored["document"]
+        else:
+            document = {key: value for key, value in stored.items() if key not in {"routing_question", "paused"}}
+        if document and "candidates" in document:
+            document = {key: value for key, value in document.items() if key != "candidates"}
+        if pending and document and document.get("state") == "IDLE" and not document.get("template_id"):
             document = None
         return cls(document, pending, paused)
 
@@ -46,11 +49,6 @@ class Draft:
     @property
     def message(self) -> str:
         return (self.document or {}).get("message", "")
-
-    @property
-    def candidates(self) -> list[str]:
-        return (self.document or {}).get("candidates", [])
-
 
 @dataclass(frozen=True)
 class Message:

@@ -1,4 +1,5 @@
 import os
+from unittest.mock import Mock
 
 import pytest
 
@@ -51,3 +52,42 @@ def test_choice_after_model_failure_preserves_topic():
     chosen = router.route(Message("Получить справочный ответ", Draft.load(pending.draft), choice="question"))
     assert chosen.rag_query == "Порядок перевода"
     assert chosen.draft is None
+
+
+def test_request_for_a_different_document_replaces_previous_draft():
+    # Arrange
+    original = Draft({"state": "TEMPLATE_SUGGESTED", "template_id": "refund"})
+    suggested = {"state": "TEMPLATE_SUGGESTED", "template_id": "leave"}
+    answer = "Я нашёл документ «Заявление на отпуск». Заполнить его?"
+    advance = Mock(return_value={"state": "TEMPLATE_SUGGESTED", "session": suggested, "answer": answer})
+    predict = Mock(side_effect=[{"answer": "other"}, {"intent": "document", "template_id": "leave"}])
+    router = IntentRouter(lambda: CATALOG, advance, predict)
+    question = "Лучше оформи заявление на отпуск"
+
+    # Act
+    result = router.route(Message(question, original))
+
+    # Assert
+    advance.assert_called_once_with(question, None, "start", "leave")
+    assert Draft.load(result.draft).document == suggested
+    assert result.answer == answer
+
+
+def test_unsuccessful_switch_restores_previous_draft():
+    # Arrange
+    document = {"state": "COLLECTING_DATA", "template_id": "leave", "values": {"date": "2026-12-04"}}
+    original = Draft(document, paused=True)
+    answer = "Подходящий шаблон не найден."
+    advance = Mock(return_value={"state": "IDLE", "session": {"state": "IDLE"}, "answer": answer})
+    predict = Mock(return_value={"intent": "document", "template_id": None})
+    router = IntentRouter(lambda: CATALOG, advance, predict)
+    question = "Хочу оформить другой документ"
+
+    # Act
+    result = router.route(Message(question, original))
+
+    # Assert
+    advance.assert_called_once_with(question, None, "start", None)
+    assert Draft.load(result.draft) == original
+    assert result.answer == answer
+    assert result.document is None

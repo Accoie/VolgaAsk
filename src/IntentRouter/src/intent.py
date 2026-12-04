@@ -14,7 +14,7 @@ class Intent:
 
 ACTION_DESCRIPTIONS = {
     "question": "Нужен ответ словами. Сюда входят вопросы о фактах, возражения, уточнения и вопросы о порядке оформления.",
-    "document": "Просит начать оформление документа для себя. Предложение самого ассистента не считается просьбой пользователя.",
+    "document": "Просит начать оформление документа для себя или переключиться на другой шаблон. Само предложение ассистента не считается просьбой.",
     "clarify": "Одинаково возможны запрос информации и создание файла. Например, указано только название услуги.",
     "continue": "Принимает предложение, отвечает на вопрос о поле, исправляет или подтверждает данные черновика.",
     "cancel": "Отказывается от предложения оформить документ, прекращает заполнение или отказывается от обоих сценариев.",
@@ -80,7 +80,7 @@ def routing_context(request: Message, catalog: list[PublishedTemplate]) -> str:
         "каталог": [dict(id=item.id, название=item.title, синонимы=item.aliases) for item in catalog],
         "история": request.history[-6000:],
         "черновик": {"этап": draft.state, "шаблон": draft.template_id, "отложен": draft.paused,
-                     "последний вопрос": draft.message[:800], "варианты": draft.candidates} if draft.document else None,
+                     "последний вопрос": draft.message[:800]} if draft.document else None,
         "тема ожидающего уточнения": draft.routing_question or None,
         "готовый документ": request.previous.get("template_id") if request.previous else None,
         "последняя реплика пользователя": request.question,

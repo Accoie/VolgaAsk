@@ -164,38 +164,16 @@ class DialogManager:
         return context + "Данные показаны для проверки. Ожидается подтверждение создания или исправления."
 
     def _resolve(self, session: DialogSession, message: str, suggested: TemplateChoice | None = None) -> None:
-        """Предлагает бланк или просит уточнить выбор."""
-        if suggested:
-            matches = [suggested]
-            session.initial_messages.append(message)
-        elif session.candidates and message.isdecimal():
-            choices = {str(i): key for i, key in enumerate(session.candidates, 1)}
-            if message not in choices:
-                session.message = "Выбери номер из списка.\n" + self._choices(session)
-                return
-            matches = [self.registry.get(choices[message])]
-        else:
-            matches = self.resolver.resolve(message)
-            if matches:
-                session.initial_messages.append(message)
-            else:
-                session.initial_messages.clear()
-        session.candidates = [template.id for template in matches]
-        if len(matches) == 1:
-            session.template_id = matches[0].id
-            session.state = DialogState.TEMPLATE_SUGGESTED
-            session.message = f"Я нашёл документ «{matches[0].title}». Заполнить его?"
-        elif matches:
-            session.message = "Какой документ нужен? Укажи номер или уточни запрос.\n" + self._choices(session)
-        else:
+        """Предлагает один бланк для подтверждения."""
+        choice = suggested or self.resolver.resolve(message)
+        if choice is None:
+            session.initial_messages.clear()
             session.message = "Подходящий шаблон не найден. Опиши, какое заявление нужно."
-
-    def _choices(self, session: DialogSession) -> str:
-        """Перечисляет предложенные документы."""
-        return "\n".join(
-            f"{number}. {self.registry.get(key).title}"
-            for number, key in enumerate(session.candidates, 1)
-        )
+            return
+        session.initial_messages = [message]
+        session.template_id = choice.id
+        session.state = DialogState.TEMPLATE_SUGGESTED
+        session.message = f"Я нашёл документ «{choice.title}». Заполнить его?"
 
     def _answer_suggestion(self, session: DialogSession, answer: str) -> None:
         """Обрабатывает ответ на предложение заполнить бланк."""
@@ -219,7 +197,6 @@ class DialogManager:
         values.update(updates)
         session.values = values
         session.initial_messages.clear()
-        session.candidates.clear()
         self._next_question(session, template)
         self._show_missing(session, template, errors)
 
@@ -442,7 +419,6 @@ class DialogManager:
             raise DocumentError("Документ уже создан.")
         session.state = DialogState.CANCELLED
         session.template_id = None
-        session.candidates.clear()
         session.values.clear()
         session.initial_messages.clear()
         session.recent_messages.clear()

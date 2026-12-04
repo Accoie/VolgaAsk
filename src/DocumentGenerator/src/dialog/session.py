@@ -20,7 +20,6 @@ class DialogSession:
     id: str = field(default_factory=lambda: uuid4().hex)
     state: DialogState = DialogState.IDLE
     template_id: str | None = None
-    candidates: list[str] = field(default_factory=list)
     values: dict[str, FieldValue] = field(default_factory=dict)
     message: str = "Какое заявление нужно оформить?"
     output_path: Path | None = None
