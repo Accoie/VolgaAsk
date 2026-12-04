@@ -38,7 +38,7 @@ docker compose -f docker-compose.yml -f compose.cpu.yml up -d --build
 
 Определение намерения, ответы RAG и заполнение документов используют API Волгатеха. Укажите `VOLGATECH_API_KEY` в `.env`. Адрес и модель задаются через `VOLGATECH_BASE_URL` и `VOLGATECH_MODEL`.
 
-Общие интерфейсы и провайдеры Волгатеха, Ollama и GigaChat находятся в `llm/`. Для запуска Python-сервисов вне Docker установите этот пакет в их окружение командой `python -m pip install -e ./llm` из корня проекта.
+Исходники каждого Python-модуля лежат в его папке `src/`. Общие интерфейсы и провайдеры Волгатеха, Ollama и GigaChat находятся в `llm/src/`. Для запуска Python-сервисов вне Docker установите этот пакет в их окружение командой `python -m pip install -e ./llm` из корня проекта. Для локального запуска API маршрутизации установите также `python -m pip install -e "./DocumentGenerator[api]" -e ./IntentRouting`.
 
 DocumentReview и DocumentIndexer используют модель Волгатеха `VOLGATECH_DOCUMENT_MODEL` (по умолчанию `deepseek-r1:8b`). При обезличивании API Волгатеха получает исходные абзацы DOCX, при повторной проверке — исходные и обработанные абзацы. Индексатор отправляет выборку текста для оценки качества распознавания. OCR PDF выполняется локально.
 
@@ -52,3 +52,11 @@ DocumentReview и DocumentIndexer используют модель Волгат
 - Чат помогает заполнить заявление, формирует DOCX и позволяет просмотреть, скачать или доработать документ.
 
 Подробности о сервисах и их настройке описаны в README соответствующих каталогов.
+
+Тесты `DocumentActualizer` запускаются из его папки с `src` в `PYTHONPATH`.
+
+```powershell
+cd DocumentActualizer
+$env:PYTHONPATH = "src"
+python -m unittest discover -s tests -q
+```

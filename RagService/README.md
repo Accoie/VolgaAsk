@@ -33,7 +33,8 @@ docker compose exec rag python -m scripts.search "Кто избирает рек
 
 ```powershell
 cd RagService
-$env:PYTHONPATH = "..;src"
+.\.venv\Scripts\python.exe -m pip install -e ../llm
+$env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
