@@ -60,7 +60,7 @@ services:
       PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
     volumes:
       - ./storage/kb:/storage/kb
-    command: ["python", "/worker/worker.py", "init"]
+    command: ["python", "/worker/src/worker.py", "init"]
     depends_on:
       pgvector:
         condition: service_healthy

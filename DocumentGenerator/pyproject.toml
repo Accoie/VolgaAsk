@@ -39,7 +39,7 @@ packages = [
 ]
 
 [tool.setuptools.package-dir]
-"" = "src"
+document_generator = "src"
 volgaask_document_templates = "document_templates"
 
 [tool.setuptools.package-data]

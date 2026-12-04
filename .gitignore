@@ -4,6 +4,8 @@
 /storage/kb/*
 !/storage/kb/bootstrap/
 __pycache__/
+*.egg-info/
+/llm/build/
 /Backend/bin/
 /Backend/obj/
 /Frontend/node_modules/

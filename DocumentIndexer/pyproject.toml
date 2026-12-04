@@ -21,4 +21,5 @@ dependencies = [
 
 [tool.setuptools]
 packages = ["offline"]
-py-modules = ["chunk_model", "chunker", "converter", "date_parser", "db", "encoder", "indexer", "pipeline", "portal", "settings"]
+py-modules = ["chunk_model", "chunker", "converter", "date_parser", "db", "encoder", "indexer", "pipeline", "portal", "queue_models", "settings"]
+package-dir = { "" = "src" }

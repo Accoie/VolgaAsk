@@ -15,5 +15,6 @@ test = ["pytest>=8,<10"]
 [project.scripts]
 volgaask-review = "document_review.cli:main"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.setuptools]
+packages = ["document_review"]
+package-dir = { document_review = "src" }
