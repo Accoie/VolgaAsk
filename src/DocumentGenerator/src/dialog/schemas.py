@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from . import messages
+
 
 class Replacement(BaseModel):
     """Точечная замена в текущем значении поля."""
@@ -30,11 +32,11 @@ class DialogDecision(BaseModel):
         """Исключает противоречивые операции в одном решении."""
         keys = [*self.updates, *(edit.key for edit in self.replacements), *self.restore_fields]
         if len(keys) != len(set(keys)):
-            raise ValueError("Поле указано несколько раз.")
+            raise ValueError(messages.DUPLICATE_FIELD)
         if self.updates and self.action not in {"accept_template", "update"}:
-            raise ValueError("Действие не допускает заполнения полей.")
+            raise ValueError(messages.UPDATES_NOT_ALLOWED)
         if self.replacements and self.action != "update":
-            raise ValueError("Действие не допускает замен.")
+            raise ValueError(messages.REPLACEMENTS_NOT_ALLOWED)
         if self.restore_fields and self.action != "restore":
-            raise ValueError("Действие не допускает восстановления.")
+            raise ValueError(messages.RESTORE_NOT_ALLOWED)
         return self

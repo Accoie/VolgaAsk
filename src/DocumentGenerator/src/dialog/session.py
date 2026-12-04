@@ -4,6 +4,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from ..templates.schemas import FieldValue
+from .messages import ASK_DOCUMENT
 
 
 class DialogState(StrEnum):
@@ -21,7 +22,7 @@ class DialogSession:
     state: DialogState = DialogState.IDLE
     template_id: str | None = None
     values: dict[str, FieldValue] = field(default_factory=dict)
-    message: str = "Какое заявление нужно оформить?"
+    message: str = ASK_DOCUMENT
     output_path: Path | None = None
     initial_messages: list[str] = field(default_factory=list, repr=False)
     recent_messages: list[str] = field(default_factory=list, repr=False)

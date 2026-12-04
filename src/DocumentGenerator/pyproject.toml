@@ -39,6 +39,7 @@ packages = [
     "document_generator",
     "document_generator.templates",
     "document_generator.dialog",
+    "document_generator.prompts",
     "document_generator.rendering",
 ]
 
