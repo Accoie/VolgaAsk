@@ -38,4 +38,8 @@ services:
 
 volumes:
   pgvector_data:
+    name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_pgvector_data
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}
   ollama_data:
+    name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_ollama_data
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}

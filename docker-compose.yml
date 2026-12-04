@@ -1,4 +1,4 @@
-name: ragservice
+name: volgaask
 include:
   - src/RagService/docker-compose.yml
 
@@ -192,6 +192,14 @@ services:
 
 volumes:
   kb_models:
+    name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_kb_models
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}
   app_data:
+    name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_app_data
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}
   auth_keys:
+    name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_auth_keys
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}
   model_cache:
+    name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_model_cache
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}
