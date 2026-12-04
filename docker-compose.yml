@@ -1,6 +1,6 @@
 name: ragservice
 include:
-  - RagService/docker-compose.yml
+  - src/RagService/docker-compose.yml
 
 services:
   app-db:
@@ -30,9 +30,9 @@ services:
 
   rag:
     build:
-      context: ./RagService
+      context: ./src/RagService
       additional_contexts:
-        llm: ./llm
+        llm: ./src/llm
     environment:
       DATABASE_URL: postgresql+psycopg://rag_service@pgvector:5432/rag_service
       PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
@@ -40,7 +40,7 @@ services:
       VOLGATECH_MODEL: ${VOLGATECH_MODEL:-qwen3.5:27b}
       VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
     volumes:
-      - ./RagService/data/models:/app/data/models
+      - ./src/RagService/data/models:/app/data/models
       - model_cache:/root/.cache
     depends_on:
       pgvector:
@@ -49,9 +49,9 @@ services:
 
   kb-init:
     build:
-      context: ./DocumentIndexer
+      context: ./src/DocumentIndexer
       additional_contexts:
-        llm: ./llm
+        llm: ./src/llm
     image: volgaask-document-indexer
     environment: &kb_environment
       KB_ROOT: /storage/kb
@@ -83,7 +83,7 @@ services:
     restart: unless-stopped
 
   document-actualizer:
-    build: ./DocumentActualizer
+    build: ./src/DocumentActualizer
     environment: *kb_environment
     depends_on:
       kb-init:
@@ -92,11 +92,11 @@ services:
 
   generator:
     build:
-      context: ./DocumentGenerator
+      context: ./src/DocumentGenerator
       target: chat_runtime
       additional_contexts:
-        intent_routing: ./IntentRouting
-        llm: ./llm
+        intent_routing: ./src/IntentRouting
+        llm: ./src/llm
     environment:
       DOCUMENT_TEMPLATES_DIR: /catalog/templates
       TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
@@ -113,11 +113,11 @@ services:
 
   reviewer:
     build:
-      context: ./DocumentReview
+      context: ./src/DocumentReview
       additional_contexts:
-        llm: ./llm
+        llm: ./src/llm
     env_file:
-      - path: ./DocumentReview/.env
+      - path: ./src/DocumentReview/.env
         required: false
     environment:
       VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
@@ -129,7 +129,7 @@ services:
     restart: unless-stopped
 
   backend:
-    build: ./Backend
+    build: ./src/Backend
     environment:
       DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
       KB_PASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
@@ -152,7 +152,7 @@ services:
     restart: unless-stopped
 
   web:
-    build: ./Frontend
+    build: ./src/Frontend
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:8080"
     depends_on:

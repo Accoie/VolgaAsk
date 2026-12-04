@@ -6,14 +6,14 @@
 
 | Путь | Назначение |
 |---|---|
-| `Frontend/` | Веб-интерфейс чата, истории и управления документами |
-| `Backend/` | ASP.NET Core API, учётные записи и чаты |
-| `IntentRouting/` | Выбор сценария по истории чата, черновику и каталогу шаблонов |
-| `RagService/` | Поиск по базе знаний и генерация ответов |
-| `DocumentIndexer/` | Обработка, проверка и индексация PDF |
-| `DocumentActualizer/` | Обновление каталога документов с сайта университета |
-| `DocumentGenerator/` | Диалоговое заполнение и создание DOCX |
-| `DocumentReview/` | Проверка и анализ готовых документов |
+| `src/Frontend/` | Веб-интерфейс чата, истории и управления документами |
+| `src/Backend/` | ASP.NET Core API, учётные записи и чаты |
+| `src/IntentRouting/` | Выбор сценария по истории чата, черновику и каталогу шаблонов |
+| `src/RagService/` | Поиск по базе знаний и генерация ответов |
+| `src/DocumentIndexer/` | Обработка, проверка и индексация PDF |
+| `src/DocumentActualizer/` | Обновление каталога документов с сайта университета |
+| `src/DocumentGenerator/` | Диалоговое заполнение и создание DOCX |
+| `src/DocumentReview/` | Проверка и анализ готовых документов |
 
 Сервисы запускаются через Docker Compose из корня репозитория.
 
@@ -38,7 +38,7 @@ docker compose -f docker-compose.yml -f compose.cpu.yml up -d --build
 
 Определение намерения, ответы RAG и заполнение документов используют API Волгатеха. Укажите `VOLGATECH_API_KEY` в `.env`. Адрес и модель задаются через `VOLGATECH_BASE_URL` и `VOLGATECH_MODEL`.
 
-Исходники каждого Python-модуля лежат в его папке `src/`. Общие интерфейсы и провайдеры Волгатеха, Ollama и GigaChat находятся в `llm/src/`. Для запуска Python-сервисов вне Docker установите этот пакет в их окружение командой `python -m pip install -e ./llm` из корня проекта. Для локального запуска API маршрутизации установите также `python -m pip install -e "./DocumentGenerator[api]" -e ./IntentRouting`.
+Исходники каждого Python-модуля лежат в его папке `src/`. Общие интерфейсы и провайдеры Волгатеха, Ollama и GigaChat находятся в `src/llm/src/`. Для запуска Python-сервисов вне Docker установите этот пакет в их окружение командой `python -m pip install -e ./src/llm` из корня проекта. Для локального запуска API маршрутизации установите также `python -m pip install -e "./src/DocumentGenerator[api]" -e ./src/IntentRouting`.
 
 DocumentReview и DocumentIndexer используют модель Волгатеха `VOLGATECH_DOCUMENT_MODEL` (по умолчанию `deepseek-r1:8b`). При обезличивании API Волгатеха получает исходные абзацы DOCX, при повторной проверке — исходные и обработанные абзацы. Индексатор отправляет выборку текста для оценки качества распознавания. OCR PDF выполняется локально.
 
@@ -53,10 +53,10 @@ DocumentReview и DocumentIndexer используют модель Волгат
 
 Подробности о сервисах и их настройке описаны в README соответствующих каталогов.
 
-Тесты `DocumentActualizer` запускаются из его папки с `src` в `PYTHONPATH`.
+Тесты `src/DocumentActualizer` запускаются из его папки с `src` в `PYTHONPATH`.
 
 ```powershell
-cd DocumentActualizer
+cd src/DocumentActualizer
 $env:PYTHONPATH = "src"
 python -m unittest discover -s tests -q
 ```

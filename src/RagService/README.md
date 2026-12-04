@@ -16,7 +16,7 @@
 
 #### `data/`
 
-Локальный кеш моделей находится в `data/models/`. Исходный корпус перенесён в `../storage/kb/bootstrap/`. Публикацией и удалением фрагментов занимается отдельный DocumentIndexer.
+Локальный кеш моделей находится в `data/models/`. Исходный корпус лежит в `../../storage/kb/bootstrap/`. Публикацией и удалением фрагментов занимается отдельный DocumentIndexer.
 
 ## Запуск
 
@@ -32,7 +32,7 @@ docker compose exec rag python -m scripts.search "Кто избирает рек
 Тесты и оценка поиска работают без PostgreSQL. Хранилище в памяти считает косинусную близость и отдаёт связь устава с приказом № 528. Поиск использует реальные модели эмбеддингов и реранкинга из `RagService/data/models`. Полнотекстовые выдержки PostgreSQL в этой оценке отсутствуют. Для запуска pytest из корня проекта в PowerShell:
 
 ```powershell
-cd RagService
+cd src/RagService
 .\.venv\Scripts\python.exe -m pip install -e ../llm
 $env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe -m pytest -q
@@ -41,7 +41,7 @@ $env:PYTHONPATH = "src"
 Для полного прогона метрик из папки `RagService` выполни `.\.venv\Scripts\python.exe -X utf8 tests/evaluate_rag.py`. Можно также использовать образ `rag` из корня проекта:
 
 ```powershell
-$rag = (Resolve-Path .\RagService).Path
+$rag = (Resolve-Path .\src\RagService).Path
 $evalArgs = @('run', '--rm', '--no-deps', '-T', '-v', "${rag}:/eval:ro",
     '-e', 'PYTHONPATH=/eval/src:/app/src', '-e', 'OMP_NUM_THREADS=4', '-e', 'MKL_NUM_THREADS=4',
     'rag', 'python', '/eval/tests/evaluate_rag.py')

@@ -5,16 +5,16 @@
       "path": "."
     },
     {
-      "path": "RagService"
+      "path": "src/RagService"
     },
     {
-      "path": "DocumentGenerator"
+      "path": "src/DocumentGenerator"
     },
     {
-      "path": "DocumentReview"
+      "path": "src/DocumentReview"
     },
     {
-      "path": "DocumentIndexer"
+      "path": "src/DocumentIndexer"
     }
   ],
   "settings": {

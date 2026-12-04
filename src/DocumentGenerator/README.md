@@ -11,7 +11,7 @@ docker compose up -d --build generator
 docker compose exec generator python -m document_generator.cli
 ```
 
-Для запуска CLI на хосте установите пакеты из корня VolgaAsk командой `python -m pip install -e ./llm -e ./DocumentGenerator`. Из этой же папки запускайте `python -m document_generator.cli`. Задайте `TEMPLATE_DSN`, `PGPASSWORD` и `VOLGATECH_API_KEY` в корневом `.env`. CLI использует тот же каталог, который инициализирует сервис генератора.
+Для запуска CLI на хосте установите пакеты из корня VolgaAsk командой `python -m pip install -e ./src/llm -e ./src/DocumentGenerator`. Из этой же папки запускайте `python -m document_generator.cli`. Задайте `TEMPLATE_DSN`, `PGPASSWORD` и `VOLGATECH_API_KEY` в корневом `.env`. CLI использует тот же каталог, который инициализирует сервис генератора.
 
 ## Заполнение заявления
 
