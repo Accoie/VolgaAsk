@@ -1,0 +1,164 @@
+from pathlib import PurePosixPath
+from uuid import uuid4
+
+import requests
+from fastapi import FastAPI, APIRouter, HTTPException, Query, Request, Response
+from sqlalchemy import and_, or_, select
+from sqlalchemy.dialects.postgresql import insert
+from starlette.concurrency import run_in_threadpool
+from .docx_parts import read_parts
+from .models import Form, FormVersion, sessions
+
+from .pdf_form import convert_pdf
+from .portal import PortalCatalog, download
+
+router = APIRouter(prefix="/templates")
+portal = PortalCatalog()
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+MAX_FORM_BYTES = 12 * 1024 * 1024
+
+
+@router.get("/catalog")
+def catalog():
+    """Отмечает бланки, по которым уже составлен шаблон."""
+    items = current_catalog()
+    active_form = Form.deleted_at.is_(None)
+    not_uploaded = ~Form.id.startswith("upload_", autoescape=True)
+    query = select(Form.source_url, Form.filename, Form.id).where(active_form, not_uploaded)
+    with sessions().begin() as db:
+        imported = {url or filename: key for url, filename, key in db.execute(query)}
+
+    catalog_items = []
+    for item in items.values():
+        template_id = imported.get(item["url"]) or imported.get(item["filename"])
+        catalog_items.append(dict(item, template=template_id))
+    return catalog_items
+
+
+@router.post("/catalog/{source}/import")
+def import_form(source: str):
+    """Сохраняет оригинал и открывает черновик бланка."""
+    items = current_catalog()
+    item = items.get(source)
+    if not item:
+        raise HTTPException(404, "Бланк отсутствует в каталоге МФЦ.")
+
+    active_form = Form.deleted_at.is_(None)
+    same_url = Form.source_url == item["url"]
+    no_source_url = Form.source_url.is_(None)
+    not_uploaded = ~Form.id.startswith("upload_", autoescape=True)
+    same_filename = Form.filename == item["filename"]
+    bundled_match = and_(no_source_url, not_uploaded, same_filename)
+    matching_form = or_(same_url, bundled_match)
+    portal_first = Form.source_url.nulls_last()
+    query = select(Form.id).where(active_form, matching_form).order_by(portal_first).limit(1)
+    with sessions().begin() as db:
+        existing_id = db.scalar(query)
+    if existing_id:
+        return {"id": existing_id}
+    content = read_source(item)
+    return ingest(item, content)
+
+
+@router.post("/upload", status_code=201)
+async def upload(request: Request, title: str = Query(min_length=1, max_length=500),
+                 filename: str = Query(min_length=1, max_length=255)):
+    """Принимает пользовательский бланк вместе с названием."""
+    normalized_path = filename.replace("\\", "/")
+    file_path = PurePosixPath(normalized_path)
+    clean_title = title.strip()
+    supported_extension = file_path.suffix.casefold() in {".docx", ".pdf"}
+    if not clean_title or not supported_extension:
+        raise HTTPException(422, "Укажите название и выберите DOCX или PDF.")
+
+    content = bytearray()
+    async for block in request.stream():
+        total_size = len(content) + len(block)
+        if total_size > MAX_FORM_BYTES:
+            raise HTTPException(413, "Размер файла должен быть не больше 12 МБ.")
+        content.extend(block)
+
+    item = {"title": clean_title, "filename": file_path.name, "url": None}
+    original = bytes(content)
+    return await run_in_threadpool(ingest, item, original)
+
+
+@router.get("/{key}/source")
+def source_file(key: str):
+    """Возвращает исходный файл шаблона."""
+    with sessions().begin() as db:
+        query = select(Form.original, Form.filename).where(Form.id == key, Form.deleted_at.is_(None))
+        files = db.execute(query).mappings()
+        row = files.one_or_none()
+    if not row:
+        raise HTTPException(404, "Бланк не найден.")
+    filename = row["filename"]
+    is_pdf = filename.casefold().endswith(".pdf")
+    mime = "application/pdf" if is_pdf else DOCX
+    return Response(row["original"], media_type=mime)
+
+
+def current_catalog():
+    """Получает доступные для скачивания бланки."""
+    try:
+        return portal.current()
+    except (requests.RequestException, ValueError) as error:
+        raise HTTPException(502, "Каталог МФЦ временно недоступен.") from error
+
+
+def read_source(item):
+    """Скачивает исходный бланк."""
+    try:
+        content = download(item["url"], MAX_FORM_BYTES)
+    except requests.RequestException as error:
+        raise HTTPException(502, "Не удалось скачать бланк с портала.") from error
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    return content
+
+
+def ingest(item, content):
+    """Сохраняет загруженный файл как черновик."""
+    draft = prepare_form(item["filename"], content)
+    with sessions().begin() as db:
+        return save_source(db, item, content, draft)
+
+
+def prepare_form(filename, content):
+    """Проверяет DOCX или конвертирует исходный PDF."""
+    try:
+        if filename.casefold().endswith(".pdf"):
+            return convert_pdf(content)
+        read_parts(content)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    return None
+
+
+def save_source(db, item, content, draft):
+    """Связывает оригинал бланка с редактируемой копией."""
+    source_url = item["url"]
+    title = item["title"]
+    prefix = "form_" if source_url else "upload_"
+    template_id = prefix + uuid4().hex
+    statement = insert(Form).values(
+        id=template_id,
+        source_url=source_url,
+        filename=item["filename"],
+        original=content,
+        title=title,
+        description=title,
+    )
+    statement = statement.on_conflict_do_nothing(index_elements=[Form.source_url]).returning(Form.id)
+    saved_id = db.scalar(statement)
+    if saved_id is None:
+        existing_form = select(Form.id).where(Form.source_url == source_url)
+        return {"id": db.scalar(existing_form)}
+    if draft:
+        draft_version = FormVersion(template_id=saved_id, revision=0, title=title, content=draft)
+        db.add(draft_version)
+    return {"id": saved_id}
+
+
+app = FastAPI()
+app.include_router(router)

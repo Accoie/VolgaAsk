@@ -1,11 +1,7 @@
 import logging
-from io import BytesIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
-
-from docxtpl import DocxTemplate
-from jinja2 import Environment, StrictUndefined
 
 from ..errors import DocumentError
 from ..templates.schemas import DocumentTemplate, FieldValue
@@ -25,16 +21,11 @@ class DocumentRenderer:
         context = FieldValidator.context(template, values)
         target = self.output_dir / f"{template.id}_{uuid4().hex}.docx"
         try:
-            if template.content is not None:
-                form = WordForm(template.content)
-                form.fill(context, {field.key: field.caption for field in template.fields})
-                self._save_bytes(form.serialize(), target)
-            else:
-                document = DocxTemplate(template.path)
-                document.render(context, jinja_env=Environment(undefined=StrictUndefined, autoescape=True))
-                stream = BytesIO()
-                document.save(stream)
-                self._save_bytes(stream.getvalue(), target)
+            if template.content is None:
+                raise ValueError("Шаблон не содержит DOCX.")
+            form = WordForm(template.content)
+            form.fill(context, {field.key: field.caption for field in template.fields})
+            self._save_bytes(form.serialize(), target)
         except Exception as error:
             logger.error("Ошибка рендеринга %s: %s", template.id, type(error).__name__)
             raise DocumentError("Не удалось создать DOCX. Проверь бланк и папку вывода.") from None

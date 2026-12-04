@@ -27,7 +27,7 @@ public sealed class TemplatesController(IHttpClientFactory clients) : Controller
     public Task<IActionResult> Library(CancellationToken ct) => Forward("templates", ct);
 
     [HttpGet("catalog")]
-    public Task<IActionResult> Catalog(CancellationToken ct) => Forward("templates/catalog", ct);
+    public Task<IActionResult> Catalog(CancellationToken ct) => Forward("templates/catalog", ct, service: "template-actualizer");
 
     [HttpPost("upload"), Consumes("multipart/form-data"), RequestSizeLimit(UploadLimit + 65536)]
     public async Task<IActionResult> Upload(IFormFile file, [FromForm, MaxLength(500)] string title, CancellationToken ct)
@@ -38,7 +38,7 @@ public sealed class TemplatesController(IHttpClientFactory clients) : Controller
             return BadRequest("Укажите название и выберите DOCX или PDF до 12 МБ.");
         using var content = new StreamContent(file.OpenReadStream());
         var path = $"templates/upload?title={Uri.EscapeDataString(title.Trim())}&filename={Uri.EscapeDataString(filename)}";
-        return await Forward(path, ct, HttpMethod.Post, content);
+        return await Forward(path, ct, HttpMethod.Post, content, "template-actualizer");
     }
 
     [HttpDelete("{id:regex(^[[a-z0-9_]]+$)}")]
@@ -47,7 +47,7 @@ public sealed class TemplatesController(IHttpClientFactory clients) : Controller
 
     [HttpPost("catalog/{source:regex(^[[0-9a-f]]+$)}/import")]
     public Task<IActionResult> Import(string source, CancellationToken ct) =>
-        Forward($"templates/catalog/{source}/import", ct, HttpMethod.Post);
+        Forward($"templates/catalog/{source}/import", ct, HttpMethod.Post, service: "template-actualizer");
 
     [HttpPost("components")]
     public Task<IActionResult> CreateComponent(TemplateComponent component, CancellationToken ct) =>
@@ -65,7 +65,7 @@ public sealed class TemplatesController(IHttpClientFactory clients) : Controller
     public Task<IActionResult> Editor(string id, CancellationToken ct) => Forward($"templates/{id}/editor", ct);
 
     [HttpGet("{id:regex(^[[a-z0-9_]]+$)}/source")]
-    public Task<IActionResult> Source(string id, CancellationToken ct) => Forward($"templates/{id}/source", ct);
+    public Task<IActionResult> Source(string id, CancellationToken ct) => Forward($"templates/{id}/source", ct, service: "template-actualizer");
 
     [HttpPost("{id:regex(^[[a-z0-9_]]+$)}/preview")]
     public Task<IActionResult> Preview(string id, TemplateChanges changes, CancellationToken ct, string format = "docx") =>
@@ -80,9 +80,9 @@ public sealed class TemplatesController(IHttpClientFactory clients) : Controller
         Forward($"templates/{id}/publish", ct, HttpMethod.Post, changes);
 
     private async Task<IActionResult> Forward(string path, CancellationToken ct, HttpMethod? method = null,
-        object? body = null)
+        object? body = null, string service = "generator")
     {
-        using var client = clients.CreateClient("generator");
+        using var client = clients.CreateClient(service);
         using var request = new HttpRequestMessage(method ?? HttpMethod.Get, path);
         if (body is not null) request.Content = body as HttpContent ?? JsonContent.Create(body);
         using var response = await client.SendAsync(request, ct);

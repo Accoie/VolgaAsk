@@ -1,14 +1,14 @@
 import re
 from io import BytesIO
-from zipfile import BadZipFile, ZipFile
+from zipfile import ZipFile
 
 from lxml import etree
+from template_actualizer.docx_parts import read_parts
 from pydantic import BaseModel, Field
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 MARKER = re.compile(r"\{\{\s*([a-z][a-z0-9_]*)\s*\}\}")
-PART = re.compile(r"word/(document|header\d+|footer\d+)\.xml")
 SPECIAL = {W + "tab": "\t", W + "br": "\n", W + "cr": "\n"}
 COMPONENT_NS = "urn:volgaask:component:v1"
 COMPATIBILITY_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -109,16 +109,7 @@ class WordForm:
     def __init__(self, content: bytes):
         """Открывает редактируемые части исходного DOCX."""
         self.content = content
-        try:
-            with ZipFile(BytesIO(content)) as archive:
-                if sum(entry.file_size for entry in archive.infolist()) > 48 * 1024 * 1024:
-                    raise ValueError("Слишком большой бланк.")
-                self.parts = {name: etree.fromstring(archive.read(name), etree.XMLParser(resolve_entities=False))
-                              for name in sorted(archive.namelist()) if PART.fullmatch(name)}
-                if "word/document.xml" not in self.parts:
-                    raise ValueError("В файле нет документа Word.")
-        except (BadZipFile, etree.XMLSyntaxError) as error:
-            raise ValueError("Не удалось открыть бланк DOCX.") from error
+        self.parts = read_parts(content)
         self.paragraphs = [p for root in self.parts.values() for p in root.iter(W + "p")]
 
     def blocks(self):

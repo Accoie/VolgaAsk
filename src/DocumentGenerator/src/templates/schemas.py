@@ -1,5 +1,4 @@
 import re
-from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from pydantic import AliasChoices, BaseModel, Field, StringConstraints, model_validator
@@ -62,11 +61,10 @@ class TemplateChoice(BaseModel):
     aliases: list[Text] = Field(default_factory=list)
 
 
-class TemplateSchema(TemplateChoice):
-    source_document: str | None = None
+class DocumentTemplate(TemplateChoice):
     fields: list[TemplateField] = Field(min_length=1)
     protected_fields: list[Identifier] = Field(default_factory=list)
-    template_file: Literal["template.docx"] = "template.docx"
+    content: bytes | None = Field(default=None, exclude=True)
 
     @model_validator(mode="after")
     def check_keys(self) -> Self:
@@ -75,8 +73,3 @@ class TemplateSchema(TemplateChoice):
         if len(keys) != len(self.fields) or keys.intersection(self.protected_fields):
             raise ValueError("Повторяющиеся или служебные ключи")
         return self
-
-
-class DocumentTemplate(TemplateSchema):
-    path: Path | None = None
-    content: bytes | None = Field(default=None, exclude=True)

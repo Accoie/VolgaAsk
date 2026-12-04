@@ -1,16 +1,15 @@
 import re
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
 import pytest
 
-from document_generator.config import Settings
 from document_generator.rendering.renderer import DocumentRenderer
-from document_generator.templates.registry import TemplateRegistry
+from document_generator.templates.schemas import DocumentTemplate
 
 NAMESPACES = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+TEST_TEMPLATES = Path(__file__).with_name("test_templates")
 TEMPLATE_IDS = (
     "material_assistance",
     "money_refund",
@@ -42,12 +41,6 @@ VALUES = {
 }
 
 
-@pytest.fixture(scope="module")
-def registry() -> TemplateRegistry:
-    """Загружает штатные шаблоны приложения."""
-    return TemplateRegistry(Settings().templates_dir)
-
-
 def read_paragraphs(path: Path) -> dict[str, list[str]]:
     """Читает текст основного документа и колонтитулов."""
     parts = {}
@@ -64,17 +57,18 @@ def read_paragraphs(path: Path) -> dict[str, list[str]]:
 
 
 @pytest.mark.parametrize("template_id", TEMPLATE_IDS)
-def test_renders_template(template_id: str, registry: TemplateRegistry) -> None:
+def test_renders_template(template_id: str, tmp_path: Path) -> None:
     """Проверяет значения на местах маркеров и постоянный текст."""
-    template = registry.get(template_id)
+    template_dir = TEST_TEMPLATES / template_id
+    source = template_dir / "template.docx"
+    template = DocumentTemplate.model_validate_json((template_dir / "schema.json").read_bytes())
+    template.content = source.read_bytes()
     values = {field.key: VALUES[field.key] for field in template.fields}
     expected_values = {**values, "date": "23.03.2026"}
     marker = re.compile(r"\{\{\s*(\w+)\s*\}\}")
     expected = {
         part: [marker.sub(lambda match: str(expected_values[match[1]]), text) for text in paragraphs]
-        for part, paragraphs in read_paragraphs(template.path).items()
+        for part, paragraphs in read_paragraphs(source).items()
     }
-    with TemporaryDirectory(prefix="volgaask-test-") as directory:
-        published = template.model_copy(update={"content": template.path.read_bytes(), "path": None})
-        output = DocumentRenderer(Path(directory)).render(published, values)
-        assert read_paragraphs(output) == expected
+    output = DocumentRenderer(tmp_path).render(template, values)
+    assert read_paragraphs(output) == expected

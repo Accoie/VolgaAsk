@@ -5,7 +5,6 @@ from document_generator.dialog.manager import DialogManager
 from document_generator.dialog.session import DialogSession, DialogState
 from document_generator.errors import FieldError
 from document_generator.rendering.validator import FieldValidator
-from document_generator.templates.database import with_constraints
 from document_generator.templates.schemas import DocumentTemplate, TemplateField
 
 
@@ -41,10 +40,18 @@ def test_partial_correction_restore_and_cancel():
     assert not (session.values or session.recent_messages or session.changes)
 
 
-def test_legacy_constraints_and_structured_correction():
-    """Проверяет правила ФИО и ИНН на старых определениях полей."""
-    name = TemplateField.model_validate(with_constraints({"key": "full_name", "type": "string"}))
-    inn = TemplateField.model_validate(with_constraints({"key": "inn", "type": "string"}))
+def test_configured_constraints_and_structured_correction():
+    """Проверяет работу правил, заданных в настройках компонентов."""
+    name = TemplateField.model_validate({
+        "key": "full_name",
+        "type": "string",
+        "constraints": {"pattern": r"(?P<фамилия>[^\W\d_]+) +(?P<имя>[^\W\d_]+)(?: +(?P<отчество>[^\W\d_]+))?"},
+    })
+    inn = TemplateField.model_validate({
+        "key": "inn",
+        "type": "string",
+        "constraints": {"pattern": r"[0-9]{12}"},
+    })
     values = {"full_name": "Иванов Иван Сергеевич"}
     assert structured_correction([name], values, "Поменяй только имя на Пётр") == {
         "full_name": "Иванов Пётр Сергеевич"}

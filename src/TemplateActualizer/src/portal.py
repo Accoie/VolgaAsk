@@ -10,13 +10,21 @@ from bs4 import BeautifulSoup
 
 PAGE = "https://news.volgatech.net/mfc_vlgtch/"
 HOSTS = {"news.volgatech.net", "www.volgatech.net", "volgatech.net"}
+HTTPS_PORT = 443
+MAX_DOWNLOAD_REQUESTS = 5
+CONNECT_TIMEOUT_SECONDS = 6
+READ_TIMEOUT_SECONDS = 15
+DOWNLOAD_CHUNK_BYTES = 64 * 1024
+MAX_CATALOG_BYTES = 4 * 1024 * 1024
+CATALOG_TTL_SECONDS = 300
 
 
 def university_url(base, link):
     """Разрешает ссылки на публичные серверы университета."""
     try:
         parts = urlsplit(urljoin(base, link))
-        if parts.scheme == "https" and parts.hostname in HOSTS and not parts.username and parts.port in (None, 443):
+        is_university_https = parts.scheme == "https" and parts.hostname in HOSTS
+        if is_university_https and not parts.username and parts.port in (None, HTTPS_PORT):
             return parts._replace(fragment="").geturl()
     except ValueError:
         return None
@@ -25,8 +33,9 @@ def university_url(base, link):
 
 def download(url, limit):
     """Получает файл с проверкой адреса после перенаправлений."""
-    for _ in range(5):
-        with requests.get(url, stream=True, allow_redirects=False, timeout=(6, 15)) as response:
+    timeout = (CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS)
+    for _ in range(MAX_DOWNLOAD_REQUESTS):
+        with requests.get(url, stream=True, allow_redirects=False, timeout=timeout) as response:
             if response.is_redirect:
                 url = university_url(url, response.headers["Location"])
                 if not url:
@@ -34,7 +43,7 @@ def download(url, limit):
                 continue
             response.raise_for_status()
             content = bytearray()
-            for chunk in response.iter_content(65536):
+            for chunk in response.iter_content(DOWNLOAD_CHUNK_BYTES):
                 content.extend(chunk)
                 if len(content) > limit:
                     raise ValueError("Размер файла превышает допустимый.")
@@ -99,6 +108,6 @@ class PortalCatalog:
         """Обновляет каталог по запросу раз в пять минут."""
         with self.lock:
             if monotonic() >= self.expires:
-                self.items = parse(download(PAGE, 4 * 1024 * 1024))
-                self.expires = monotonic() + 300
+                self.items = parse(download(PAGE, MAX_CATALOG_BYTES))
+                self.expires = monotonic() + CATALOG_TTL_SECONDS
             return self.items

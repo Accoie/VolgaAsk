@@ -90,25 +90,39 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  template-actualizer:
+    build: ./src/TemplateActualizer
+    environment:
+      TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
+      PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
+    depends_on:
+      generator:
+        condition: service_healthy
+    restart: unless-stopped
+
   generator:
     build:
       context: ./src/DocumentGenerator
       target: chat_runtime
       additional_contexts:
         intent_routing: ./src/IntentRouting
+        template_actualizer: ./src/TemplateActualizer
         llm: ./src/llm
     environment:
-      DOCUMENT_TEMPLATES_DIR: /catalog/templates
       TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
       PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
       VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
       VOLGATECH_MODEL: ${VOLGATECH_MODEL:-qwen3.5:27b}
       VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
-    volumes:
-      - ./storage/catalog:/catalog:ro
     depends_on:
       pgvector:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/templates/published', timeout=4).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     restart: unless-stopped
 
   reviewer:
@@ -142,8 +156,10 @@ services:
         condition: service_completed_successfully
       app-db:
         condition: service_healthy
-      generator:
+      template-actualizer:
         condition: service_started
+      generator:
+        condition: service_healthy
       reviewer:
         condition: service_started
     volumes:

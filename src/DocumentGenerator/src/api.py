@@ -1,8 +1,6 @@
 import base64
-import os
 from contextlib import asynccontextmanager
 from dataclasses import asdict
-from pathlib import Path
 from typing import Literal
 
 from docx import Document
@@ -23,9 +21,8 @@ generator = DocumentGenerator(settings)
 
 @asynccontextmanager
 async def lifespan(app):
-    """Переносит штатный каталог до приёма запросов."""
-    legacy = Path(os.getenv("DOCUMENT_TEMPLATES_DIR", settings.templates_dir))
-    initialize(legacy if legacy.is_dir() else settings.templates_dir)
+    """Подготавливает каталог в PostgreSQL до приёма запросов."""
+    initialize()
     yield
 
 

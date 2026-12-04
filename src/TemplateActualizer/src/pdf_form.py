@@ -2,7 +2,7 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .word import WordForm
+from .docx_parts import read_parts
 
 
 def convert_pdf(content):
@@ -19,6 +19,13 @@ def convert_pdf(content):
             result = target.read_bytes()
         except Exception as error:
             raise ValueError("Не удалось преобразовать PDF-бланк в DOCX.") from error
-    if not any(block["text"].strip() for block in WordForm(result).blocks()):
+    if not has_editable_text(result):
         raise ValueError("В PDF нет редактируемого текста.")
     return result
+
+
+def has_editable_text(content: bytes) -> bool:
+    """Проверяет наличие текста в абзацах преобразованного бланка."""
+    namespaces = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    return any(part.xpath(".//w:p//w:t[normalize-space()]", namespaces=namespaces)
+               for part in read_parts(content).values())

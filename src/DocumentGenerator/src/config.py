@@ -3,12 +3,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
-from volgaask_document_templates import __file__ as templates_file
 
 
 @dataclass(frozen=True)
 class Settings:
-    templates_dir: Path = Path(templates_file).parent
     output_dir: Path = Path("output")
 
     @classmethod

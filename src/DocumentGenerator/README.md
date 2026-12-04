@@ -2,6 +2,8 @@
 
 Приложение на Python 3.11+ для заполнения опубликованных бланков Волгатеха. Шаблоны, компоненты и вопросы хранятся в PostgreSQL. Для поиска по смыслу и разбора свободных ответов используется API Волгатеха.
 
+На чистой установке каталог пуст. Добавьте и опубликуйте шаблон через «Управление документами». Файлы в `tests/test_templates` используются тестами рендеринга.
+
 ## Запуск в PowerShell
 
 Из корня VolgaAsk можно запустить генератор вместе с его базой, а затем открыть диалог в терминале.
@@ -11,7 +13,13 @@ docker compose up -d --build generator
 docker compose exec generator python -m document_generator.cli
 ```
 
-Для запуска CLI на хосте установите пакеты из корня VolgaAsk командой `python -m pip install -e ./src/llm -e ./src/DocumentGenerator`. Из этой же папки запускайте `python -m document_generator.cli`. Задайте `TEMPLATE_DSN`, `PGPASSWORD` и `VOLGATECH_API_KEY` в корневом `.env`. CLI использует тот же каталог, который инициализирует сервис генератора.
+Для запуска CLI на хосте установите пакеты из корня VolgaAsk командой `python -m pip install -e ./src/TemplateActualizer -e ./src/llm -e ./src/DocumentGenerator`. Из этой же папки запускайте `python -m document_generator.cli`. Задайте `TEMPLATE_DSN`, `PGPASSWORD` и `VOLGATECH_API_KEY` в корневом `.env`. CLI использует тот же каталог, который инициализирует сервис генератора.
+
+Для разработки в VS Code откройте `VolgaAsk.code-workspace` и выберите `.venv` папки DocumentGenerator. Из корня проекта установите зависимости API, тестов и типы для `lxml` в это окружение.
+
+```powershell
+./src/DocumentGenerator/.venv/Scripts/python -m pip install -e ./src/llm -e ./src/TemplateActualizer -e "./src/DocumentGenerator[api,test]" --config-settings editable_mode=strict lxml-stubs
+```
 
 ## Заполнение заявления
 

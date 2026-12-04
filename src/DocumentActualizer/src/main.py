@@ -1,8 +1,9 @@
 import logging
-import time
+from time import sleep
 
 import requests
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from catalog_database import CatalogDocument, create_sessions, save_sync
@@ -18,8 +19,11 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO)
     sessions = create_sessions()
     while True:
-        refresh_catalog(sessions)
-        time.sleep(SYNC_INTERVAL_SECONDS)
+        try:
+            refresh_catalog(sessions)
+        except SQLAlchemyError:
+            logging.exception("Не удалось обновить каталог PDF в базе")
+        sleep(SYNC_INTERVAL_SECONDS)
 
 
 def refresh_catalog(sessions: sessionmaker[Session]) -> None:
