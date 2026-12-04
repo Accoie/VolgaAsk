@@ -49,22 +49,32 @@ class DialogManager:
         """Запоминает реплики завершённого шага."""
         session.recent_messages = [*session.recent_messages[-6:], message[:1200], session.message[:1200]]
 
-    def _handle(self, session, message, suggested):
+    def _handle(self, session: DialogSession, message: str, suggested: TemplateChoice | None) -> None:
         """Продолжает текущий шаг заполнения."""
         if session.state == DialogState.IDLE:
             self._resolve(session, message.strip(), suggested)
             return
-        if session.state in {DialogState.COLLECTING_DATA, DialogState.REVIEW} and self._history_command(session, message):
+        can_edit_fields = session.state in {DialogState.COLLECTING_DATA, DialogState.REVIEW}
+        if can_edit_fields and self._history_command(session, message):
             return
-        if session.state in {DialogState.COLLECTING_DATA, DialogState.REVIEW} and self._is_correction(message):
+        if can_edit_fields and self._is_correction(message):
             self._apply_corrections(session, self.registry.get(session.template_id), message)
             return
-        if session.state == DialogState.COLLECTING_DATA:
-            if self._collect_direct(session, message) or self._collect_list(session, message):
-                return
-            if re.fullmatch(r"[\w]+(?:[-–'’][\w]+)*[.!]?", message.strip()) and self._plain_answer(session, message):
-                return
+        if session.state == DialogState.COLLECTING_DATA and self._collect_explicit_answer(session, message):
+            return
+
         response = self.interpreter.interpret(message, self._context(session))
+        self._apply_interpreted_answer(session, message, response)
+
+    def _collect_explicit_answer(self, session: DialogSession, message: str) -> bool:
+        """Принимает значения, которые подходят текущему шагу."""
+        if self._collect_direct(session, message) or self._collect_list(session, message):
+            return True
+        is_single_word = bool(re.fullmatch(r"[\w]+(?:[-–'’][\w]+)*[.!]?", message.strip()))
+        return is_single_word and self._plain_answer(session, message)
+
+    def _apply_interpreted_answer(self, session: DialogSession, message: str, response: dict) -> None:
+        """Применяет действие, выбранное моделью."""
         action = response["action"]
         if action == "cancel":
             self.cancel(session)
@@ -74,7 +84,8 @@ class DialogManager:
             self._clarify(session, "")
         elif action == "question":
             current = self._missing(session, self.registry.get(session.template_id))
-            reply = current.validation_hint if session.state == DialogState.COLLECTING_DATA and current else response["reply"]
+            show_field_hint = session.state == DialogState.COLLECTING_DATA and current is not None
+            reply = current.validation_hint if show_field_hint else response["reply"]
             self._clarify(session, reply)
         elif session.state == DialogState.TEMPLATE_SUGGESTED:
             self._answer_suggestion(session, action)

@@ -27,11 +27,8 @@ class IntentRouter:
         if request.mode == "revise":
             return self.fill(request.question, draft, "revise")
         selected = request.choice or request.mode
-        if selected in {"question", "document"} and draft.routing_question:
-            query = draft.routing_question if request.choice else limit_query(draft.routing_question, request.question)
-            if selected == "document" and draft.document and not draft.paused:
-                return self.fill(query, draft, "continue")
-            return self.execute(Intent(selected), query, draft, request.previous)
+        if draft.routing_question and selected in {"question", "document"}:
+            return self.resolve_routing_question(request, selected)
         if selected == "question":
             return self.question(draft, request.question)
         if selected == "document":
@@ -41,6 +38,17 @@ class IntentRouter:
         if decision.mode in {"question", "document"}:
             query = limit_query(draft.routing_question or decision.topic, query)
         return self.execute(decision, query, draft, request.previous)
+
+    def resolve_routing_question(self, request: Message, selected: str) -> Route:
+        """Применяет выбор пользователя к сохранённой теме."""
+        draft = request.session
+        query = draft.routing_question
+        if not request.choice:
+            query = limit_query(query, request.question)
+        continues_draft = selected == "document" and bool(draft.document) and not draft.paused
+        if continues_draft:
+            return self.fill(query, draft, "continue")
+        return self.execute(Intent(selected), query, draft, request.previous)
 
     def execute(self, decision: Intent, question: str, draft: Draft, previous: dict | None) -> Route:
         """Применяет решение и сохраняет состояние разговора."""
