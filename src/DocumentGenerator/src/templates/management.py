@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import and_, func, select, update
 from template_actualizer.models import Form, FormVersion, sessions
 
@@ -100,7 +100,7 @@ def field_definition(previous, data):
                 field.default = None
         return field.model_dump()
     except ValueError as error:
-        message = error.errors()[0]["msg"] if hasattr(error, "errors") else str(error)
+        message = error.errors()[0]["msg"] if isinstance(error, ValidationError) else str(error)
         raise HTTPException(422, message.removeprefix("Value error, ")) from error
 
 
