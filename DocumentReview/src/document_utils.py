@@ -1,124 +1,130 @@
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import Path
-
-from docx import Document
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
 from urllib.parse import urlsplit
 from urllib.request import url2pathname, urlopen
 from zipfile import BadZipFile, ZipFile
 
+from docx import Document
+from docx.document import Document as WordDocument
+from docx.oxml.ns import qn
+from docx.oxml.xmlchemy import BaseOxmlElement
+from docx.parts.hdrftr import FooterPart, HeaderPart
+
 MAX_BYTES = 16 * 1024 * 1024
+COMPONENT_LABEL = "{urn:volgaask:component:v1}label"
+
+
+@dataclass
+class DocumentText:
+    paragraphs: list[str] = field(default_factory=list)
+    components: dict[int, list[tuple[int, int, str]]] = field(default_factory=dict)
+    separators: list[str] = field(default_factory=list)
+
+    def format(self, paragraphs: list[str]) -> str:
+        return "".join(separator + text for separator, text in zip(self.separators, paragraphs, strict=True))
 
 
 def load_document(source: str | Path) -> BytesIO:
-    """Читает DOCX по ссылке или локальному пути."""
-    url = urlsplit(str(source))
-    if url.scheme in {"http", "https"}:
-        with urlopen(str(source), timeout=30) as response:
-            data = response.read(MAX_BYTES + 1)
-    else:
-        if url.scheme == "file" and url.netloc not in {"", "localhost"}:
-            raise ValueError("Ожидается локальная ссылка file.")
-        path = Path(url2pathname(url.path)) if url.scheme == "file" else Path(source)
-        with path.open("rb") as stream:
-            data = stream.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
+    """Читает и проверяет DOCX по ссылке или локальному пути."""
+    document_bytes = read_document_bytes(source)
+    if len(document_bytes) > MAX_BYTES:
         raise ValueError("Размер документа превышает 16 МиБ.")
-    stream = BytesIO(data)
-    try:
-        with ZipFile(stream) as archive:
-            if sum(item.file_size for item in archive.infolist()) > 4 * MAX_BYTES:
-                raise ValueError("Слишком большой распакованный документ.")
-    except BadZipFile:
-        raise ValueError("Файл не является DOCX.") from None
+
+    stream = BytesIO(document_bytes)
+    validate_archive_size(stream)
     stream.seek(0)
     return stream
 
 
-STRUCTURE = {"p", "r", "t", "tab", "br", "tbl", "tr", "tc", "tblGrid", "gridCol",
-             "pPr", "rPr", "b", "i", "sectPr", "titlePg", "tcPr", "gridSpan", "vMerge"}
-WRAPPERS = {"hyperlink", "ins", "sdt", "sdtContent", "smartTag", "fldSimple"}
+def extract_text(stream: BytesIO) -> DocumentText:
+    """Извлекает абзацы, границы компонентов и разделители ячеек за один проход."""
+    result = DocumentText()
+    for part in document_parts(Document(stream)):
+        for paragraph, separator in paragraphs_with_separators(part):
+            text, spans = read_paragraph(paragraph)
+            if spans:
+                result.components[len(result.paragraphs)] = spans
+            result.separators.append(separator if result.paragraphs else "")
+            result.paragraphs.append(text)
+    return result
 
 
-def copy_content(source, target, references: dict) -> None:
-    """Копирует текст и структуру в чистую часть DOCX."""
-    for child in source:
-        name = child.tag.split("}")[-1]
-        if child.tag != qn("w:" + name):
+def document_parts(source: WordDocument) -> Iterator[BaseOxmlElement]:
+    """Возвращает тело документа и связанные колонтитулы."""
+    yield source.element.body
+    for relation in source.part.rels.values():
+        if relation.is_external:
             continue
-        if name in WRAPPERS:
-            copy_content(child, target, references)
-        elif name in {"headerReference", "footerReference"}:
-            copy_reference(child, target, references)
-        elif name in STRUCTURE:
-            node = copy_structure_node(child, name)
-            target.append(node)
-            copy_content(child, node, references)
+        target = relation.target_part
+        if isinstance(target, (HeaderPart, FooterPart)):
+            yield target.element
 
 
-def copy_structure_node(source, name: str):
-    """Создаёт XML-узел и переносит текст или свойства ячейки."""
-    node = OxmlElement("w:" + name)
-    if name == "t":
-        node.text = source.text
-        node.set(qn("xml:space"), "preserve")
-    elif name in {"gridSpan", "vMerge"}:
-        copy_cell_merge_value(source, node)
-    return node
+def paragraphs_with_separators(part: BaseOxmlElement):
+    """Отделяет соседние ячейки строки табуляцией, остальные абзацы переносом."""
+    previous_row = previous_cell = None
+    for paragraph in part.xpath(".//w:p[not(ancestor::w:del or ancestor::w:moveFrom)]"):
+        row = next(paragraph.iterancestors(qn("w:tr")), None)
+        cell = next(paragraph.iterancestors(qn("w:tc")), None)
+        next_cell = row is not None and row is previous_row and cell is not previous_cell
+        yield paragraph, "\t" if next_cell else "\n"
+        previous_row, previous_cell = row, cell
 
 
-def copy_cell_merge_value(source, target) -> None:
-    """Копирует допустимое значение объединения ячеек."""
-    attribute = qn("w:val")
-    value = source.get(attribute)
-    if not value:
-        return
-    valid_value = value.isdecimal() or value in {"restart", "continue"}
-    if valid_value:
-        target.set(attribute, value)
+def read_paragraph(paragraph: BaseOxmlElement) -> tuple[str, list[tuple[int, int, str]]]:
+    """Собирает видимый текст и позиции размеченных компонентов."""
+    pieces = []
+    spans = []
+    offset = 0
+    for text, label in paragraph_fragments(paragraph):
+        end = offset + len(text)
+        if label:
+            spans.append((offset, end, label))
+        pieces.append(text)
+        offset = end
+    return "".join(pieces), spans
 
 
-def copy_reference(child, target, references: dict) -> None:
-    """Привязывает колонтитул к разделу копии."""
-    relation = references.get(child.get(qn("r:id")))
-    kind = child.get(qn("w:type"))
-    if relation and kind in {"default", "first", "even"}:
-        node = OxmlElement("w:" + child.tag.split("}")[-1])
-        node.set(qn("r:id"), relation)
-        node.set(qn("w:type"), kind)
-        target.append(node)
-
-
-def clean_copy(source):
-    """Собирает копию без вложений, истории правок и исходных метаданных."""
-    target = Document()
-    target.settings.odd_and_even_pages_header_footer = source.settings.odd_and_even_pages_header_footer
-    target.element.body.clear()
-    roots = [target.element.body]
-    references = {}
-    for rid, rel in source.part.rels.items():
-        kind = rel.reltype.rsplit("/", 1)[-1]
-        if kind not in {"header", "footer"} or rel.is_external:
+def paragraph_fragments(paragraph: BaseOxmlElement):
+    """Читает текст, табуляцию и переносы текущего абзаца без удалённых правок."""
+    visible_nodes = (
+        "(.//w:t | .//w:r/w:tab | .//w:br | .//w:cr)"
+        "[not(ancestor::w:del or ancestor::w:moveFrom)]"
+    )
+    for node in paragraph.xpath(visible_nodes):
+        if next(node.iterancestors(qn("w:p"))) is not paragraph:
             continue
-        create = target.part.add_header_part if kind == "header" else target.part.add_footer_part
-        part, references[rid] = create()
-        part.element.clear()
-        copy_content(rel.target_part.element, part.element, {})
-        roots.append(part.element)
-    copy_content(source.element.body, target.element.body, references)
-    return target, roots
+        if node.tag == qn("w:t"):
+            text = node.text or ""
+        elif node.tag == qn("w:tab"):
+            text = "\t"
+        else:
+            text = "\n"
+        yield text, node.get(COMPONENT_LABEL)
 
 
-def text_nodes(paragraph) -> list:
-    """Возвращает текстовые узлы абзаца."""
-    return paragraph.xpath(".//w:t")
+def read_document_bytes(source: str | Path) -> bytes:
+    """Читает содержимое с ограничением на размер входных данных."""
+    url = urlsplit(str(source))
+    if url.scheme in {"http", "https"}:
+        with urlopen(str(source), timeout=30) as response:
+            return response.read(MAX_BYTES + 1)
+
+    if url.scheme == "file" and url.netloc not in {"", "localhost"}:
+        raise ValueError("Ожидается локальная ссылка file.")
+    path = Path(url2pathname(url.path)) if url.scheme == "file" else Path(source)
+    with path.open("rb") as stream:
+        return stream.read(MAX_BYTES + 1)
 
 
-def paragraphs(data: bytes) -> list[str]:
-    """Читает проверяемый текст, включая таблицы и колонтитулы."""
-    _, roots = clean_copy(Document(BytesIO(data)))
-    return [
-        "".join(node.text or "" for node in text_nodes(p))
-        for root in roots for p in root.xpath(".//w:p")
-    ]
+def validate_archive_size(stream: BytesIO) -> None:
+    """Проверяет формат архива и размер распакованного DOCX."""
+    try:
+        with ZipFile(stream) as archive:
+            uncompressed_size = sum(entry.file_size for entry in archive.infolist())
+            if uncompressed_size > 4 * MAX_BYTES:
+                raise ValueError("Слишком большой распакованный документ.")
+    except BadZipFile:
+        raise ValueError("Файл не является DOCX.") from None

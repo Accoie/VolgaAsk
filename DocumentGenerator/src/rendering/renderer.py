@@ -27,7 +27,7 @@ class DocumentRenderer:
         try:
             if template.content is not None:
                 form = WordForm(template.content)
-                form.fill(context)
+                form.fill(context, {field.key: field.caption for field in template.fields})
                 self._save_bytes(form.serialize(), target)
             else:
                 document = DocxTemplate(template.path)

@@ -2,20 +2,15 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
 
-from .schemas import AnonymizationError, ReviewError
+from .schemas import AnonymizationError, ReviewError, ReviewRequest
 from .service import DocumentReviewService
 
 app = FastAPI()
 
 
-class ReviewRequest(BaseModel):
-    allow_external: bool = False
-
-
 @app.post("/review/{chat_id}/{file_id}")
-def review(chat_id: UUID, file_id: UUID, request: ReviewRequest):
+def review(chat_id: UUID, file_id: UUID, request: ReviewRequest) -> dict[str, str]:
     """Проверяет сохранённое заявление после обезличивания."""
     path = Path("/storage") / str(chat_id) / f"{file_id}.docx"
     if not path.is_file():

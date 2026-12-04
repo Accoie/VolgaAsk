@@ -1,8 +1,34 @@
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, StrictBool
 
+REPLACEMENT_ITEM_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "paragraph_index": {"type": "integer"},
+        "original": {"type": "string"},
+        "replacement": {"type": "string"},
+    },
+    "required": ["paragraph_index", "original", "replacement"],
+    "additionalProperties": False,
+}
+
+REPLACEMENTS_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {"items": {"type": "array", "items": REPLACEMENT_ITEM_SCHEMA}},
+    "required": ["items"],
+    "additionalProperties": False,
+}
+
 CheckVerdict = Literal["safe", "leak", "content_changed", "uncertain"]
+CHECK_VERDICTS = get_args(CheckVerdict)
+VERDICT_SCHEMA = {
+    "type": "object",
+    "properties": {"verdict": {"type": "string", "enum": list(CHECK_VERDICTS)}},
+    "required": ["verdict"],
+    "additionalProperties": False,
+}
+
 CHECK_MESSAGES = {
     "safe": "Проверка обезличивания пройдена.",
     "leak": "В обезличенной копии остались исходные персональные данные.",
@@ -11,7 +37,15 @@ CHECK_MESSAGES = {
 }
 
 
+class ReviewRequest(BaseModel):
+    """Разрешение на внешний анализ документа."""
+
+    allow_external: bool = False
+
+
 class CheckResult(BaseModel):
+    """Вердикт проверки обезличенной копии."""
+
     model_config = ConfigDict(extra="forbid")
     safe: StrictBool
     verdict: CheckVerdict

@@ -1,12 +1,12 @@
 import re
 from collections.abc import Iterator
-from typing import cast, get_args
+from typing import cast
 
 from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError, VolgatechInvalidResponse
 
 from .prompts import ANONYMIZATION_CHECK_PROMPT, CHECK_RETRY
-from .schemas import CheckResult, CheckVerdict, ReviewError
+from .schemas import CHECK_VERDICTS, VERDICT_SCHEMA, CheckResult, CheckVerdict, ReviewError
 
 MAX_COMPARISON_BATCH_CHARS = 20_000
 CONTACT = re.compile(
@@ -15,16 +15,11 @@ CONTACT = re.compile(
     r"[ .-]*\d{3}[ .-]*\d{2}[ .-]*\d{2}(?!\w)"
 )
 
-CHECK_VERDICTS = get_args(CheckVerdict)
-VERDICT_SCHEMA = {
-    "type": "object",
-    "properties": {"verdict": {"enum": list(CHECK_VERDICTS)}},
-    "required": ["verdict"],
-    "additionalProperties": False,
-}
 
 
 class AnonymizationChecker:
+    """Проверяет обезличенную копию на утечки и изменения содержания."""
+
     def __init__(self, model: BaseLLMProvider):
         """Подключает модель повторной проверки."""
         self.model = model

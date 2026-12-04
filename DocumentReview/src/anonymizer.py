@@ -1,65 +1,56 @@
 import re
 from collections.abc import Iterator
-from io import BytesIO
 
-from docx import Document
 from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechInvalidResponse
 
-from .document_utils import clean_copy, text_nodes
 from .prompts import ANONYMIZATION_PROMPT, ANONYMIZATION_RETRY
-from .schemas import AnonymizationError
-from .structured_fields import FIELD, field_replacement
+from .schemas import REPLACEMENTS_RESPONSE_SCHEMA, AnonymizationError
+from .structured_fields import FIELD, component_replacement, field_replacement
 
 MAX_BATCH_CHARS = 10_000
 AMOUNT_PATTERN = re.compile(r"(?<!\w)\d+(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?\s*(?:₽|%|руб\w*\b)", re.I)
 
-REPLACEMENT_ITEM_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "paragraph_index": {"type": "integer"},
-        "original": {"type": "string"},
-        "replacement": {"type": "string"},
-    },
-    "required": ["paragraph_index", "original", "replacement"],
-    "additionalProperties": False,
-}
-REPLACEMENTS_RESPONSE_SCHEMA = {
-    "type": "object",
-    "properties": {"items": {"type": "array", "items": REPLACEMENT_ITEM_SCHEMA}},
-    "required": ["items"],
-    "additionalProperties": False,
-}
-
 
 class Anonymizer:
+    """Обезличивает текст для проверки."""
+
     def __init__(self, model: BaseLLMProvider):
         """Подключает модель для подбора замен."""
         self.model = model
 
-    def anonymize(self, stream: BytesIO) -> bytes:
-        """Создаёт обезличенную копию DOCX в памяти."""
-        document_copy, document_parts = clean_copy(Document(stream))
-        nodes_by_paragraph = []
-        for document_part in document_parts:
-            for paragraph in document_part.xpath(".//w:p"):
-                nodes_by_paragraph.append(text_nodes(paragraph))
-
-        paragraph_texts = [paragraph_text(nodes) for nodes in nodes_by_paragraph]
-        has_text = any(text.strip() for text in paragraph_texts)
-        if not has_text:
+    def anonymize(self, paragraphs: list[str], *, components: dict[int, list[tuple[int, int, str]]] | None = None) -> list[str]:
+        """Возвращает обезличенные абзацы в исходном порядке."""
+        if not any(text.strip() for text in paragraphs):
             raise ValueError("В документе нет доступного текста.")
 
-        replacements_by_paragraph = self._paragraph_mappings(paragraph_texts)
-        apply_mappings(nodes_by_paragraph, replacements_by_paragraph)
+        components = components or {}
+        known_values = {}
+        fragments = []
+        pending = []
+        for index, text in enumerate(paragraphs):
+            parts = []
+            cursor = 0
+            amounts = list(AMOUNT_PATTERN.finditer(text))
+            for start, end, label in components.get(index, []):
+                if any(start < amount.end() and amount.start() < end for amount in amounts):
+                    continue
+                replacement = component_replacement(label, text[start:end], known_values)
+                if replacement is not None:
+                    pending.append(text[cursor:start])
+                    parts.extend([len(pending) - 1, replacement])
+                    cursor = end
+            pending.append(text[cursor:])
+            parts.append(len(pending) - 1)
+            fragments.append(parts)
 
-        copy_stream = BytesIO()
-        document_copy.save(copy_stream)
-        return copy_stream.getvalue()
+        mappings = self._paragraph_mappings(pending, known_values)
+        resolved = [replace_text(text, mapping) for text, mapping in zip(pending, mappings, strict=True)]
+        return ["".join(resolved[part] if isinstance(part, int) else part for part in parts) for parts in fragments]
 
-    def _paragraph_mappings(self, paragraph_texts: list[str]) -> list[dict[str, str]]:
+    def _paragraph_mappings(self, paragraph_texts: list[str], known_values: dict) -> list[dict[str, str]]:
         """Дополняет замены по правилам ответом модели."""
-        replacements_by_paragraph, pending_indices = structured_mappings(paragraph_texts)
+        replacements_by_paragraph, pending_indices = structured_mappings(paragraph_texts, known_values)
         pending_texts = [paragraph_texts[index] for index in pending_indices]
         batch_start = 0
 
@@ -78,22 +69,25 @@ class Anonymizer:
         numbered_paragraphs = [
             {"paragraph_index": index, "text": text} for index, text in enumerate(batch_texts)
         ]
-        prompts = (ANONYMIZATION_PROMPT, ANONYMIZATION_PROMPT + ANONYMIZATION_RETRY)
-        for prompt in prompts:
+        prompt = ANONYMIZATION_PROMPT
+        for _ in range(2):
             try:
                 response = self.model.request_json(prompt, numbered_paragraphs, REPLACEMENTS_RESPONSE_SCHEMA)
             except VolgatechInvalidResponse:
-                continue
-            try:
-                return validate_replacements(response["items"], batch_texts)
-            except (ValueError, KeyError, TypeError):
-                continue
+                reason = "Ответ должен быть объектом JSON."
+            else:
+                try:
+                    return validate_replacements(response.get("items"), batch_texts)
+                except AnonymizationError:
+                    raise
+                except ValueError as error:
+                    reason = str(error)
+            prompt = ANONYMIZATION_PROMPT + ANONYMIZATION_RETRY.format(reason=reason)
         raise AnonymizationError("Модель дважды предложила некорректный набор замен.")
 
 
-def structured_mappings(paragraph_texts: list[str]) -> tuple[list[dict[str, str]], list[int]]:
+def structured_mappings(paragraph_texts: list[str], known_field_values: dict) -> tuple[list[dict[str, str]], list[int]]:
     """Подменяет подписанные реквизиты и отмечает остальные абзацы."""
-    known_field_values = {}
     replacements_by_paragraph = [{} for _ in paragraph_texts]
     pending_indices = []
     for paragraph_index, text in enumerate(paragraph_texts):
@@ -105,37 +99,43 @@ def structured_mappings(paragraph_texts: list[str]) -> tuple[list[dict[str, str]
     return replacements_by_paragraph, pending_indices
 
 
-def validate_replacements(items: list, paragraphs: list[str]) -> list[dict[str, str]]:
+def validate_replacements(items: object, paragraphs: list[str]) -> list[dict[str, str]]:
     """Собирает проверенные замены по номерам абзацев."""
     if not isinstance(items, list):
-        raise ValueError
+        raise ValueError("Поле items должно содержать массив.")
 
     replacements_by_paragraph: list[dict[str, str]] = [{} for _ in paragraphs]
     for item in items:
         paragraph_index, original, replacement = replacement_fields(item, len(paragraphs))
+        if original not in paragraphs[paragraph_index]:
+            matches = [index for index, text in enumerate(paragraphs) if original in text]
+            if len(matches) != 1:
+                raise ValueError(f"Цитата из абзаца {paragraph_index} не найдена однозначно.")
+            paragraph_index = matches[0]
         paragraph_replacements = replacements_by_paragraph[paragraph_index]
         validate_fragment(paragraphs[paragraph_index], original, paragraph_replacements)
         if paragraph_replacements.setdefault(original, replacement) != replacement:
-            raise ValueError
+            raise ValueError(f"В абзаце {paragraph_index} предложены разные замены одной цитаты.")
 
     return replacements_by_paragraph
 
 
 def replacement_fields(item: dict, paragraph_count: int) -> tuple[int, str, str]:
     """Проверяет индекс абзаца и значения замены."""
-    paragraph_index = item["paragraph_index"]
-    original = item["original"]
-    replacement = item["replacement"]
-    valid_index = type(paragraph_index) is int and 0 <= paragraph_index < paragraph_count
-    if not valid_index:
-        raise ValueError
+    if not isinstance(item, dict):
+        raise ValueError("Каждый элемент items должен быть объектом.")
+    paragraph_index = item.get("paragraph_index")
+    original = item.get("original")
+    replacement = item.get("replacement")
+    if type(paragraph_index) is not int or not 0 <= paragraph_index < paragraph_count:
+        raise ValueError("Используй целочисленный paragraph_index из входной записи.")
     if not isinstance(original, str) or not original.strip():
-        raise ValueError
+        raise ValueError(f"В абзаце {paragraph_index} укажи непустую цитату original.")
     if not isinstance(replacement, str) or not replacement.strip():
-        raise ValueError
+        raise ValueError(f"В абзаце {paragraph_index} укажи непустую замену.")
     same_value = original.casefold() == replacement.casefold()
     if same_value:
-        raise ValueError
+        raise ValueError(f"В абзаце {paragraph_index} замена совпала с исходным текстом.")
 
     return paragraph_index, original, replacement
 
@@ -145,7 +145,7 @@ def validate_fragment(text: str, original: str, paragraph_replacements: dict[str
     fragment_start = text.find(original)
     unique_match = fragment_start >= 0 and fragment_start == text.rfind(original)
     if not unique_match:
-        raise ValueError
+        raise ValueError("Цитата original должна дословно встречаться ровно один раз в указанном абзаце.")
 
     fragment_end = fragment_start + len(original)
     for amount in AMOUNT_PATTERN.finditer(text):
@@ -179,52 +179,9 @@ def batches(texts: list[str]) -> Iterator[list[str]]:
         yield batch
 
 
-def apply_mappings(nodes_by_paragraph: list[list], replacements_by_paragraph: list[dict[str, str]]) -> None:
-    """Применяет замены к текстовым узлам каждого абзаца."""
-    for nodes, replacements in zip(nodes_by_paragraph, replacements_by_paragraph, strict=True):
-        if not replacements:
-            continue
-        original_fragments = sorted(replacements, key=len, reverse=True)
-        fragment_pattern = re.compile("|".join(re.escape(fragment) for fragment in original_fragments))
-        replace_paragraph(nodes, fragment_pattern, replacements)
-
-
-def replace_paragraph(nodes: list, fragment_pattern: re.Pattern[str], replacements: dict[str, str]) -> None:
-    """Заменяет фрагменты с конца абзаца, сохраняя исходные позиции."""
-    fragment_matches = list(fragment_pattern.finditer(paragraph_text(nodes)))
-    if len(fragment_matches) != len(replacements):
-        raise ValueError("Модель предложила пересекающиеся замены.")
-
-    node_ranges = node_offsets(nodes)
-    for match in reversed(fragment_matches):
-        replace_node_span(node_ranges, match.start(), match.end(), replacements[match.group()])
-
-
-def paragraph_text(nodes: list) -> str:
-    """Собирает текст из узлов абзаца."""
-    return "".join(node.text or "" for node in nodes)
-
-
-def node_offsets(nodes: list) -> list[tuple]:
-    """Определяет границы узлов в полном тексте абзаца."""
-    node_ranges = []
-    node_start = 0
-    for node in nodes:
-        node_end = node_start + len(node.text or "")
-        node_ranges.append((node, node_start, node_end))
-        node_start = node_end
-
-    return node_ranges
-
-
-def replace_node_span(node_ranges: list[tuple], fragment_start: int, fragment_end: int, replacement: str) -> None:
-    """Вставляет замену в первый узел и удаляет остальные части цитаты."""
-    for node, node_start, node_end in node_ranges:
-        outside_fragment = node_end <= fragment_start or node_start >= fragment_end
-        if outside_fragment:
-            continue
-        inserted_text = replacement if node_start <= fragment_start else ""
-        node_text = node.text or ""
-        text_before_fragment = node_text[:max(0, fragment_start - node_start)]
-        text_after_fragment = node_text[fragment_end - node_start:]
-        node.text = text_before_fragment + inserted_text + text_after_fragment
+def replace_text(text: str, replacements: dict[str, str]) -> str:
+    """Применяет проверенные цитаты за один проход без каскадных замен."""
+    if not replacements:
+        return text
+    pattern = "|".join(re.escape(fragment) for fragment in sorted(replacements, key=len, reverse=True))
+    return re.sub(pattern, lambda match: replacements[match.group()], text)

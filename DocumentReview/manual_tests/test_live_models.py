@@ -7,7 +7,7 @@ from docx import Document
 from document_review import DocumentReviewService
 from document_review.anonymization_checker import AnonymizationChecker
 from document_review.anonymizer import Anonymizer
-from document_review.document_utils import paragraphs
+from document_review.document_utils import extract_text
 from llm.volgatech import VolgatechProvider
 
 pytestmark = pytest.mark.skipif(
@@ -30,12 +30,12 @@ def synthetic_application(tmp_path):
 def test_deepseek_replaces_name_and_preserves_amount(synthetic_application):
     # Arrange
     original = synthetic_application.read_bytes()
-    model = VolgatechProvider.for_documents()
+    model = VolgatechProvider.for_documents(think=False, structured_output=True)
     anonymizer = Anonymizer(model)
 
     # Act
-    copy = anonymizer.anonymize(BytesIO(original))
-    before, after = paragraphs(original), paragraphs(copy)
+    before = extract_text(BytesIO(original)).paragraphs
+    after = anonymizer.anonymize(before)
     result = AnonymizationChecker(model).check(before, after)
 
     # Assert

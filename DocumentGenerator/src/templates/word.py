@@ -10,6 +10,8 @@ SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 MARKER = re.compile(r"\{\{\s*([a-z][a-z0-9_]*)\s*\}\}")
 PART = re.compile(r"word/(document|header\d+|footer\d+)\.xml")
 SPECIAL = {W + "tab": "\t", W + "br": "\n", W + "cr": "\n"}
+COMPONENT_NS = "urn:volgaask:component:v1"
+COMPATIBILITY_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 
 
 class Edit(BaseModel):
@@ -32,7 +34,7 @@ def tokens(paragraph):
             yield node, SPECIAL.get(node.tag, node.text or "")
 
 
-def replace_range(paragraph, start, end, value):
+def replace_range(paragraph, start, end, value, component_label=None):
     """Заменяет диапазон с сохранением оформления соседних фрагментов."""
     nodes = list(tokens(paragraph))
     if not 0 <= start <= end <= sum(len(text) for _, text in nodes):
@@ -49,10 +51,27 @@ def replace_range(paragraph, start, end, value):
         if node.tag != W + "t":
             node.tag = W + "t"
             node.attrib.clear()
-        write_text(node, before + ("" if inserted else value) + after)
+        if not inserted and component_label and value and not any(c in value for c in "\t\n"):
+            write_component(node, before, value, after, component_label)
+        else:
+            write_text(node, before + ("" if inserted else value) + after)
         inserted = True
     if start == end:
         insert_at(paragraph, nodes, start, value)
+
+
+def write_component(node, before, value, after, label):
+    """Отмечает только вставленный текст, сохраняя оформление исходного run."""
+    write_text(node, before)
+    component = etree.Element(W + "t", nsmap={"va": COMPONENT_NS})
+    component.set(f"{{{COMPATIBILITY_NS}}}Ignorable", "va")
+    component.set(f"{{{COMPONENT_NS}}}label", label)
+    node.addnext(component)
+    write_text(component, value)
+    if after:
+        suffix = etree.Element(W + "t")
+        component.addnext(suffix)
+        write_text(suffix, after)
 
 
 def insert_at(paragraph, nodes, position, value):
@@ -163,12 +182,13 @@ class WordForm:
         """Возвращает абзацы, которые входят в текущий документ."""
         return (paragraph for root in self.parts.values() for paragraph in root.iter(W + "p"))
 
-    def fill(self, values):
+    def fill(self, values, labels=None):
         """Подставляет данные в маркеры как обычный текст Word."""
         for paragraph in self.attached():
             text = "".join(value for _, value in tokens(paragraph))
             for match in reversed(list(MARKER.finditer(text))):
-                replace_range(paragraph, match.start(), match.end(), values[match[1]])
+                key = match[1]
+                replace_range(paragraph, match.start(), match.end(), values[key], labels.get(key) if labels else None)
 
     def serialize(self):
         """Сохраняет изменённые части в копию исходного файла."""

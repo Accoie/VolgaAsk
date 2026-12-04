@@ -5,9 +5,71 @@ import pytest
 from docx import Document
 
 from document_review.anonymizer import Anonymizer, validate_replacements
-from document_review.document_utils import paragraphs
+from document_review.document_utils import extract_text
 from document_review.prompts import ANONYMIZATION_PROMPT
 from document_review.schemas import AnonymizationError
+
+
+def test_anonymize_returns_new_list_and_preserves_empty_paragraphs(name_replacement):
+    # Arrange
+    before = ["Заявитель: Петров Пётр", "", "Сумма: 15000 рублей"]
+    model = Mock()
+    model.request_json.return_value = name_replacement
+
+    # Act
+    after = Anonymizer(model).anonymize(before)
+
+    # Assert
+    assert before[0] == "Заявитель: Петров Пётр"
+    assert after == ["Заявитель: Соколов Антон", "", "Сумма: 15000 рублей"]
+
+
+def test_component_replacements_leave_free_text_for_model(tmp_path):
+    # Arrange
+    document = Document()
+    paragraph = document.add_paragraph()
+    label = "{urn:volgaask:component:v1}label"
+    paragraph.add_run("Иванов Иван Иванович")._r.t_lst[0].set(label, "ФИО полностью")
+    paragraph.add_run(" обратился к Петрову")
+    document.add_table(1, 1).cell(0, 0).paragraphs[0].add_run("123456789012")._r.t_lst[0].set(label, "ИНН")
+    source = tmp_path / "components.docx"
+    document.save(source)
+    model = Mock()
+    model.request_json.return_value = {"items": [
+        {"paragraph_index": 0, "original": "Петрову", "replacement": "Соколову"},
+    ]}
+
+    # Act
+    original = extract_text(BytesIO(source.read_bytes()))
+    copy = Anonymizer(model).anonymize(original.paragraphs, components=original.components)
+
+    # Assert
+    assert model.request_json.call_args.args[1] == [{"paragraph_index": 0, "text": " обратился к Петрову"}]
+    name, inn = copy
+    assert name.endswith(" обратился к Соколову")
+    assert "Иван" not in name
+    assert inn.isdecimal() and len(inn) == 12 and inn != "123456789012"
+    assert extract_text(BytesIO(source.read_bytes())).paragraphs[0].startswith("Иванов Иван Иванович")
+
+
+def test_component_marked_as_passport_preserves_financial_amount():
+    # Arrange
+    document = Document()
+    paragraph = document.add_paragraph("Сумма: ")
+    paragraph.add_run("150000")._r.t_lst[0].set("{urn:volgaask:component:v1}label", "Паспорт")
+    paragraph.add_run(" рублей")
+    stream = BytesIO()
+    document.save(stream)
+    model = Mock()
+    model.request_json.return_value = {"items": []}
+
+    # Act
+    original = extract_text(stream)
+    copy = Anonymizer(model).anonymize(original.paragraphs, components=original.components)
+
+    # Assert
+    assert copy == ["Сумма: 150000 рублей"]
+    model.request_json.assert_called_once()
 
 
 def test_anonymize_replaces_free_text_and_preserves_surrounding_text(tmp_path, name_replacement):
@@ -27,19 +89,34 @@ def test_anonymize_replaces_free_text_and_preserves_surrounding_text(tmp_path, n
 
     # Act
     with source.open("rb") as stream:
-        result = anonymizer.anonymize(BytesIO(stream.read()))
+        result = anonymizer.anonymize(extract_text(stream).paragraphs)
 
     # Assert
-    assert paragraphs(result) == [
+    assert result == [
         "Заявитель: Соколов Антон",
         "Дата 23.11.2026___________",
         "(подпись)(расшифровка подписи)",
         "Сумма материальной помощи: 123456 рублей",
     ]
-    assert paragraphs(source.read_bytes())[0] == "Заявитель: Петров Пётр"
-    assert Document(BytesIO(result)).paragraphs[0].runs[1].bold
+    assert extract_text(BytesIO(source.read_bytes())).paragraphs[0] == "Заявитель: Петров Пётр"
+    assert Document(source).paragraphs[0].runs[1].bold
     model.request_json.assert_called_once()
     assert model.request_json.call_args.args[0] == ANONYMIZATION_PROMPT
+
+
+def test_anonymizer_explains_rejected_replacement_on_retry(applicant_docx, name_replacement):
+    # Arrange
+    model = Mock()
+    invalid = {"items": [{"paragraph_index": 0, "original": "Петров", "replacement": "Петров"}]}
+    model.request_json.side_effect = [invalid, name_replacement]
+
+    # Act
+    copy = Anonymizer(model).anonymize(extract_text(BytesIO(applicant_docx.read_bytes())).paragraphs)
+
+    # Assert
+    assert copy == ["Заявитель: Соколов Антон"]
+    retry_prompt = model.request_json.call_args.args[0]
+    assert "В абзаце 0 замена совпала" in retry_prompt
 
 
 def test_anonymize_replaces_structured_fields_without_model(tmp_path):
@@ -54,16 +131,14 @@ def test_anonymize_replaces_structured_fields_without_model(tmp_path):
     anonymizer = Anonymizer(model)
 
     # Act
-    copy = anonymizer.anonymize(BytesIO(source.read_bytes()))
+    original = extract_text(BytesIO(source.read_bytes())).paragraphs
+    copy = anonymizer.anonymize(original)
 
     # Assert
-    result = Document(BytesIO(copy))
-    assert result.paragraphs[0].text.startswith("Контактный телефон: +7 (")
-    assert result.paragraphs[0].text != document.paragraphs[0].text
-    assert result.paragraphs[1].text.startswith("Номер паспорта: ")
-    assert result.paragraphs[1].text != document.paragraphs[1].text
-    assert result.tables[0].cell(0, 0).text.startswith("ИНН: ")
-    assert result.tables[0].cell(0, 0).text != document.tables[0].cell(0, 0).text
+    assert copy[0].startswith("Контактный телефон: +7 (")
+    assert copy[1].startswith("ИНН: ")
+    assert copy[2].startswith("Номер паспорта: ")
+    assert all(value != replacement for value, replacement in zip(original, copy, strict=True))
     model.request_json.assert_not_called()
 
 
@@ -88,6 +163,28 @@ def test_validate_replacements_rejects_wrong_index_or_ambiguous_fragment(index, 
     # Act & Assert
     with pytest.raises(ValueError):
         validate_replacements(items, ["Петров Пётр, Пётр"])
+
+
+def test_validate_replacements_locates_unique_quote_with_misnumbered_paragraph():
+    # Arrange
+    paragraphs = ["Заявление", "От заявителя Петрова А.А."]
+    items = [{"paragraph_index": 0, "original": "Петрова А.А.", "replacement": "Сомова И.И."}]
+
+    # Act
+    replacements = validate_replacements(items, paragraphs)
+
+    # Assert
+    assert replacements == [{}, {"Петрова А.А.": "Сомова И.И."}]
+
+
+def test_validate_replacements_rejects_misnumbered_quote_found_in_multiple_paragraphs():
+    # Arrange
+    paragraphs = ["Заявление", "Студент Петров", "Подпись: Петров"]
+    items = [{"paragraph_index": 0, "original": "Петров", "replacement": "Сомов"}]
+
+    # Act & Assert
+    with pytest.raises(ValueError):
+        validate_replacements(items, paragraphs)
 
 
 def test_validate_replacements_rejects_overlapping_fragments():

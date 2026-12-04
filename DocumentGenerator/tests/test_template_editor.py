@@ -21,11 +21,13 @@ def test_component_in_formatted_text_and_table():
                Edit(paragraph=1, start=9, end=12, component="student")], {"student"})
     assert form.keys() == ["student"]
     saved = WordForm(form.serialize())
-    saved.fill({"student": "Иванов & сын"})
+    saved.fill({"student": "Иванов & сын"}, {"student": "ФИО студента"})
     result = Document(BytesIO(saved.serialize()))
     assert result.paragraphs[0].text == "От Иванов & сын, студента"
     assert result.paragraphs[0].runs[1].bold
     assert result.tables[0].cell(0, 0).text == "Подпись: Иванов & сын"
+    marked = [node for node in result.element.xpath(".//w:t") if node.get("{urn:volgaask:component:v1}label")]
+    assert [node.text for node in marked] == ["Иванов & сын", "Иванов & сын"]
 
 
 def test_word_edits_preserve_tabs_breaks_and_paragraph_addresses():

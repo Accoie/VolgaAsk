@@ -4,7 +4,7 @@ from .schemas import ReviewError
 from .service import DocumentReviewService
 
 
-def main():
+def main() -> None:
     """Запускает проверку обезличивания или разрешённое ревью."""
     parser = argparse.ArgumentParser(description="Проверка DOCX")
     parser.add_argument("source", help="Путь или ссылка на DOCX")
@@ -14,9 +14,9 @@ def main():
     try:
         if args.allow_external:
             print(service.review(args.source, allow_external=True))
-        else:
-            result = service.check(args.source)
-            print(result.model_dump_json(indent=2))
+            return
+        result = service.check(args.source)
+        print(result.model_dump_json(indent=2))
     except (OSError, ValueError, ReviewError) as error:
         parser.exit(1, f"Проверка прервана: {error}\n")
 
