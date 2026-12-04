@@ -8,6 +8,7 @@ class Retriever:
     """Ищет чанки, релевантные вопросу"""
 
     CANDIDATES_MULTIPLIER: int = 4
+    LINKED_SEARCH_LIMIT: int = 20
 
     def __init__(
         self,
@@ -56,21 +57,28 @@ class Retriever:
         links = self.store.amendments(list({c.document_id for c in chunks}))
         if not links:
             return []
-        seen = {c.id for c in chunks}
+        seen_ids = {chunk.id for chunk in chunks}
         ranked = {}
-        vector = self.embedder.embed_text(question)
-        for doc, amendments in links.items():
-            common = self.store.nearest(vector, 20, amendments)
-            for base in (c for c in chunks if c.document_id == doc):
-                matches = common + self.store.nearest(base.embedding, 20, amendments)
-                candidates = {c.id: c for c in matches if c.id not in seen}
-                if candidates:
-                    query = f"{question}\n{base.text}"
-                    scores = self.reranker.predict([(query, c.text) for c in candidates.values()])
-                    for c, score in zip(candidates.values(), scores):
-                        if c.id not in ranked or score > ranked[c.id][0]:
-                            ranked[c.id] = (score, c)
-        return [item[1] for item in sorted(ranked.values(), key=lambda item: item[0], reverse=True)[:limit]]
+        question_vector = self.embedder.embed_text(question)
+        for document_id, amendment_ids in links.items():
+            question_matches = self.store.nearest(question_vector, self.LINKED_SEARCH_LIMIT, amendment_ids)
+            for base_chunk in chunks:
+                if base_chunk.document_id != document_id:
+                    continue
+                base_matches = self.store.nearest(base_chunk.embedding, self.LINKED_SEARCH_LIMIT, amendment_ids)
+                candidates = {
+                    chunk.id: chunk for chunk in question_matches + base_matches if chunk.id not in seen_ids
+                }
+                if not candidates:
+                    continue
+                query = f"{question}\n{base_chunk.text}"
+                scores = self.reranker.predict([(query, chunk.text) for chunk in candidates.values()])
+                for candidate, score in zip(candidates.values(), scores):
+                    previous = ranked.get(candidate.id)
+                    if previous is None or score > previous[0]:
+                        ranked[candidate.id] = (score, candidate)
+        sorted_matches = sorted(ranked.values(), key=lambda match: match[0], reverse=True)
+        return [chunk for _, chunk in sorted_matches[:limit]]
 
     @staticmethod
     def _dated(passage: str, date: str | None) -> str:

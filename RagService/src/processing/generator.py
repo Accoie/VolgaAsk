@@ -34,21 +34,23 @@ class Generator:
     async def generate_stream(self, question: str, contexts: list[str], history: str = "") -> AsyncGenerator[str, None]:
         """Генерирует ответ потоком."""
         stream = self.client.stream(self._messages(question, contexts, history))
-        pending = ""
-        sent = False
+        pending_text = ""
+        has_answer = False
         async for chunk in stream:
-            pending += chunk
-            start = 0
-            for boundary in WORD_END.finditer(pending):
-                part = pending[start:boundary.end()]
-                if (sent or part.strip()) and not LANGUAGE_ARTIFACT.search(part):
-                    yield part
-                    sent = True
-                start = boundary.end()
-            pending = pending[start:]
-        if pending.strip() and not LANGUAGE_ARTIFACT.search(pending):
-            yield pending
-        elif not sent:
+            pending_text += chunk
+            word_start = 0
+            for boundary in WORD_END.finditer(pending_text):
+                word_end = boundary.end()
+                word = pending_text[word_start:word_end]
+                word_start = word_end
+                can_emit = has_answer or bool(word.strip())
+                if can_emit and not LANGUAGE_ARTIFACT.search(word):
+                    yield word
+                    has_answer = True
+            pending_text = pending_text[word_start:]
+        if pending_text.strip() and not LANGUAGE_ARTIFACT.search(pending_text):
+            yield pending_text
+        elif not has_answer:
             yield EMPTY_ANSWER
 
     async def generate(self, question: str, contexts: list[str]) -> str:

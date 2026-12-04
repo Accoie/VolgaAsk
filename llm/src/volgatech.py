@@ -1,7 +1,7 @@
 import json
 import os
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 
 import httpx
 
@@ -21,41 +21,35 @@ class VolgatechInvalidResponse(VolgatechError):
 
 
 class VolgatechProvider(BaseLLMProvider):
-    def __init__(self, *, model: str | None = None, timeout: int = 180, think: bool = False):
+    def __init__(self, *, model: str | None = None, timeout: int = 180, think: bool = False,
+                 structured_output: bool = False):
         """Читает параметры API Волгатеха."""
         base_url = os.getenv("VOLGATECH_BASE_URL", "https://aiweb.volgatech.net/api").rstrip("/")
         self.endpoint = base_url + "/chat/completions"
         self.model = model or os.getenv("VOLGATECH_MODEL", "qwen3.5:27b")
         self.timeout = timeout
         self.think = think
+        self.structured_output = structured_output
 
     @classmethod
-    def for_documents(cls) -> "VolgatechProvider":
+    def for_documents(cls, *, think: bool = True, structured_output: bool = False) -> "VolgatechProvider":
         """Подключает модель для обработки документов."""
-        return cls(model=os.getenv("VOLGATECH_DOCUMENT_MODEL") or "deepseek-r1:8b", timeout=360, think=True)
-
-    def _headers(self) -> dict[str, str]:
-        """Добавляет ключ к запросу."""
-        key = os.getenv("VOLGATECH_API_KEY", "").strip()
-        if not key:
-            raise VolgatechError("Не задан ключ API Волгатеха.")
-        return {"Authorization": f"Bearer {key}"}
-
-    @staticmethod
-    def _check(response: httpx.Response) -> None:
-        """Сообщает о статусе без содержимого запроса."""
-        if response.status_code in {401, 403}:
-            raise VolgatechError(f"Волгатех отклонил авторизацию (HTTP {response.status_code}).")
-        if not response.is_success:
-            raise VolgatechError(f"API Волгатеха вернул HTTP {response.status_code}.")
+        return cls(model=os.getenv("VOLGATECH_DOCUMENT_MODEL") or "deepseek-r1:8b", timeout=360,
+                   think=think, structured_output=structured_output)
 
     def request_json(self, instruction: str, message: str | list, schema: dict) -> dict:
         """Запрашивает JSON по описанной в промпте схеме."""
-        instruction += "\nВерни только объект JSON по этой схеме:\n" + json.dumps(schema, ensure_ascii=False)
+        if not self.structured_output:
+            instruction += "\nВерни только объект JSON по этой схеме:\n" + json.dumps(schema, ensure_ascii=False)
         if not isinstance(message, str):
             message = json.dumps(message, ensure_ascii=False)
         payload = {"model": self.model, "temperature": 0, "stream": False, "params": {"think": self.think},
                    "messages": [{"role": "system", "content": instruction}, {"role": "user", "content": message}]}
+        if self.structured_output:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "result", "schema": schema, "strict": True},
+            }
         try:
             response = httpx.post(self.endpoint, headers=self._headers(), json=payload, timeout=self.timeout)
             self._check(response)
@@ -89,13 +83,8 @@ class VolgatechProvider(BaseLLMProvider):
                         data = line.removeprefix("data:").strip()
                         if data == "[DONE]":
                             return
-                        event = json.loads(data)
-                        if event.get("error"):
-                            raise VolgatechError("Волгатех прервал генерацию.")
-                        for choice in event.get("choices", []):
-                            content = choice.get("delta", {}).get("content")
-                            if content:
-                                yield content
+                        for text in completion_deltas(data):
+                            yield text
             raise VolgatechError("Поток Волгатеха завершился без подтверждения.")
         except httpx.RequestError as error:
             raise VolgatechError("API Волгатеха недоступен.") from error
@@ -103,3 +92,29 @@ class VolgatechProvider(BaseLLMProvider):
             raise
         except (ValueError, TypeError, AttributeError) as error:
             raise VolgatechError("API Волгатеха вернул некорректный поток.") from error
+
+    def _headers(self) -> dict[str, str]:
+        """Добавляет ключ к запросу."""
+        key = os.getenv("VOLGATECH_API_KEY", "").strip()
+        if not key:
+            raise VolgatechError("Не задан ключ API Волгатеха.")
+        return {"Authorization": f"Bearer {key}"}
+
+    @staticmethod
+    def _check(response: httpx.Response) -> None:
+        """Сообщает о статусе без содержимого запроса."""
+        if response.status_code in {401, 403}:
+            raise VolgatechError(f"Волгатех отклонил авторизацию (HTTP {response.status_code}).")
+        if not response.is_success:
+            raise VolgatechError(f"API Волгатеха вернул HTTP {response.status_code}.")
+
+
+def completion_deltas(data: str) -> Iterator[str]:
+    """Читает фрагменты ответа из одного SSE-события."""
+    event = json.loads(data)
+    if event.get("error"):
+        raise VolgatechError("Волгатех прервал генерацию.")
+    for choice in event.get("choices", []):
+        text = choice.get("delta", {}).get("content")
+        if text:
+            yield text

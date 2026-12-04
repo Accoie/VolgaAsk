@@ -62,6 +62,7 @@ class GigaChatProvider:
                 {"role": "system", "content": self.instruction},
                 {"role": "user", "content": text},
             ],
+            "temperature": 0.001,
         }
         return self._request_completion(client, payload)
 
