@@ -52,7 +52,9 @@ function App() {
   if (account === undefined) return <main className="login">Загрузка…</main>
   const themeLabel = dark ? 'Включить светлую тему' : 'Включить тёмную тему'
   const themeToggle = <button type="button" className="theme-toggle" aria-label={themeLabel} title={themeLabel}
-    onClick={() => setDark(value => !value)}><span aria-hidden="true">{dark ? '☀' : '☾'}</span></button>
+    onClick={() => setDark(value => !value)}>
+    {dark ? <span aria-hidden="true">☀</span> : <span className="theme-moon" aria-hidden="true" />}
+  </button>
   if (!account && showLogin) return <Login signedIn={user => { setAccount(user); setShowLogin(false) }}
     back={() => setShowLogin(false)} themeToggle={themeToggle} />
   return <Workspace key={account?.id ?? 'guest'} account={account} signedOut={() => setAccount(null)}

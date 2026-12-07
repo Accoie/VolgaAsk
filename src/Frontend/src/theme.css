@@ -10,6 +10,12 @@
   line-height: 1;
 }
 .header-user-controls .theme-toggle { margin-left: 0 }
+.theme-moon {
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: url('./assets/moon.png') center / contain no-repeat;
+}
 
 .guest-sign-in { color: var(--blue); font-weight: 600 }
 .guest-shell .greeting .brand { font-size: clamp(38px, 6vw, 56px) }
@@ -30,7 +36,7 @@
   gap: 8px;
 }
 .guest-shell .greeting .actions .guest-document { color: var(--muted, #627186); background: var(--hover) }
-.guest-shell .greeting .guest-document img { opacity: .48 }
+.guest-shell .greeting .guest-document .greeting-action-icon { opacity: .48 }
 .guest-shell .greeting .greeting-action-icon { width: 36px; height: 36px }
 .guest-shell .greeting small { font-weight: 400 }
 @media (max-width: 760px) {
@@ -39,35 +45,36 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  color: #f1f1f1;
-  --page-background: #23232e;
-  --page-background-blend: multiply;
-  --blue: #b4b4df;
-  --blue-hover: #c3c3ef;
-  --blue-light: #30304a;
-  --blue-soft: #292940;
-  --blue-border: #515177;
-  --user-message: #2b2b43;
-  --user-message-border: #454565;
-  --assistant-message: #27272e;
-  --assistant-message-border: #3f3f4b;
-  --chat-scroll-thumb: #696985;
-  --chat-scroll-hover: #9797b8;
-  --line: #393939;
-  --surface: #242424;
-  --hover: #333;
-  --document-row-hover: #eee4ff16;
-  --muted: #b8b8b8;
-  --selection: #30304a;
-  --history-background: #1d1824;
-  --history-hover: #30243c;
-  --history-selected: #3e2d50;
-  --history-selected-text: #dec6f5;
+  color: #f1edf6;
+  --page-background: #1d1927;
+  --page-background-image: url('./assets/chat-background-dark.png');
+  --blue: #cbb8eb;
+  --blue-hover: #e2d3f6;
+  --blue-light: #30283e;
+  --blue-soft: #262131;
+  --blue-border: #5a496e;
+  --line: #40354f;
+  --surface: var(--blue-light);
+  --hover: #3a304a;
+  --primary-action: #694f86;
+  --primary-action-hover: #765a95;
+  --user-message: var(--hover);
+  --user-message-border: var(--blue-border);
+  --assistant-message: var(--blue-soft);
+  --assistant-message-border: var(--line);
+  --chat-scroll-thumb: #766389;
+  --chat-scroll-hover: #a48fba;
+  --document-row-hover: #cbb8eb19;
+  --muted: #b9aec8;
+  --selection: #49395f;
+  --history-background: var(--page-background);
+  --history-hover: var(--hover);
+  --history-selected: var(--selection);
+  --history-selected-text: var(--blue-hover);
   --document-delete: #ff8290;
 }
 
-[data-theme="dark"] header { background: #161616 }
-[data-theme="dark"] .profile-user { background: #292929 }
+[data-theme="dark"] header { background: var(--blue-soft) }
 [data-theme="dark"] .brand { color: inherit }
 [data-theme="dark"] .question { background: var(--user-message); color: #f5f5fb }
 [data-theme="dark"] :is(button, .card, .management form, .document-card, dialog,
@@ -81,7 +88,7 @@
 }
 [data-theme="dark"] .document-list-status { color: #70d998 }
 [data-theme="dark"] .document-skeleton-line {
-  background: linear-gradient(90deg, #303030 25%, #414141 50%, #303030 75%);
+  background: linear-gradient(90deg, var(--surface) 25%, var(--hover) 50%, var(--surface) 75%);
   background-size: 200% 100%;
 }
 [data-theme="dark"] :is(.avatar, .kb [aria-pressed="true"], .mode-buttons button[aria-pressed="true"]) {
@@ -90,13 +97,13 @@
   border-color: var(--blue-border);
 }
 [data-theme="dark"] .tools .management-link:hover:enabled { color: var(--blue) }
-[data-theme="dark"] .compose form { background: #303030; border-color: #444; box-shadow: 0 10px 28px #0006 }
+[data-theme="dark"] .compose form { background: var(--surface); border-color: var(--line); box-shadow: 0 10px 28px #0006 }
 [data-theme="dark"] .compose form:focus-within { border-color: var(--blue) }
 [data-theme="dark"] .compose textarea { color: inherit }
 [data-theme="dark"] .compose textarea::placeholder,
 [data-theme="dark"] input::placeholder { color: var(--muted) }
-[data-theme="dark"] :is(.send, .primary) { background: #404080 }
-[data-theme="dark"] :is(.send, .primary):hover:enabled { background: #34346f }
+[data-theme="dark"] :is(.send, .primary) { background: var(--primary-action) }
+[data-theme="dark"] :is(.send, .primary):hover:enabled { background: var(--primary-action-hover) }
 [data-theme="dark"] :is(small, aside h2, .loading, .mode-buttons button, .component-panel p, .configure-field,
   .management-tabs button:not([aria-pressed="true"])) { color: var(--muted) }
 [data-theme="dark"] :is(label input, select, .kb-search, .template-editor input:not([type=checkbox])) {
@@ -109,26 +116,21 @@
 [data-theme="dark"] .history-item .delete-chat:hover:enabled { background: #51242a }
 [data-theme="dark"] .delete-dialog .danger { background: #aa3443 }
 [data-theme="dark"] .delete-dialog .danger:hover:enabled { background: #bb4050 }
-[data-theme="dark"] :is(.brand-emblem, .greeting-action-icon, .management-link img, .logout-button img) {
-  filter: brightness(0) saturate(100%) invert(82%) sepia(11%) saturate(900%) hue-rotate(202deg) brightness(96%) contrast(92%);
-}
 [data-theme="dark"] .profile .logout-button:hover:enabled { background: var(--hover) }
 [data-theme="dark"] a { color: var(--blue) }
-[data-theme="dark"] .editor-document { background: #303030 }
+[data-theme="dark"] .editor-document { background: var(--blue-soft) }
 [data-theme="dark"] .paper { color: #192536 }
 [data-theme="dark"] :is(.preview-dialog, .delete-dialog)::backdrop { background: #000a }
 [data-theme="dark"] .shell > header {
-  background: linear-gradient(110deg, #161616 0%, #161616 62%, #1d2027 100%);
-  border-bottom-color: #303030;
+  background: linear-gradient(110deg, var(--blue-soft) 62%, var(--surface));
+  border-bottom-color: var(--line);
   box-shadow: 0 4px 18px #0003;
 }
 [data-theme="dark"] .menu {
-  border-color: #383838;
-  background: linear-gradient(145deg, #242424, #1d1d1d);
-  color: #d0d0d0;
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--blue-hover);
 }
-[data-theme="dark"] .menu:hover:enabled { background: #303030; border-color: #454545 }
-[data-theme="dark"] .profile-user { border-color: #353535; background: linear-gradient(135deg, #292929, #222) }
-[data-theme="dark"] .avatar { box-shadow: 0 0 0 3px #292929, 0 0 0 4px #414141 }
-[data-theme="dark"] .theme-toggle { border-color: #383838; background: linear-gradient(145deg, #242424, #1d1d1d) }
-[data-theme="dark"] .question { background: var(--user-message) }
+[data-theme="dark"] .menu:hover:enabled { background: var(--hover); border-color: var(--blue-border) }
+[data-theme="dark"] .profile-user, [data-theme="dark"] .theme-toggle { border-color: var(--line); background: var(--surface) }
+[data-theme="dark"] .avatar { box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--line) }

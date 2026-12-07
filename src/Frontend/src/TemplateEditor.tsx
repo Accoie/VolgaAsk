@@ -195,8 +195,8 @@ export function TemplateEditor({ initial, storageKey, close }: { initial: Editor
     } finally { setDeletingField(false) }
   }
   return <main className="template-editor">
-    <div className="editor-heading"><button disabled={busy} onClick={() =>
-      cursor || title !== initial.title || Object.keys(configured).length || formValues ? setDiscard(true) : closeDraft()}>← К шаблонам</button>
+    <div className="editor-heading"><button className="back-button" disabled={busy} onClick={() =>
+      cursor || title !== initial.title || Object.keys(configured).length || formValues ? setDiscard(true) : closeDraft()}>К шаблонам</button>
       <h1>Редактор шаблона</h1><div className="actions">
         <button disabled={busy || !title.trim()} onClick={() => submit('preview')}>Предпросмотр</button>
         <button className="primary" disabled={busy || !title.trim()} onClick={() => submit('publish')}>Сохранить</button>

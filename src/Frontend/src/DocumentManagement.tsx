@@ -35,17 +35,18 @@ export function DocumentManagement({ back, storageKey }: { back: () => void; sto
     {restoreError ? <><p role="alert">{restoreError}</p><button onClick={() => {
       setRestoreError(''); setRetry(value => value + 1)
     }}>Повторить</button></> : <p role="status">Загрузка редактора…</p>}
-    <button onClick={closeEditor}>← К шаблонам</button>
+    <button className="back-button" onClick={closeEditor}>К шаблонам</button>
   </main>
   return <main className="management"><div className="management-title-row">
     <div className="management-title-block"><h1>Управление документами</h1></div>
-    <div className="management-back-block"><button onClick={back}>← К чату</button></div>
+    <div className="management-back-block"><button className="back-button" onClick={back}>К чату</button></div>
   </div>
     <div className="management-tabs">
-      <button aria-pressed={section === 'kb'} onClick={() => setSection('kb')}>База знаний</button>
+      <button aria-pressed={section !== 'templates'} onClick={() => setSection('kb')}>База знаний</button>
       <button aria-pressed={section === 'templates'} onClick={() => setSection('templates')}>Шаблоны документов</button>
     </div>
-    {section === 'kb' ? <KnowledgeBase storageKey={storageKey} /> : <TemplateLibrary storageKey={storageKey} edit={data => {
+    {section !== 'templates' && <KnowledgeBase storageKey={storageKey} />}
+    {section === 'templates' && <TemplateLibrary storageKey={storageKey} edit={data => {
       setEditor(data)
       setEditorId(data.id)
     }} />}

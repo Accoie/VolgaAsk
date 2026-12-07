@@ -3,6 +3,7 @@ import { api, post, roles, stream, type Account, type Chat, type IntentChoice, t
 import { Brand } from './Brand'
 import { Management } from './Management'
 import { DocumentManagement } from './DocumentManagement'
+import { DocumentRecognition, type PendingApplication } from './DocumentRecognition'
 import { DocumentCard } from './DocumentCard'
 import { MarkdownText } from './MarkdownText'
 import { useSessionState } from './sessionState'
@@ -23,8 +24,9 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
   const [sidebar, setSidebar] = useState(false)
   const sidebarDrag = useRef<{ pointerId: number; x: number; y: number } | null>(null)
   const storageKey = 'volgaask.management.' + (account?.id ?? 'guest')
-  const [savedPage, setPage] = useSessionState<'chat' | 'accounts' | 'kb'>(storageKey + '.page', 'chat')
-  const page = savedPage === 'kb' && account && account.role !== 'User' ? 'kb'
+  const [savedPage, setPage] = useSessionState<'chat' | 'accounts' | 'kb' | 'applications'>(storageKey + '.page', 'chat')
+  const [applications, setApplications] = useState<PendingApplication[]>([])
+  const page = (savedPage === 'kb' || savedPage === 'applications') && account && account.role !== 'User' ? savedPage
     : savedPage === 'accounts' && account?.role === 'Admin' ? 'accounts' : 'chat'
   const [chats, setChats] = useState<Chat[]>([])
   const [deleteTarget, setDeleteTarget] = useState<Chat | null>(null)
@@ -162,21 +164,29 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
           <span>{account.name}<small>{roles[account.role]}</small></span></div>
         <button className="logout-button" aria-label="Выйти" title="Выйти"
           onClick={() => api('auth/logout', post()).then(signedOut).catch(e => setError(e.message))}>
-          <img src={logoutIcon} alt="" />
+          <span className="accent-icon logout-icon" style={{ maskImage: `url(${logoutIcon})` }} aria-hidden="true" />
         </button>
       </div> : <button className="guest-sign-in" type="button" onClick={signIn}>Войти в аккаунт</button>}
       {themeToggle}
     </div></header>
     <div className="layout">{account && sidebar && <aside><button className="new" disabled={loading} onClick={() => open('')}>＋ Новый чат</button>
-      <h2>История</h2><nav>{chats.map(c => <div className="history-item" key={c.id}>
+      {account.role !== 'User' && <div className="workspace-links"><h2>Рабочее пространство</h2>
+        <button aria-current={page === 'chat' ? 'page' : undefined} onClick={() => setPage('chat')}>Чаты</button>
+        <button aria-current={page === 'applications' ? 'page' : undefined} onClick={() => {
+          setPage('applications'); if (window.innerWidth < 760) setSidebar(false)
+        }}>Обработка заявлений</button>
+      </div>}
+      {page === 'chat' && <><h2>История</h2><nav>{chats.map(c => <div className="history-item" key={c.id}>
         <button disabled={loading} className={id === c.id ? 'selected' : ''} onClick={() => open(c.id)}>{c.title}</button>
         <button className="delete-chat" disabled={busy || !!streams[c.id]} aria-label={`Удалить чат «${c.title}»`}
           title="Удалить чат" onClick={() => setDeleteTarget(c)}>×</button>
-      </div>)}</nav>
+      </div>)}</nav></>}
       <div className="tools">
+        {page !== 'chat' && <h2>Управление</h2>}
         {account.role !== 'User' && <button className="management-link" disabled={busy}
           onClick={() => {setPage('kb'); setSidebar(false)}}>
-          <img src={managementIcon} alt="" />Управление
+          <span className="accent-icon management-icon" style={{ maskImage: `url(${managementIcon})` }} aria-hidden="true" />
+          Управление документами
         </button>}
         {account.role === 'Admin' && <button disabled={busy} onClick={() => {setPage('accounts'); setSidebar(false)}}>Пользователи</button>}</div>
       <div className="sidebar-handle" aria-hidden="true"
@@ -199,6 +209,7 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
           if (sidebarDrag.current?.pointerId === event.pointerId) sidebarDrag.current = null
         }} /></aside>}
       {page === 'kb' ? <DocumentManagement storageKey={storageKey} back={() => setPage('chat')} /> :
+        page === 'applications' ? <DocumentRecognition pending={applications} setPending={setApplications} /> :
         page === 'accounts' && account ? <Management account={account} back={() => setPage('chat')} /> :
         <main className="chat" onClick={sidebar ? () => setSidebar(false) : undefined}><section className="conversation">
         {!turns.length && !pending ? <div className="greeting"><Brand showEmblem />
@@ -212,7 +223,7 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
                 if (!account && value === 'document') { signIn(); return }
                 setMode(value); composer.current?.focus()
               }}>
-              <img className="greeting-action-icon" src={icon} alt="" />{label}
+              <span className="accent-icon greeting-action-icon" style={{ maskImage: `url(${icon})` }} aria-hidden="true" />{label}
               {!account && <small>{value === 'document' ? 'Требуется аккаунт' : 'Доступно без регистрации'}</small>}
             </button>)}</div></div> :
           <div className="thread">{[...turns, ...(pending ? [pending] : [])].map((t, i) =>
