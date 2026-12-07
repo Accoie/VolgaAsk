@@ -255,7 +255,7 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
                   onClick={() => { setMode(value); setRevision(null); composer.current?.focus() }}>{icon}</button>)
                   : <small>Гость · история не сохраняется</small>}
               </div>
-              <button className="send" disabled={busy || !draft.trim()} aria-label="Отправить сообщение">↑</button>
+              <button className="send" disabled={busy || !draft.trim()} aria-label="Отправить сообщение" />
             </div>
           </form></div></div></main>}
     </div>

@@ -61,6 +61,23 @@
 .photo-drop { display: grid; place-items: center; align-content: center; gap: 14px; min-height: 240px; padding: 24px;
   border: 1px dashed var(--secondary); border-radius: 14px; text-align: center; }
 .photo-drop.dragging { background: var(--blue-light); border-color: var(--blue); }
+.scan-status { display: grid; justify-items: center; gap: 18px; color: var(--blue); text-align: center; }
+.scan-sheet {
+  position: relative; display: grid; place-items: center; overflow: hidden;
+  width: 70px; height: 90px; border: 1px solid var(--blue-border); border-radius: 10px;
+  background: var(--inset);
+}
+.scan-sheet::before {
+  content: ''; width: 40px; height: 48px; opacity: .24;
+  background: repeating-linear-gradient(to bottom, var(--blue) 0 2px, transparent 2px 12px);
+}
+.scan-line {
+  position: absolute; top: 10px; inset-inline: 5px; height: 2px; border-radius: 2px;
+  background: var(--blue); box-shadow: 0 0 12px var(--blue);
+  animation: scan-document 2s ease-in-out infinite alternate;
+}
+@keyframes scan-document { to { transform: translateY(66px); } }
+@media (prefers-reduced-motion: reduce) { .scan-line { animation: none; transform: translateY(33px); } }
 .application-content .photo-drop > svg { width: 34px; height: 34px; color: var(--secondary); margin-bottom: 4px; }
 .photo-drop button, .attached-photo { padding: 12px 16px; background: var(--inset); border: 1px solid var(--soft-border); border-radius: 10px; }
 .attached-photo { display: flex; align-items: center; gap: 12px; }

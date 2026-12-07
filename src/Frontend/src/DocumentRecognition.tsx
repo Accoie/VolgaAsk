@@ -152,17 +152,22 @@ function PhotoUpload({ onRecognized }: { onRecognized: (photo: File, result: Rec
       onDragOver={e => { e.preventDefault(); if (!busy) setDragging(true) }}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
       onDrop={e => { e.preventDefault(); setDragging(false); choose(e.dataTransfer.files) }}>
-      <Icon name="upload" /><strong>Перетащите фотографию сюда</strong><span>или выберите файл на компьютере</span>
       <input hidden ref={picker} type="file" accept=".jpg,.jpeg,.png" onChange={e => { choose(e.target.files); e.target.value = '' }} />
-      <button onClick={() => picker.current?.click()} disabled={busy}><Icon name="folder" />Выбрать файл</button>
-      <small>JPG, JPEG, PNG · до 12 МБ</small>
+      {busy ? <div className="scan-status" role="status">
+        <div className="scan-sheet" aria-hidden="true"><span className="scan-line" /></div>
+        <strong>Распознаём документ…</strong>
+      </div> : <>
+        <Icon name="upload" /><strong>Перетащите фотографию сюда</strong><span>или выберите файл на компьютере</span>
+        <button onClick={() => picker.current?.click()}><Icon name="folder" />Выбрать файл</button>
+        <small>JPG, JPEG, PNG · до 12 МБ</small>
+      </>}
     </div>
     {photo && <div className="attached-photo"><Icon name="document" /><div><strong>{photo.name}</strong><small>Файл прикреплён</small></div>
       <span className="is-checked" aria-hidden="true">✓</span></div>}
     {error && <p role="alert">{error}</p>}
     <button className="action-primary upload-submit recognize-action" disabled={!photo || busy} onClick={recognize}>
       <span className="recognize-icon" aria-hidden="true" />
-      {busy ? 'Распознаём документ…' : 'Распознать документ'}</button>
+      Распознать документ</button>
   </section>
 }
 
