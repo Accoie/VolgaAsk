@@ -5,6 +5,7 @@ import re
 from snowballstemmer import stemmer
 
 from ..errors import ProviderError
+from ..prompts.dialog import TEMPLATE_SELECTION
 from llm.base import BaseLLMProvider
 from .schemas import TemplateChoice
 
@@ -17,15 +18,14 @@ class TemplateResolver:
         self.registry = registry
         self.provider = provider
 
-    def resolve(self, message: str) -> TemplateChoice | None:
-        """Выбирает один подходящий шаблон для запроса."""
-        templates = self.registry.list_templates()
-        if not templates or not message.strip():
-            return None
-        matches = self.match(message, templates)
-        if len(matches) == 1:
-            return matches[0]
-        return self._ask_model(message, matches or templates)
+    def select_template(
+        self, message: str, suggested: TemplateChoice | None = None
+    ) -> tuple[TemplateChoice | None, str]:
+        """За один запрос получает выбранный шаблон и реплику."""
+        templates = [suggested] if suggested else self.registry.list_templates()
+        matches = self.match(message, templates) if not suggested else templates
+        candidates = (matches or templates) if message.strip() or suggested else []
+        return self._ask_model(message, candidates, fixed=len(matches) == 1)
 
     @staticmethod
     def match(message: str, templates: list[TemplateChoice]) -> list[TemplateChoice]:
@@ -48,26 +48,26 @@ class TemplateResolver:
         words = re.findall(r"\w+", text.casefold().replace("ё", "е"))
         return " " + " ".join(stem.stemWords(words)) + " "
 
-    def _ask_model(self, message: str, templates: list[TemplateChoice]) -> TemplateChoice | None:
+    def _ask_model(
+        self, message: str, templates: list[TemplateChoice], *, fixed: bool
+    ) -> tuple[TemplateChoice | None, str]:
         """Просит модель выбрать один документ из переданного каталога."""
         catalog = [item.model_dump(include={"id", "title", "description", "aliases"}) for item in templates]
         by_id = {item.id: item for item in templates}
+        allowed_ids = list(by_id) if fixed else [*by_id, None]
         schema = {
             "type": "object",
-            "properties": {"template_id": {"enum": [*by_id, None]}},
-            "required": ["template_id"],
+            "properties": {"template_id": {"enum": allowed_ids}, "reply": {"type": "string", "minLength": 1}},
+            "required": ["template_id", "reply"],
             "additionalProperties": False,
         }
-        instruction = (
-            "Выбери один наиболее подходящий документ из каталога по смыслу запроса. "
-            "Верни его идентификатор в template_id. Если подходящего документа нет, верни null. Каталог: "
-            + json.dumps(catalog, ensure_ascii=False)
-        )
-        result = self.provider.request_json(instruction, message, schema)
+        context = json.dumps({"catalog": catalog, "message": message, "fixed": fixed}, ensure_ascii=False)
+        result = self.provider.request_json(TEMPLATE_SELECTION, context, schema)
         template_id = result.get("template_id")
-        if template_id is None and "template_id" in result:
-            return None
-        if isinstance(template_id, str) and template_id in by_id:
-            return by_id[template_id]
+        reply = result.get("reply")
+        known_template = isinstance(template_id, str) and template_id in by_id
+        no_match = not fixed and template_id is None and "template_id" in result
+        if (known_template or no_match) and isinstance(reply, str) and reply.strip():
+            return by_id.get(template_id) if isinstance(template_id, str) else None, reply.strip()
         logger.warning("Ответ модели содержит некорректный идентификатор шаблона")
         raise ProviderError("Модель не смогла выбрать документ. Уточни запрос.")

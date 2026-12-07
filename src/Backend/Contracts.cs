@@ -9,10 +9,12 @@ public record Registration(string Login, string Name, string Password);
 public record CreateAccount(string Login, string Name, string Password, [Required] Role? Role);
 public record ChangeRole([Required] Role? Role);
 public record GuestQuestion([Required, MaxLength(4000)] string Question);
+public enum ChatMode { Auto, Document, Question, Revise }
+public enum ChatChoice { Document, Question }
 public record Ask([Required, MaxLength(4000)] string Question,
-    [RegularExpression("^(auto|document|question)$")] string Mode = "auto",
+    ChatMode Mode = ChatMode.Auto,
     Guid? ReviseFile = null,
-    [RegularExpression("^(document|question)$")] string? Choice = null);
+    ChatChoice? Choice = null);
 public record ChatTurn(long Id, Guid ChatId, string Question, string Answer, Guid? FileId,
     string? DocumentTitle, string? Preview, string? Report, bool AwaitingConfirmation, bool AwaitingIntent);
 public record AccountInfo(Guid Id, string Login, string Name, Role Role);

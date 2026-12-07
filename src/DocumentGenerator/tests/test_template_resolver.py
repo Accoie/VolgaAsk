@@ -16,18 +16,21 @@ def templates():
     ]
 
 
-def test_unique_local_match_skips_model(templates):
+def test_unique_local_match_gets_offer_in_one_call(templates):
     # Arrange
     registry = Mock()
     registry.list_templates.return_value = templates
     provider = Mock()
+    provider.request_json.return_value = {"template_id": "refund", "reply": "Оформляем возврат?"}
 
     # Act
-    selected = TemplateResolver(registry, provider).resolve("Нужен возврат средств")
+    selected, reply = TemplateResolver(registry, provider).select_template("Нужен возврат средств")
 
     # Assert
     assert selected == templates[2]
-    provider.request_json.assert_not_called()
+    assert reply == "Оформляем возврат?"
+    provider.request_json.assert_called_once()
+    assert provider.request_json.call_args.args[2]["properties"]["template_id"]["enum"] == ["refund"]
 
 
 def test_ambiguous_local_match_asks_model_for_one_template(templates):
@@ -35,16 +38,17 @@ def test_ambiguous_local_match_asks_model_for_one_template(templates):
     registry = Mock()
     registry.list_templates.return_value = templates
     provider = Mock()
-    provider.request_json.return_value = {"template_id": "annual_leave"}
+    provider.request_json.return_value = {"template_id": "annual_leave", "reply": "Оформляем ежегодный отпуск?"}
 
     # Act
-    selected = TemplateResolver(registry, provider).resolve("Оформи отпуск для сотрудника")
+    selected, reply = TemplateResolver(registry, provider).select_template("Оформи отпуск для сотрудника")
 
     # Assert
     assert selected == templates[1]
     schema = provider.request_json.call_args.args[2]
-    assert schema["required"] == ["template_id"]
-    assert schema["properties"] == {"template_id": {"enum": ["study_leave", "annual_leave", None]}}
+    assert reply == "Оформляем ежегодный отпуск?"
+    assert schema["required"] == ["template_id", "reply"]
+    assert schema["properties"]["template_id"]["enum"] == ["study_leave", "annual_leave", None]
 
 
 def test_model_can_report_no_matching_template(templates):
@@ -52,10 +56,11 @@ def test_model_can_report_no_matching_template(templates):
     registry = Mock()
     registry.list_templates.return_value = templates
     provider = Mock()
-    provider.request_json.return_value = {"template_id": None}
+    provider.request_json.return_value = {"template_id": None, "reply": "Уточни документ."}
 
     # Act & Assert
-    assert TemplateResolver(registry, provider).resolve("Нужно заявление на зачисление") is None
+    result = TemplateResolver(registry, provider).select_template("Нужно заявление на зачисление")
+    assert result == (None, "Уточни документ.")
 
 
 def test_model_cannot_select_an_unknown_template(templates):
@@ -67,4 +72,4 @@ def test_model_cannot_select_an_unknown_template(templates):
 
     # Act & Assert
     with pytest.raises(ProviderError):
-        TemplateResolver(registry, provider).resolve("Нужно заявление на зачисление")
+        TemplateResolver(registry, provider).select_template("Нужно заявление на зачисление")

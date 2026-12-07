@@ -28,9 +28,6 @@ api = [
 ]
 test = ["pytest>=8,<10"]
 
-[project.scripts]
-volgaask-document = "document_generator.cli:main"
-
 [tool.pytest.ini_options]
 addopts = "-p no:cacheprovider"
 

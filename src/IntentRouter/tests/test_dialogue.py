@@ -6,7 +6,19 @@ import pytest
 from intent_router.intent import intent
 from intent_router.model import ModelUnavailable
 from intent_router.router import IntentRouter
-from intent_router.state import Draft, Message, PublishedTemplate
+from intent_router.state import ChatChoice, Draft, Message, PublishedTemplate
+
+
+def test_legacy_dialog_state_is_serialized_with_canonical_name():
+    # Arrange
+    old_document = {"state": "TEMPLATE_SUGGESTED", "template_id": "leave"}
+
+    # Act
+    draft = Draft.load({"document": old_document})
+
+    # Assert
+    assert draft.save()["document"]["state"] == "AWAITING_TEMPLATE_CONFIRMATION"
+    assert old_document["state"] == "TEMPLATE_SUGGESTED"
 
 
 CATALOG = [PublishedTemplate("leave", "Заявление на отпуск", "", ["отпуск"])]
@@ -49,7 +61,7 @@ def test_choice_after_model_failure_preserves_topic():
 
     router = IntentRouter(lambda: CATALOG, unavailable, unavailable)
     pending = router.route(Message("Порядок перевода", Draft()))
-    chosen = router.route(Message("Получить справочный ответ", Draft.load(pending.draft), choice="question"))
+    chosen = router.route(Message("Получить справочный ответ", Draft.load(pending.draft), choice=ChatChoice.QUESTION))
     assert chosen.rag_query == "Порядок перевода"
     assert chosen.draft is None
 
@@ -57,7 +69,7 @@ def test_choice_after_model_failure_preserves_topic():
 def test_request_for_a_different_document_replaces_previous_draft():
     # Arrange
     original = Draft({"state": "TEMPLATE_SUGGESTED", "template_id": "refund"})
-    suggested = {"state": "TEMPLATE_SUGGESTED", "template_id": "leave"}
+    suggested = {"state": "AWAITING_TEMPLATE_CONFIRMATION", "template_id": "leave"}
     answer = "Я нашёл документ «Заявление на отпуск». Заполнить его?"
     advance = Mock(return_value={"state": "TEMPLATE_SUGGESTED", "session": suggested, "answer": answer})
     predict = Mock(side_effect=[{"answer": "other"}, {"intent": "document", "template_id": "leave"}])

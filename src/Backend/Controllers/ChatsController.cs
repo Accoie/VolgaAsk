@@ -70,6 +70,8 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
     [ProducesResponseType(typeof(string), 200)]
     public async Task<IActionResult> Send(Guid id, Ask input, CancellationToken ct)
     {
+        if (input.Mode == ChatMode.Revise && !input.ReviseFile.HasValue)
+            return BadRequest("Укажи документ для правки.");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (!await TryLockChat(id, ct))
             return Conflict();
@@ -90,7 +92,7 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
                 .Select(t => t.Revision).SingleOrDefaultAsync(ct);
             if (saved == null) return NotFound();
             draft = saved;
-            input = input with { Mode = "revise" };
+            input = input with { Mode = ChatMode.Revise };
         }
         PrepareStream();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -99,13 +101,13 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
         var committed = false;
         try
         {
-            var previous = input.Mode == "auto" && !awaitingIntent
+            var previous = input.Mode == ChatMode.Auto && !awaitingIntent
                 ? await db.Turns.Where(t => t.ChatId == id && t.FileId != null).OrderByDescending(t => t.Id)
                     .Select(t => t.Revision).FirstOrDefaultAsync(ct) : null;
             var route = await documents.Route(question, draft, input.Mode, previous, chat.RecentHistory(), input.Choice, timeout.Token);
             var step = route.Document;
             var answer = route.RagQuery is { } query ? await StreamAnswer(query, chat.RecentHistory(), timeout.Token) : route.Answer!;
-            if (step?.State == "REVIEW")
+            if (step?.State == DialogState.AwaitingGenerationConfirmation)
                 answer += "\n\nПосле подтверждения обезличенная копия пройдёт проверку в GigaChat.";
             if (step?.File is { } file)
             {

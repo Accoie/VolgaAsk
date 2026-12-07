@@ -1,10 +1,20 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace VolgaAsk;
 
 public record GeneratedFile(string Title, byte[] Content, string Preview);
-public record DocumentStep(string Answer, JsonElement Session, string State, GeneratedFile? File);
+public enum DialogState
+{
+    AwaitingDocument,
+    AwaitingTemplateConfirmation,
+    CollectingData,
+    AwaitingGenerationConfirmation,
+    Generated,
+    Cancelled
+}
+public record DocumentStep(string Answer, JsonElement Session, DialogState State, GeneratedFile? File);
 public record ChatRoute(JsonElement? Draft, string? Answer, string? RagQuery, DocumentStep? Document);
 public record ReviewReport(string Report);
 public record ReviewFailure(string Detail);
@@ -13,16 +23,25 @@ public record ReviewPermission(bool AllowExternal);
 
 public sealed class Documents(IHttpClientFactory clients)
 {
-    public async Task<ChatRoute> Route(string question, string? draft, string mode, string? previous, string history,
-        string? choice, CancellationToken ct)
+    internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters =
+        {
+            new JsonStringEnumConverter<DialogState>(JsonNamingPolicy.SnakeCaseUpper, allowIntegerValues: false),
+            new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false)
+        }
+    };
+
+    public async Task<ChatRoute> Route(string question, string? draft, ChatMode mode, string? previous, string history,
+        ChatChoice? choice, CancellationToken ct)
     {
         var state = draft == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(draft);
         var last = previous == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(previous);
         using var client = clients.CreateClient("intent-router");
         using var response = await client.PostAsJsonAsync("chat-route",
-            new { question, draft = state, mode, previous = last, history, choice }, ct);
+            new { question, draft = state, mode, previous = last, history, choice }, JsonOptions, ct);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<ChatRoute>(ct)
+        return await response.Content.ReadFromJsonAsync<ChatRoute>(JsonOptions, ct)
             ?? throw new InvalidOperationException("Модуль маршрутизации не вернул результат.");
     }
 

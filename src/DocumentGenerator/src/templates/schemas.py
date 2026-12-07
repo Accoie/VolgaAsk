@@ -1,12 +1,21 @@
 import re
-from typing import Annotated, Literal, Self
+from enum import StrEnum
+from typing import Annotated, Self
 
 from pydantic import AliasChoices, BaseModel, Field, StringConstraints, model_validator
 
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 FieldValue = str | int | bool
-FieldType = Literal["string", "date", "integer", "boolean", "choice", "enum"]
+
+
+class FieldType(StrEnum):
+    STRING = "string"
+    DATE = "date"
+    INTEGER = "integer"
+    BOOLEAN = "boolean"
+    CHOICE = "choice"
+    ENUM = "enum"
 
 
 class Bounds(BaseModel):
@@ -42,7 +51,7 @@ class TemplateField(BaseModel):
     def check_options(self) -> Self:
         """Проверяет варианты выбора."""
         options = {value.casefold() for value in self.options}
-        if self.type in {"enum", "choice"} and not options:
+        if self.type in {FieldType.ENUM, FieldType.CHOICE} and not options:
             raise ValueError("Для поля выбора нужны варианты")
         if len(options) != len(self.options):
             raise ValueError("Варианты выбора повторяются")

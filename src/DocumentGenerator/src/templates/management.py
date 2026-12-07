@@ -58,7 +58,7 @@ def remove(key: str):
 @router.post("/components")
 def add_component(data: ComponentInput):
     """Добавляет поле в общую библиотеку."""
-    definition = field_definition({"key": "new_component", "type": "string"}, data)
+    definition = field_definition({"key": "new_component", "type": FieldType.STRING}, data)
     with sessions().begin() as db:
         return store.create_component(db, {k: v for k, v in definition.items() if k != "key"})
 
@@ -95,7 +95,7 @@ def field_definition(previous, data):
         field = TemplateField.model_validate(values)
         if field.default is not None:
             try:
-                FieldValidator.validate(field, field.default)
+                FieldValidator.validate_default(field)
             except FieldError:
                 field.default = None
         return field.model_dump()

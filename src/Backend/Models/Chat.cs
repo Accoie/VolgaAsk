@@ -47,7 +47,7 @@ public sealed class Turn
 
     public void RecordStep(DocumentStep step, Guid? fileId)
     {
-        AwaitingConfirmation = step.State == "REVIEW";
+        AwaitingConfirmation = step.State == DialogState.AwaitingGenerationConfirmation;
         FileId = fileId;
         DocumentTitle = step.File?.Title;
         Preview = step.File?.Preview;

@@ -1,21 +1,19 @@
-from typing import Literal
-
 import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from llm.volgatech import VolgatechError
 
 from .router import IntentRouter
-from .state import Draft, Message
+from .state import ChatChoice, ChatMode, Draft, Message
 
 
 class RouteRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     draft: dict | None = None
-    mode: Literal["auto", "document", "question", "revise"] = "auto"
+    mode: ChatMode = ChatMode.AUTO
     previous: dict | None = None
     history: str = ""
-    choice: Literal["document", "question"] | None = None
+    choice: ChatChoice | None = None
 
 
 def create_api(router: IntentRouter) -> APIRouter:

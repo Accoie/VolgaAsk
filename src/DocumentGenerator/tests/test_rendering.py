@@ -1,4 +1,5 @@
 import re
+from io import BytesIO
 from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -41,10 +42,10 @@ VALUES = {
 }
 
 
-def read_paragraphs(path: Path) -> dict[str, list[str]]:
+def read_paragraphs(content: bytes) -> dict[str, list[str]]:
     """Читает текст основного документа и колонтитулов."""
     parts = {}
-    with ZipFile(path) as document:
+    with ZipFile(BytesIO(content)) as document:
         for name in document.namelist():
             if not re.fullmatch(r"word/(?:document|header\d+|footer\d+)\.xml", name):
                 continue
@@ -57,7 +58,7 @@ def read_paragraphs(path: Path) -> dict[str, list[str]]:
 
 
 @pytest.mark.parametrize("template_id", TEMPLATE_IDS)
-def test_renders_template(template_id: str, tmp_path: Path) -> None:
+def test_renders_template(template_id: str) -> None:
     """Проверяет значения на местах маркеров и постоянный текст."""
     template_dir = TEST_TEMPLATES / template_id
     source = template_dir / "template.docx"
@@ -68,7 +69,7 @@ def test_renders_template(template_id: str, tmp_path: Path) -> None:
     marker = re.compile(r"\{\{\s*(\w+)\s*\}\}")
     expected = {
         part: [marker.sub(lambda match: str(expected_values[match[1]]), text) for text in paragraphs]
-        for part, paragraphs in read_paragraphs(source).items()
+        for part, paragraphs in read_paragraphs(template.content).items()
     }
-    output = DocumentRenderer(tmp_path).render(template, values)
+    output = DocumentRenderer().render(template, values)
     assert read_paragraphs(output) == expected

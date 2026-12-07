@@ -6,14 +6,15 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace VolgaAsk;
 
+public enum FieldType { String, Date, Integer, Boolean, Choice, Enum }
 public sealed record TemplateComponent([Required, MaxLength(160)] string Label, bool Required = true,
-    [MaxLength(500)] string? Question = null, string? Type = null, string[]? Options = null,
+    [MaxLength(500)] string? Question = null, FieldType? Type = null, string[]? Options = null,
     ComponentBounds? Constraints = null);
 public sealed record ParagraphEdit(int Paragraph, int Start, int End, string? Component, string Text = "",
     bool DeleteParagraph = false);
 public sealed record ComponentBounds(int? Min, int? Max, string? Pattern);
 public sealed record TemplateFieldSettings(string Key, string Label, bool Required, string? Question,
-    string? Type = null, string[]? Options = null, ComponentBounds? Constraints = null);
+    FieldType? Type = null, string[]? Options = null, ComponentBounds? Constraints = null);
 public sealed record TemplateChanges([Required, MaxLength(500)] string Title, int Revision,
     [Required, MaxLength(2000)] List<ParagraphEdit> Edits,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<TemplateFieldSettings>? Fields = null);
@@ -84,7 +85,7 @@ public sealed class TemplatesController(IHttpClientFactory clients) : Controller
     {
         using var client = clients.CreateClient(service);
         using var request = new HttpRequestMessage(method ?? HttpMethod.Get, path);
-        if (body is not null) request.Content = body as HttpContent ?? JsonContent.Create(body);
+        if (body is not null) request.Content = body as HttpContent ?? JsonContent.Create(body, options: Documents.JsonOptions);
         using var response = await client.SendAsync(request, ct);
         if (!response.IsSuccessStatusCode)
         {

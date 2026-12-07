@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 from llm.base import BaseLLMProvider
 from pydantic import ValidationError
@@ -20,6 +21,7 @@ class DialogAgent:
         context = {
             "document": template.title,
             "state": session.state,
+            "today": date.today().isoformat(),
             "fields": [field.model_dump() for field in template.fields],
             "values": session.values,
             "missing": [field.key for field in template.fields if field.required and field.key not in session.values],

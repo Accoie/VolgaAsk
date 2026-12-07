@@ -1,9 +1,9 @@
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-from .intent import Intent, intent
+from .intent import Intent, IntentAction, intent
 from .model import Predictor
-from .state import Draft, Message, PublishedTemplate
+from .state import ChatMode, DocumentState, Draft, GeneratorMode, Message, PublishedTemplate
 
 
 @dataclass(frozen=True)
@@ -16,7 +16,7 @@ class Route:
 
 class IntentRouter:
     def __init__(self, catalog: Callable[[], list[PublishedTemplate]],
-                 advance: Callable[[str, dict | None, str, str | None], dict], predict: Predictor):
+                 advance: Callable[[str, dict | None, GeneratorMode, str | None], dict], predict: Predictor):
         self.catalog = catalog
         self.advance = advance
         self.predict = predict
@@ -24,50 +24,50 @@ class IntentRouter:
     def route(self, request: Message) -> Route:
         """Выбирает сценарий и передаёт запрос подходящему обработчику."""
         draft = request.session
-        if request.mode == "revise":
-            return self.fill(request.question, draft, "revise")
-        selected = request.choice or request.mode
-        if draft.routing_question and selected in {"question", "document"}:
+        if request.mode == ChatMode.REVISE:
+            return self.fill(request.question, draft, GeneratorMode.REVISE)
+        selected = ChatMode(request.choice) if request.choice else request.mode
+        if draft.routing_question and selected in {ChatMode.QUESTION, ChatMode.DOCUMENT}:
             return self.resolve_routing_question(request, selected)
-        if selected == "question":
+        if selected == ChatMode.QUESTION:
             return self.question(draft, request.question)
-        if selected == "document":
-            return self.fill(request.question, draft, "continue" if draft.document else "start")
+        if selected == ChatMode.DOCUMENT:
+            return self.fill(request.question, draft, GeneratorMode.CONTINUE if draft.document else GeneratorMode.START)
         decision = intent(request, self.catalog(), self.predict)
         query = request.question
-        if decision.mode in {"question", "document"}:
+        if decision.mode in {IntentAction.QUESTION, IntentAction.DOCUMENT}:
             query = limit_query(draft.routing_question or decision.topic, query)
         return self.execute(decision, query, draft, request.previous)
 
-    def resolve_routing_question(self, request: Message, selected: str) -> Route:
+    def resolve_routing_question(self, request: Message, selected: ChatMode) -> Route:
         """Применяет выбор пользователя к сохранённой теме."""
         draft = request.session
         query = draft.routing_question
         if not request.choice:
             query = limit_query(query, request.question)
-        continues_draft = selected == "document" and bool(draft.document) and not draft.paused
+        continues_draft = selected == ChatMode.DOCUMENT and bool(draft.document) and not draft.paused
         if continues_draft:
-            return self.fill(query, draft, "continue")
-        return self.execute(Intent(selected), query, draft, request.previous)
+            return self.fill(query, draft, GeneratorMode.CONTINUE)
+        return self.execute(Intent(IntentAction(selected.value)), query, draft, request.previous)
 
     def execute(self, decision: Intent, question: str, draft: Draft, previous: dict | None) -> Route:
         """Применяет решение и сохраняет состояние разговора."""
         template_id = decision.suggested.id if decision.suggested else None
         match decision.mode:
-            case "question":
+            case IntentAction.QUESTION:
                 return self.question(draft, question)
-            case "cancel":
+            case IntentAction.CANCEL:
                 return self.cancel()
-            case "pause":
+            case IntentAction.PAUSE:
                 return self.pause(draft)
-            case "resume":
+            case IntentAction.RESUME:
                 return self.resume(draft)
-            case "continue":
-                return self.fill(question, draft, "continue", template_id)
-            case "document":
+            case IntentAction.CONTINUE:
+                return self.fill(question, draft, GeneratorMode.CONTINUE, template_id)
+            case IntentAction.DOCUMENT:
                 return self.start_document(question, draft, template_id)
-            case "revise" if previous:
-                return self.fill(question, Draft.load(previous), "revise")
+            case IntentAction.REVISE if previous:
+                return self.fill(question, Draft.load(previous), GeneratorMode.REVISE)
             case _:
                 return self.wait_for_choice(draft, question)
 
@@ -75,17 +75,18 @@ class IntentRouter:
         """Открывает нужный шаблон и возвращает черновик при неудачном поиске."""
         if draft.template_id and draft.template_id == template_id:
             return self.resume(draft)
-        result = self.fill(question, Draft(), "start", template_id)
+        result = self.fill(question, Draft(), GeneratorMode.START, template_id)
         started = Draft.load(result.draft)
-        if draft.template_id and started.state == "IDLE":
+        if draft.template_id and started.state == DocumentState.AWAITING_DOCUMENT:
             return Route(replace(draft, routing_question="").save(), result.answer)
         return result
 
-    def fill(self, question: str, draft: Draft, mode: str, template_id: str | None = None) -> Route:
+    def fill(self, question: str, draft: Draft, mode: GeneratorMode, template_id: str | None = None) -> Route:
         """Передаёт оформительскую реплику генератору."""
         step = self.advance(question, draft.document, mode, template_id)
-        updated = Draft() if step["state"] in {"CANCELLED", "GENERATED"} else Draft(step["session"])
-        return Route(updated.save(), step["answer"], document=step)
+        state = DocumentState(step["state"])
+        updated = Draft() if state in {DocumentState.CANCELLED, DocumentState.GENERATED} else Draft.load(step["session"])
+        return Route(updated.save(), step["answer"], document={**step, "state": state})
 
     @staticmethod
     def cancel() -> Route:

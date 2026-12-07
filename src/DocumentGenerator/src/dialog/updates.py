@@ -2,7 +2,7 @@ import re
 
 from ..errors import FieldError, ProviderError
 from ..rendering.validator import FieldValidator
-from ..templates.schemas import DocumentTemplate, FieldValue, TemplateField
+from ..templates.schemas import DocumentTemplate, FieldType, FieldValue, TemplateField
 from . import messages
 from .schemas import DialogDecision, Replacement
 
@@ -17,9 +17,15 @@ def validated_updates(
         proposals[edit.key] = replace_fragment(values.get(edit.key), edit, sources)
 
     unknown_fields = proposals.keys() - fields.keys()
-    unquoted_values = any(not quoted(value, sources) for value in decision.updates.values())
-    if unknown_fields or unquoted_values:
+    if unknown_fields:
         raise ProviderError(messages.UNVERIFIED_UPDATE)
+    for key, value in decision.updates.items():
+        field = fields[key]
+        can_normalize = field.type != FieldType.STRING or bool(field.options)
+        if isinstance(value, str) and quoted(value, sources):
+            continue
+        if not can_normalize or not quoted(decision.evidence.get(key, ""), sources):
+            raise ProviderError(messages.UNVERIFIED_UPDATE)
     return validate_fields(fields, proposals)
 
 
@@ -46,7 +52,7 @@ def fragment_pattern(value: str) -> str:
 
 
 def validate_fields(
-    fields: dict[str, TemplateField], proposals: dict[str, str]
+    fields: dict[str, TemplateField], proposals: dict[str, FieldValue]
 ) -> tuple[dict[str, FieldValue], list[str]]:
     """Проверяет значения по ограничениям полей шаблона."""
     updates: dict[str, FieldValue] = {}

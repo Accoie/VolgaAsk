@@ -1,26 +1,38 @@
 import json
 from dataclasses import dataclass
+from enum import StrEnum
 
 from .model import ModelUnavailable, Predictor
-from .state import Message, PublishedTemplate
+from .state import DocumentState, Message, PublishedTemplate
+
+
+class IntentAction(StrEnum):
+    QUESTION = "question"
+    DOCUMENT = "document"
+    CLARIFY = "clarify"
+    CONTINUE = "continue"
+    CANCEL = "cancel"
+    PAUSE = "pause"
+    RESUME = "resume"
+    REVISE = "revise"
 
 
 @dataclass(frozen=True)
 class Intent:
-    mode: str
+    mode: IntentAction
     suggested: PublishedTemplate | None = None
     topic: str = ""
 
 
 ACTION_DESCRIPTIONS = {
-    "question": "Нужен ответ словами. Сюда входят вопросы о фактах, возражения, уточнения и вопросы о порядке оформления.",
-    "document": "Просит начать оформление документа для себя или переключиться на другой шаблон. Само предложение ассистента не считается просьбой.",
-    "clarify": "Одинаково возможны запрос информации и создание файла. Например, указано только название услуги.",
-    "continue": "Принимает предложение, отвечает на вопрос о поле, исправляет или подтверждает данные черновика.",
-    "cancel": "Отказывается от предложения оформить документ, прекращает заполнение или отказывается от обоих сценариев.",
-    "pause": "Хочет пока перейти к обычному чату, но ещё не задал вопрос.",
-    "resume": "Просит вернуться к отложенному заполнению.",
-    "revise": "Просит исправить уже созданный файл.",
+    IntentAction.QUESTION: "Нужен ответ словами. Сюда входят вопросы о фактах, возражения, уточнения и вопросы о порядке оформления.",
+    IntentAction.DOCUMENT: "Просит начать оформление документа для себя или переключиться на другой шаблон. Само предложение ассистента не считается просьбой.",
+    IntentAction.CLARIFY: "Одинаково возможны запрос информации и создание файла. Например, указано только название услуги.",
+    IntentAction.CONTINUE: "Принимает предложение, отвечает на вопрос о поле, исправляет или подтверждает данные черновика.",
+    IntentAction.CANCEL: "Отказывается от предложения оформить документ, прекращает заполнение или отказывается от обоих сценариев.",
+    IntentAction.PAUSE: "Хочет пока перейти к обычному чату, но ещё не задал вопрос.",
+    IntentAction.RESUME: "Просит вернуться к отложенному заполнению.",
+    IntentAction.REVISE: "Просит исправить уже созданный файл.",
 }
 
 INSTRUCTION = """Выбери действие для последней реплики пользователя в чате.
@@ -53,23 +65,23 @@ def intent(request: Message, catalog: list[PublishedTemplate], predict: Predicto
         fields.update(template_id={"enum": [None, *(item.id for item in catalog)]}, topic={"type": "string"})
         result = predict(instruction, context, response_schema(fields))
     except ModelUnavailable:
-        return Intent("clarify")
+        return Intent(IntentAction.CLARIFY)
     mode = result.get("intent")
-    return decision(mode, result, request, catalog) if mode in actions else Intent("clarify")
+    return decision(IntentAction(mode), result, request, catalog) if mode in actions else Intent(IntentAction.CLARIFY)
 
 
-def available_actions(request: Message) -> list[str]:
+def available_actions(request: Message) -> list[IntentAction]:
     """Ограничивает действия состоянием диалога."""
     draft = request.session
-    actions = ["question", "document", "clarify"]
+    actions = [IntentAction.QUESTION, IntentAction.DOCUMENT, IntentAction.CLARIFY]
     if draft.document or draft.routing_question:
-        actions.append("cancel")
+        actions.append(IntentAction.CANCEL)
     if draft.document:
-        actions.extend(["pause", "continue"])
+        actions.extend([IntentAction.PAUSE, IntentAction.CONTINUE])
         if draft.paused:
-            actions.append("resume")
+            actions.append(IntentAction.RESUME)
     if request.previous:
-        actions.append("revise")
+        actions.append(IntentAction.REVISE)
     return actions
 
 
@@ -102,7 +114,7 @@ def conversation_request(previous: dict | None) -> tuple[str, dict]:
     return instruction, fields
 
 
-def draft_request(actions: list[str]) -> tuple[str, dict]:
+def draft_request(actions: list[IntentAction]) -> tuple[str, dict]:
     """Описывает модели доступные переходы из текущего шага."""
     descriptions = "\n".join(f"{key} — {ACTION_DESCRIPTIONS[key]}" for key in actions)
     instruction = (
@@ -114,25 +126,25 @@ def draft_request(actions: list[str]) -> tuple[str, dict]:
     return instruction, {"document_phrase": {"type": "string"}, "intent": {"enum": actions}}
 
 
-def conversation_mode(result: dict) -> str:
+def conversation_mode(result: dict) -> IntentAction:
     """Выбирает действие по ожидаемому результату обращения."""
     if result.get("просит_исправить") is True:
-        return "revise"
+        return IntentAction.REVISE
     match result.get("запрашивает_информацию"), result.get("просит_оформить"):
-        case True, False: return "question"
-        case False, True: return "document"
-        case _: return "clarify"
+        case True, False: return IntentAction.QUESTION
+        case False, True: return IntentAction.DOCUMENT
+        case _: return IntentAction.CLARIFY
 
 
-def subject(mode: str, catalog: list[PublishedTemplate], context: str, predict: Predictor) -> dict:
+def subject(mode: IntentAction, catalog: list[PublishedTemplate], context: str, predict: Predictor) -> dict:
     """Уточняет предмет запроса после выбора цели."""
-    if mode == "document":
+    if mode == IntentAction.DOCUMENT:
         instruction = "Пользователь просит создать файл. Выбери template_id по последней реплике и истории. Если подходящий шаблон неясен, верни null."
         fields = {"template_id": {"enum": [None, *(item.id for item in catalog)]}}
     else:
         instruction = "В topic скопируй короткую фразу из истории, которая нужна для понимания последней реплики. Если вопрос самостоятельный, оставь строку пустой."
         fields = {"topic": {"type": "string"}}
-        if mode == "clarify":
+        if mode == IntentAction.CLARIFY:
             instruction += (" Есть ли в реплике пользователя основания предложить оформление документа? "
                             "При упоминании услуги или бланка без указания цели — да. "
                             "Когда обсуждают достоверность предыдущего ответа — нет.")
@@ -150,34 +162,34 @@ def conversation(request: Message, catalog: list[PublishedTemplate], context: st
     instruction, fields = conversation_request(request.previous)
     result = predict(instruction, context, response_schema(fields))
     mode = conversation_mode(result)
-    if mode == "revise" or (mode == "question" and not request.history):
+    if mode == IntentAction.REVISE or (mode == IntentAction.QUESTION and not request.history):
         return Intent(mode)
     try:
         details = subject(mode, catalog, context, predict)
     except ModelUnavailable:
         return Intent(mode)
-    if mode == "clarify" and details.get("возможно_оформление") is False:
-        mode = "question"
+    if mode == IntentAction.CLARIFY and details.get("возможно_оформление") is False:
+        mode = IntentAction.QUESTION
     return decision(mode, details, request, catalog)
 
 
-def decision(mode: str, result: dict, request: Message, catalog: list[PublishedTemplate]) -> Intent:
+def decision(mode: IntentAction, result: dict, request: Message, catalog: list[PublishedTemplate]) -> Intent:
     """Сверяет шаблон с каталогом и цитату с историей."""
     template = next((item for item in catalog if item.id == result.get("template_id")), None)
     topic = result.get("topic")
-    if mode != "question" or not isinstance(topic, str) or topic not in request.history[-6000:]:
+    if mode != IntentAction.QUESTION or not isinstance(topic, str) or topic not in request.history[-6000:]:
         topic = ""
-    return Intent(mode, template if mode == "document" else None, topic[:160])
+    return Intent(mode, template if mode == IntentAction.DOCUMENT else None, topic[:160])
 
 
 def offer_reply(request: Message, predict: Predictor) -> Intent | None:
     """Связывает ответ с текущим предложением заполнить бланк."""
     draft = request.session
-    if draft.state != "TEMPLATE_SUGGESTED" or draft.paused or draft.routing_question:
+    if draft.state != DocumentState.AWAITING_TEMPLATE_CONFIRMATION or draft.paused or draft.routing_question:
         return None
     instruction = ("Пользователю только что предложили заполнить бланк. Принимает ли он предложение? "
                    "accept — согласился. decline — отказался. other — задаёт вопрос, просит другой бланк, "
                    "сообщает дополнительные сведения или ещё не решил.")
     content = json.dumps({"предложение": draft.message, "ответ пользователя": request.question}, ensure_ascii=False)
     result = predict(instruction, content, response_schema({"answer": {"enum": ["accept", "decline", "other"]}}))
-    return {"accept": Intent("continue"), "decline": Intent("cancel")}.get(result.get("answer"))
+    return {"accept": Intent(IntentAction.CONTINUE), "decline": Intent(IntentAction.CANCEL)}.get(result.get("answer"))

@@ -1,7 +1,4 @@
 import logging
-from pathlib import Path
-from tempfile import NamedTemporaryFile
-from uuid import uuid4
 
 from ..errors import DocumentError
 from ..templates.schemas import DocumentTemplate, FieldValue
@@ -12,33 +9,15 @@ logger = logging.getLogger(__name__)
 
 
 class DocumentRenderer:
-    def __init__(self, output_dir: Path):
-        """Задаёт папку готовых документов."""
-        self.output_dir = output_dir
-
-    def render(self, template: DocumentTemplate, values: dict[str, FieldValue]) -> Path:
-        """Заполняет бланк и возвращает путь к файлу."""
+    def render(self, template: DocumentTemplate, values: dict[str, FieldValue]) -> bytes:
+        """Заполняет бланк и возвращает готовый DOCX."""
         context = FieldValidator.context(template, values)
-        target = self.output_dir / f"{template.id}_{uuid4().hex}.docx"
         try:
             if template.content is None:
                 raise ValueError("Шаблон не содержит DOCX.")
             form = WordForm(template.content)
             form.fill(context, {field.key: field.caption for field in template.fields})
-            self._save_bytes(form.serialize(), target)
+            return form.serialize()
         except Exception as error:
             logger.error("Ошибка рендеринга %s: %s", template.id, type(error).__name__)
-            raise DocumentError("Не удалось создать DOCX. Проверь бланк и папку вывода.") from None
-        return target.resolve()
-
-    @staticmethod
-    def _save_bytes(content: bytes, target: Path) -> None:
-        """Публикует DOCX после полной записи."""
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(dir=target.parent, suffix=".tmp", delete=False) as stream:
-            temporary = Path(stream.name)
-        try:
-            temporary.write_bytes(content)
-            temporary.replace(target)
-        finally:
-            temporary.unlink(missing_ok=True)
+            raise DocumentError("Не удалось создать DOCX. Проверь бланк.") from None
