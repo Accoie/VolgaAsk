@@ -1,0 +1,5 @@
+*
+!src/**
+!pyproject.toml
+!tests/fixtures/cyrillic_group.png
+**/__pycache__

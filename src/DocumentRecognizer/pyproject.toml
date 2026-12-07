@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "volgaask-document-recognizer"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "volgaask-document-generator", "volgaask-llm",
+  "fastapi>=0.115,<1", "uvicorn>=0.30,<1", "pillow>=10,<13",
+  "rapidocr==3.10.0", "onnxruntime>=1.20,<2", "opentelemetry-api<1.46",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[tool.setuptools]
+packages = ["document_recognizer"]
+package-dir = {document_recognizer = "src"}

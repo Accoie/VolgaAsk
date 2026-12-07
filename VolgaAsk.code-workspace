@@ -20,6 +20,9 @@
       "path": "src/DocumentReview"
     },
     {
+      "path": "src/DocumentRecognizer"
+    },
+    {
       "path": "src/DocumentIndexer"
     }
   ],

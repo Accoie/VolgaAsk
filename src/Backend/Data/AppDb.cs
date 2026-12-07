@@ -7,6 +7,20 @@ public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<Chat> Chats => Set<Chat>();
     public DbSet<Turn> Turns => Set<Turn>();
+    public DbSet<RecognizedDocument> RecognizedDocuments => Set<RecognizedDocument>();
+
+    public Task EnsureRecognizedDocuments() => Database.ExecuteSqlRawAsync("""
+        CREATE TABLE IF NOT EXISTS "RecognizedDocuments" (
+            "Id" uuid PRIMARY KEY,
+            "TemplateId" text NOT NULL,
+            "Revision" integer NOT NULL,
+            "Values" jsonb NOT NULL,
+            "SourcePath" text,
+            "CreatedBy" uuid NOT NULL REFERENCES "Accounts" ("Id") ON DELETE RESTRICT,
+            "CreatedAt" timestamptz NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS "IX_RecognizedDocuments_CreatedBy" ON "RecognizedDocuments" ("CreatedBy");
+        """);
 
     public async Task<bool> TryCreate(Account account, CancellationToken ct)
     {
@@ -51,6 +65,8 @@ public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<Account>().HasIndex(x => x.Login).IsUnique();
+        model.Entity<RecognizedDocument>().HasOne<Account>().WithMany().HasForeignKey(x => x.CreatedBy)
+            .OnDelete(DeleteBehavior.Restrict);
         model.Entity<Account>().Property(x => x.Role).HasConversion<string>();
         model.Entity<Chat>().HasOne<Account>().WithMany().HasForeignKey(x => x.OwnerId);
         model.Entity<Chat>().HasMany(x => x.Turns).WithOne().HasForeignKey(x => x.ChatId);

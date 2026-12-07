@@ -32,6 +32,11 @@ class VolgatechProvider(BaseLLMProvider):
         self.structured_output = structured_output
 
     @classmethod
+    def for_recognition(cls) -> "VolgatechProvider":
+        """Выбирает модель для определения бланка и извлечения полей из текста OCR."""
+        return cls(model=os.getenv("VOLGATECH_RECOGNITION_MODEL") or "qwen3.5:27b")
+
+    @classmethod
     def for_documents(cls, *, think: bool = True, structured_output: bool = False) -> "VolgatechProvider":
         """Подключает модель для обработки документов."""
         return cls(model=os.getenv("VOLGATECH_DOCUMENT_MODEL") or "deepseek-r1:8b", timeout=360,

@@ -11,6 +11,8 @@ __pycache__/
 /src/IntentRouter/.venv/
 /src/TemplateActualizer/build/
 /src/TemplateActualizer/.venv/
+/src/DocumentRecognizer/build/
+/src/DocumentRecognizer/.venv/
 /src/Backend/bin/
 /src/Backend/obj/
 /src/Frontend/node_modules/
@@ -18,3 +20,6 @@ __pycache__/
 .idea/
 .vs/
 .vscode/
+!/src/DocumentRecognizer/.vscode/
+/src/DocumentRecognizer/.vscode/*
+!/src/DocumentRecognizer/.vscode/settings.json
