@@ -20,7 +20,7 @@
 | `src/TemplateActualizer/` | Каталог бланков МФЦ, импорт и загрузка исходных шаблонов |
 | `src/DocumentGenerator/` | Диалоговое заполнение и создание DOCX |
 | `src/DocumentReview/` | Проверка и анализ готовых документов |
-| [DocumentRecognizer](src/DocumentRecognizer/README.md) | Распознавание фотографий заявлений по опубликованным шаблонам |
+| `src/DocumentRecognizer/` | Распознавание фотографий заявлений по опубликованным шаблонам |
 
 Сервисы запускаются через Docker Compose из корня репозитория.
 
