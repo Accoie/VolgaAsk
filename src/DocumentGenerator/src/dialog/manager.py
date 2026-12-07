@@ -136,14 +136,18 @@ class DialogManager:
         session: DialogSession, template: DocumentTemplate, decision: DialogDecision, errors: list[str]
     ) -> None:
         """Показывает вопрос или формирует сводку из проверенных значений."""
-        missing = next((field for field in template.fields if field.required and field.key not in session.values), None)
+        missing = [field for field in template.fields if field.required and field.key not in session.values]
         session.state = DialogState.COLLECTING_DATA if missing else DialogState.AWAITING_GENERATION_CONFIRMATION
         reply = decision.reply.strip()
         if errors or decision.reply_state != session.state or decision.action == DialogAction.GENERATE:
             reply = ""
         if missing:
-            if not reply or decision.question_key != missing.key or SUMMARY_FIELDS_PLACEHOLDER in reply:
-                reply = missing.question or messages.ASK_FIELD.format(caption=missing.caption)
+            first_field = missing[0]
+            if not reply or decision.question_key != first_field.key or SUMMARY_FIELDS_PLACEHOLDER in reply:
+                reply = first_field.question or messages.ASK_FIELD.format(caption=first_field.caption)
+            if len(missing) > 1:
+                field_list = "\n".join(f"- {escape_markdown(field.caption)}" for field in missing)
+                reply = f"{messages.BULK_FIELDS}\n\n{field_list}\n\n{reply}"
         else:
             reply = render_summary(reply, template, session)
         session.message = "\n".join([*errors, reply])

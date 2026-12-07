@@ -51,7 +51,24 @@ def test_answer_to_offer(manager, session, action, state):
     # Assert
     assert session.state == state
     assert session.values == ({"code": "012"} if action == "accept_template" else {})
+    assert "одним сообщением" not in session.message
     manager.registry.get.assert_called_once_with("form")
+    manager.agent.provider.request_json.assert_called_once()
+
+
+def test_offers_bulk_fill_in_template_order_after_confirmation(manager, session):
+    # Arrange
+    session.state = DialogState.AWAITING_TEMPLATE_CONFIRMATION
+    manager.agent.provider.request_json.return_value = decision("accept_template", reply="Укажи ФИО.")
+
+    # Act
+    manager.handle(session, "да")
+
+    # Assert
+    assert session.state == DialogState.COLLECTING_DATA
+    assert "одним сообщением" in session.message
+    assert "- ФИО\n- Код" in session.message
+    assert session.message.endswith("Укажи ФИО.")
     manager.agent.provider.request_json.assert_called_once()
 
 

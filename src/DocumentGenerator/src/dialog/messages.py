@@ -10,6 +10,7 @@ REPLACEMENTS_NOT_ALLOWED = "Действие не допускает замен.
 RESTORE_NOT_ALLOWED = "Действие не допускает восстановления."
 CONFIRM_TEMPLATE = "Заполнить документ «{title}»?"
 ASK_FIELD = "Укажи значение поля «{caption}»."
+BULK_FIELDS = "Можно заполнить все оставшиеся обязательные поля одним сообщением, в этом порядке:"
 CONFIRM_SUMMARY = "Проверь данные и подтверди создание DOCX.\n\n{{fields}}"
 DOCUMENT_GENERATED = "Документ сформирован."
 DOCUMENT_CANCELLED = "Создание документа отменено."
