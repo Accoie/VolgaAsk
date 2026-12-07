@@ -43,7 +43,7 @@ class VolgatechProvider(BaseLLMProvider):
             instruction += "\nВерни только объект JSON по этой схеме:\n" + json.dumps(schema, ensure_ascii=False)
         if not isinstance(message, str):
             message = json.dumps(message, ensure_ascii=False)
-        payload = {"model": self.model, "temperature": 0, "stream": False, "params": {"think": self.think},
+        payload = {"model": self.model, "temperature": 0, "stream": True, "params": {"think": self.think},
                    "messages": [{"role": "system", "content": instruction}, {"role": "user", "content": message}]}
         if self.structured_output:
             payload["response_format"] = {
@@ -51,9 +51,7 @@ class VolgatechProvider(BaseLLMProvider):
                 "json_schema": {"name": "result", "schema": schema, "strict": True},
             }
         try:
-            response = httpx.post(self.endpoint, headers=self._headers(), json=payload, timeout=self.timeout)
-            self._check(response)
-            content = response.json()["choices"][0]["message"]["content"].strip()
+            content = self._collect_completion(payload).strip()
             content = re.sub(r"^<think>.*?</think>\s*", "", content, flags=re.DOTALL)
             content = re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", content, flags=re.IGNORECASE)
             result = json.loads(content)
@@ -68,6 +66,23 @@ class VolgatechProvider(BaseLLMProvider):
             raise
         except (ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
             raise VolgatechInvalidResponse("Модель Волгатеха вернула некорректный JSON.") from error
+
+    def _collect_completion(self, payload: dict) -> str:
+        """Собирает фрагменты завершённого ответа Chat Completions."""
+        with httpx.stream("POST", self.endpoint, headers=self._headers(), json=payload, timeout=self.timeout) as response:
+            self._check(response)
+            if response.headers.get("content-type", "").startswith("application/json"):
+                response.read()
+                return response.json()["choices"][0]["message"]["content"]
+            parts = []
+            for line in response.iter_lines():
+                if not line.startswith("data:"):
+                    continue
+                data = line.removeprefix("data:").strip()
+                if data == "[DONE]":
+                    return "".join(parts)
+                parts.extend(completion_deltas(data))
+        raise VolgatechInvalidResponse("Поток Волгатеха завершился без подтверждения.")
 
     async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:
         """Читает текст ответа из событий Chat Completions."""
