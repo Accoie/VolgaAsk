@@ -1,0 +1,40 @@
+services:
+  kb-init:
+    build:
+      context: .
+      additional_contexts:
+        llm: ../llm
+    image: volgaask-document-indexer
+    environment: &kb_environment
+      KB_ROOT: /storage/kb
+      KB_DSN: postgresql://rag_service@pgvector/rag_service
+      DATABASE_URL: postgresql+psycopg://rag_service@pgvector/rag_service
+      PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
+    volumes:
+      - ../../storage/kb:/storage/kb
+    command: ["python", "/worker/src/worker.py", "init"]
+    depends_on:
+      pgvector:
+        condition: service_healthy
+
+  document-indexer:
+    image: volgaask-document-indexer
+    pull_policy: never
+    environment:
+      <<: *kb_environment
+      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
+      VOLGATECH_DOCUMENT_MODEL: ${VOLGATECH_DOCUMENT_MODEL:-deepseek-r1:8b}
+      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
+    volumes:
+      - ../../storage/kb:/storage/kb
+      - model_cache:/root/.cache
+      - kb_models:/app/data/models
+    depends_on:
+      kb-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  kb_models:
+    name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_kb_models
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}

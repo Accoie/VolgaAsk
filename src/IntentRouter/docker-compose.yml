@@ -1,0 +1,15 @@
+services:
+  intent-router:
+    build:
+      context: .
+      additional_contexts:
+        llm: ../llm
+    environment:
+      GENERATOR_URL: http://generator:8000
+      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
+      VOLGATECH_MODEL: ${VOLGATECH_MODEL:-qwen3.5:27b}
+      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
+    depends_on:
+      generator:
+        condition: service_healthy
+    restart: unless-stopped

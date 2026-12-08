@@ -1,0 +1,23 @@
+services:
+  generator:
+    build:
+      context: .
+      additional_contexts:
+        template_actualizer: ../TemplateActualizer
+        llm: ../llm
+    environment:
+      TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
+      PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
+      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
+      VOLGATECH_MODEL: ${VOLGATECH_MODEL:-qwen3.5:27b}
+      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
+    depends_on:
+      pgvector:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/templates/published', timeout=4).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped

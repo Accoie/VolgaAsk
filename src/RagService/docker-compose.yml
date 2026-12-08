@@ -36,10 +36,42 @@ services:
               capabilities: [gpu]
     restart: unless-stopped
 
+  model:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ['until ollama list >/dev/null 2>&1; do sleep 2; done; ollama show "$$OLLAMA_MODEL" >/dev/null 2>&1 || ollama pull "$$OLLAMA_MODEL"']
+    depends_on:
+      - ollama
+
+  rag:
+    build:
+      context: .
+      additional_contexts:
+        llm: ../llm
+    environment:
+      DATABASE_URL: postgresql+psycopg://rag_service@pgvector:5432/rag_service
+      PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
+      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
+      VOLGATECH_MODEL: ${VOLGATECH_MODEL:-qwen3.5:27b}
+      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
+    volumes:
+      - ./data/models:/app/data/models
+      - model_cache:/root/.cache
+    depends_on:
+      pgvector:
+        condition: service_started
+    restart: unless-stopped
+
 volumes:
   pgvector_data:
     name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_pgvector_data
     external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}
   ollama_data:
     name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_ollama_data
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}
+  model_cache:
+    name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_model_cache
     external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}

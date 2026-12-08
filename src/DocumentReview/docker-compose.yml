@@ -1,0 +1,17 @@
+services:
+  reviewer:
+    build:
+      context: .
+      additional_contexts:
+        llm: ../llm
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
+      VOLGATECH_DOCUMENT_MODEL: ${VOLGATECH_DOCUMENT_MODEL:-deepseek-r1:8b}
+      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
+      GIGACHAT_CA_BUNDLE: /app/certs/gigachat-ca.pem
+    volumes:
+      - ../../storage:/storage:ro
+    restart: unless-stopped

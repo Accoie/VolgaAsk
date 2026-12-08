@@ -1,0 +1,10 @@
+services:
+  template-actualizer:
+    build: .
+    environment:
+      TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
+      PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
+    depends_on:
+      generator:
+        condition: service_healthy
+    restart: unless-stopped
