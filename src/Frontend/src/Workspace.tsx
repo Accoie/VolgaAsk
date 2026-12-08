@@ -156,7 +156,7 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
   }
 
   return <div className={account ? 'shell' : 'shell guest-shell'}><header>
-    {account && <button className="menu" aria-label="История чатов" aria-expanded={sidebar} onClick={() => setSidebar(!sidebar)}>☰</button>}
+    {account && <button className="menu" aria-label="Боковая панель" aria-expanded={sidebar} onClick={() => setSidebar(!sidebar)}>☰</button>}
     <Brand showEmblem />
     <div className="header-user-controls">
       {account ? <div className="profile">
@@ -209,7 +209,8 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
           if (sidebarDrag.current?.pointerId === event.pointerId) sidebarDrag.current = null
         }} /></aside>}
       {page === 'kb' ? <DocumentManagement storageKey={storageKey} back={() => setPage('chat')} /> :
-        page === 'applications' ? <DocumentRecognition pending={applications} setPending={setApplications} /> :
+        page === 'applications' ? <DocumentRecognition pending={applications} setPending={setApplications}
+          onWorkspaceClick={() => setSidebar(false)} /> :
         page === 'accounts' && account ? <Management account={account} back={() => setPage('chat')} /> :
         <main className="chat" onClick={sidebar ? () => setSidebar(false) : undefined}><section className="conversation">
         {!turns.length && !pending ? <div className="greeting"><Brand showEmblem />

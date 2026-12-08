@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type DragEvent, type SetStateAction } from 'react'
 import { api } from './api'
 import { ApplicationReview, SavedApplication, type Extraction, type SavedDetails } from './ApplicationReview'
 import './recognition.css'
@@ -10,8 +10,9 @@ export type PendingApplication = Recognition & { id: string; photo: File; create
 type Listing = { id: string; title: string; createdAt: string; applicant?: string }
 type Screen = 'list' | 'upload' | 'review' | 'saved'
 
-export function DocumentRecognition({ pending, setPending }: {
+export function DocumentRecognition({ pending, setPending, onWorkspaceClick }: {
   pending: PendingApplication[]; setPending: Dispatch<SetStateAction<PendingApplication[]>>
+  onWorkspaceClick: () => void
 }) {
   const [screen, setScreen] = useState<Screen>('list')
   const [selectedId, select] = useState('')
@@ -21,8 +22,19 @@ export function DocumentRecognition({ pending, setPending }: {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<Pick<Listing, 'id' | 'title'> | null>(null)
+  const deleteDialog = useRef<HTMLDialogElement>(null)
   const [refresh, setRefresh] = useState(0)
+  const [photo, setPhoto] = useState<File>()
+  const [dragging, setDragging] = useState(false)
+  const [recognizing, setRecognizing] = useState(false)
+  const [uploadError, setUploadError] = useState('')
+  const recognition = useRef<AbortController | null>(null)
   const active = pending.find(record => record.id === selectedId)
+  useEffect(() => () => recognition.current?.abort(), [])
+  useEffect(() => {
+    if (deleteTarget && !deleteDialog.current?.open) deleteDialog.current?.showModal()
+  }, [deleteTarget])
 
   useEffect(() => {
     if (screen !== 'list' && screen !== 'saved') return
@@ -37,7 +49,67 @@ export function DocumentRecognition({ pending, setPending }: {
     return () => controller.abort()
   }, [screen, selectedId, refresh])
 
-  function showList() { setError(''); setScreen('list') }
+  function showList() {
+    recognition.current?.abort()
+    recognition.current = null
+    setRecognizing(false)
+    setPhoto(undefined)
+    setUploadError('')
+    setError('')
+    setScreen('list')
+  }
+
+  function choosePhoto(files: FileList | null, startImmediately = false) {
+    if (recognition.current || deleting || !files?.length) return
+    const file = files[0]
+    setError('')
+    setScreen('upload')
+    if (files.length !== 1 || !['image/png', 'image/jpeg'].includes(file.type) || !file.size || file.size > 12 * 1024 * 1024) {
+      setPhoto(undefined)
+      setUploadError('Выберите одну фотографию JPG или PNG размером до 12 МБ.')
+      return
+    }
+    setUploadError('')
+    setPhoto(file)
+    if (startImmediately) void recognizePhoto(file)
+  }
+
+  async function recognizePhoto(file: File) {
+    if (recognition.current) return
+    const controller = new AbortController()
+    recognition.current = controller
+    setRecognizing(true)
+    setUploadError('')
+    try {
+      const result = await api<Recognition>('recognition', {
+        method: 'POST', headers: { 'Content-Type': file.type }, body: file, signal: controller.signal
+      })
+      if (!controller.signal.aborted) reviewPhoto(file, result)
+    } catch (e) {
+      if (!controller.signal.aborted) setUploadError((e as Error).message)
+    } finally {
+      if (recognition.current === controller) {
+        recognition.current = null
+        setRecognizing(false)
+      }
+    }
+  }
+
+  function dragPhoto(event: DragEvent<HTMLElement>) {
+    if (!event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    const canDrop = (screen === 'list' || screen === 'upload') && !recognizing && !deleting
+    event.dataTransfer.dropEffect = canDrop ? 'copy' : 'none'
+    setDragging(canDrop)
+  }
+
+  function dropPhoto(event: DragEvent<HTMLElement>) {
+    if (!event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    setDragging(false)
+    if (screen !== 'list' && screen !== 'upload') return
+    choosePhoto(event.dataTransfer.files, true)
+  }
 
   function reviewPhoto(photo: File, result: Recognition) {
     const entry = { ...result, photo, id: crypto.randomUUID(), createdAt: new Date().toISOString() }
@@ -49,8 +121,6 @@ export function DocumentRecognition({ pending, setPending }: {
 
   async function deleteApplications(id?: string) {
     if (loading || deleting) return
-    const message = id ? 'Удалить это заявление?' : 'Удалить все заявления из вашей истории, включая черновики?'
-    if (!window.confirm(message)) return
     setDeleting(true)
     setError('')
     try {
@@ -74,7 +144,10 @@ export function DocumentRecognition({ pending, setPending }: {
   ].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
   const visible = entries.filter(row => [row.title, row.applicant, new Date(row.createdAt).toLocaleDateString('ru-RU')]
     .join(' ').toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru')))
-  return <main className="application-workspace"><div className="application-content">
+  return <main className="application-workspace" onClick={onWorkspaceClick} onDragOver={dragPhoto}
+    onDragLeave={event => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+    }} onDrop={dropPhoto}><div className="application-content">
     {screen !== 'list' && <button className="back-to-list back-button" onClick={showList}>Все заявления</button>}
     {error && <p role="alert">{error} <button onClick={() => setRefresh(n => n + 1)}>Повторить</button></p>}
     {screen === 'list' && <>
@@ -88,6 +161,9 @@ export function DocumentRecognition({ pending, setPending }: {
           </button>
         </div>
       </div>
+      <p className={'application-drop-hint' + (dragging ? ' dragging' : '')}>
+        Перетащите фото заявления сюда, чтобы сразу распознать его
+      </p>
       <label className="application-search"><Icon name="search" /><input type="search" aria-label="Поиск по заявлениям"
         placeholder="Поиск по заявлениям" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <div className="application-list">{visible.map(row =>
@@ -101,63 +177,48 @@ export function DocumentRecognition({ pending, setPending }: {
         </button>
         <button className="delete-application" disabled={loading || deleting}
           aria-label={`Удалить заявление «${row.title}»`} title="Удалить заявление"
-          onClick={() => void deleteApplications(row.id)}><Icon name="delete" /></button>
+          onClick={() => setDeleteTarget(row)}><Icon name="delete" /></button>
         </article>)}</div>
       {loading && <p role="status">Загружаем заявления…</p>}
       {!loading && !error && !visible.length && <p>{query ? 'По вашему запросу ничего не найдено.' : 'У вас пока нет заявлений.'}</p>}
       {pending.length > 0 && <small>Заявления со статусом «Требует проверки» доступны до обновления страницы.</small>}
     </>}
-    {screen === 'upload' && <PhotoUpload onRecognized={reviewPhoto} />}
+    {screen === 'upload' && <PhotoUpload photo={photo} busy={recognizing} dragging={dragging}
+      error={uploadError} choose={choosePhoto} recognize={recognizePhoto} />}
     {screen === 'review' && active && <ApplicationReview key={active.id} application={active}
       update={extracted => setPending(rows => rows.map(row => row.id === active.id ? { ...row, extracted } : row))}
       onSaved={() => { setPending(rows => rows.filter(row => row.id !== active.id)); openSaved(active.id) }} />}
     {screen === 'saved' && (saved ? <SavedApplication application={saved} /> : loading && <p role="status">Загружаем заявление…</p>)}
-  </div></main>
+  </div>
+    <dialog className="delete-dialog" ref={deleteDialog} aria-labelledby="delete-application-title"
+      aria-describedby="delete-application-description" onClose={() => setDeleteTarget(null)}>
+      <h2 id="delete-application-title">Удалить заявление?</h2>
+      <p id="delete-application-description">«{deleteTarget?.title}» исчезнет из истории.</p>
+      <form method="dialog" className="actions">
+        <button autoFocus>Отмена</button>
+        <button type="submit" className="danger" disabled={loading || deleting} onClick={() => {
+          if (deleteTarget) void deleteApplications(deleteTarget.id)
+        }}>Подтвердить удаление</button>
+      </form>
+    </dialog>
+  </main>
 }
 
-function PhotoUpload({ onRecognized }: { onRecognized: (photo: File, result: Recognition) => void }) {
+function PhotoUpload({ photo, busy, dragging, error, choose, recognize }: {
+  photo?: File; busy: boolean; dragging: boolean; error: string
+  choose: (files: FileList | null) => void; recognize: (photo: File) => void
+}) {
   const picker = useRef<HTMLInputElement>(null)
-  const active = useRef<AbortController | null>(null)
-  const [photo, setPhoto] = useState<File>()
-  const [dragging, setDragging] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  useEffect(() => () => active.current?.abort(), [])
-
-  function choose(files: FileList | null) {
-    if (busy || !files?.length) return
-    const file = files[0]
-    if (files.length !== 1 || !['image/png', 'image/jpeg'].includes(file.type) || !file.size || file.size > 12 * 1024 * 1024) {
-      setPhoto(undefined); setError('Выберите одну фотографию JPG или PNG размером до 12 МБ.'); return
-    }
-    setError(''); setPhoto(file)
-  }
-
-  async function recognize() {
-    if (!photo || busy) return
-    const controller = new AbortController()
-    active.current = controller
-    setBusy(true); setError('')
-    try {
-      const result = await api<Recognition>('recognition', {
-        method: 'POST', headers: { 'Content-Type': photo.type }, body: photo, signal: controller.signal
-      })
-      if (!controller.signal.aborted) onRecognized(photo, result)
-    } catch (e) { if (!controller.signal.aborted) setError((e as Error).message) }
-    finally { if (!controller.signal.aborted) setBusy(false) }
-  }
   return <section className="application-panel upload-panel"><h1>Распознавание документов</h1>
     <p>Загрузите фотографию заполненного заявления</p>
-    <div className={'photo-drop' + (dragging ? ' dragging' : '')}
-      onDragOver={e => { e.preventDefault(); if (!busy) setDragging(true) }}
-      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
-      onDrop={e => { e.preventDefault(); setDragging(false); choose(e.dataTransfer.files) }}>
+    <div className={'photo-drop' + (dragging ? ' dragging' : '')}>
       <input hidden ref={picker} type="file" accept=".jpg,.jpeg,.png" onChange={e => { choose(e.target.files); e.target.value = '' }} />
       {busy ? <div className="scan-status" role="status">
         <div className="scan-sheet" aria-hidden="true"><span className="scan-line" /></div>
         <strong>Распознаём документ…</strong>
       </div> : <>
-        <Icon name="upload" /><strong>Перетащите фотографию сюда</strong><span>или выберите файл на компьютере</span>
+        <span className="upload-photo-icon" aria-hidden="true" />
+        <strong>Перетащите фотографию сюда</strong><span>или выберите файл на компьютере</span>
         <button onClick={() => picker.current?.click()}><Icon name="folder" />Выбрать файл</button>
         <small>JPG, JPEG, PNG · до 12 МБ</small>
       </>}
@@ -165,15 +226,15 @@ function PhotoUpload({ onRecognized }: { onRecognized: (photo: File, result: Rec
     {photo && <div className="attached-photo"><Icon name="document" /><div><strong>{photo.name}</strong><small>Файл прикреплён</small></div>
       <span className="is-checked" aria-hidden="true">✓</span></div>}
     {error && <p role="alert">{error}</p>}
-    <button className="action-primary upload-submit recognize-action" disabled={!photo || busy} onClick={recognize}>
+    <button className="action-primary upload-submit recognize-action" disabled={!photo || busy}
+      onClick={() => { if (photo) recognize(photo) }}>
       <span className="recognize-icon" aria-hidden="true" />
       Распознать документ</button>
   </section>
 }
 
-function Icon({ name }: { name: 'upload' | 'folder' | 'document' | 'search' | 'delete' }) {
+function Icon({ name }: { name: 'folder' | 'document' | 'search' | 'delete' }) {
   const paths = {
-    upload: 'M6 17a6 6 0 1 1 2-11 7 7 0 0 1 12 4 4 4 0 0 1 0 8 M12 21V12m-4 4 4-4 4 4',
     folder: 'M3 19V6h6l2 2h9v3 M3 19l3-8h16l-3 8z',
     document: 'M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h6',
     search: 'M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',

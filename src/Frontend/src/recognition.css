@@ -31,13 +31,20 @@
 .application-content .clear-applications, .application-content .delete-application { color: var(--document-delete); }
 .application-search { display: flex; align-items: center; gap: 10px; padding: 7px 12px; margin-block: 16px; color: var(--secondary); }
 .application-search, .application-entry { background: var(--panel); border: 1px solid var(--soft-border); border-radius: 10px; }
-.application-search input { width: 100%; background: transparent; color: inherit; border: 0; min-width: 0; padding: 3px 0; }
+.application-workspace .application-content .application-search > input[type=search] {
+  width: 100%; background: transparent; color: inherit; border: 0; min-width: 0; padding: 3px 0;
+}
 .application-content :focus-visible, .application-search:focus-within, .workspace-links button:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--blue) 40%, transparent);
   outline-offset: 2px;
 }
 .application-search input:focus { outline: 0; }
-.application-list { display: grid; gap: 12px; }
+.application-drop-hint {
+  margin: 12px 0 0; padding: 8px 10px; border: 1px dashed var(--soft-border);
+  border-radius: 10px; color: var(--secondary); font-size: .86rem;
+}
+.application-drop-hint.dragging { background: var(--blue-light); border-color: var(--blue); color: var(--blue); }
+.application-list { display: grid; gap: 8px; }
 .application-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px; }
 .application-entry:is(:hover, :focus-within) { background: color-mix(in srgb, var(--blue) 6%, var(--panel)); }
 .application-list .application-row {
@@ -48,6 +55,9 @@
 .application-content .application-list .application-entry > button:is(.application-row, .delete-application) {
   background: transparent;
   box-shadow: none;
+}
+[data-theme="dark"] .application-content .application-list .application-entry > button.delete-application {
+  background: var(--panel);
 }
 .application-row strong, .photo-drop button { display: flex; align-items: center; gap: 8px; }
 .application-row time, .application-row span { color: var(--secondary); font-size: .92em; }
@@ -78,7 +88,10 @@
 }
 @keyframes scan-document { to { transform: translateY(66px); } }
 @media (prefers-reduced-motion: reduce) { .scan-line { animation: none; transform: translateY(33px); } }
-.application-content .photo-drop > svg { width: 34px; height: 34px; color: var(--secondary); margin-bottom: 4px; }
+.upload-photo-icon {
+  width: 52px; height: 52px; margin-bottom: 4px; background: var(--blue);
+  mask: url('./assets/upload-photo.png') center / contain no-repeat;
+}
 .photo-drop button, .attached-photo { padding: 12px 16px; background: var(--inset); border: 1px solid var(--soft-border); border-radius: 10px; }
 .attached-photo { display: flex; align-items: center; gap: 12px; }
 .attached-photo div { min-width: 0; overflow-wrap: anywhere; }
@@ -117,7 +130,7 @@
 .saved-application dd { margin: 3px 0 0; overflow-wrap: anywhere; }
 .workspace-links {
   display: grid; gap: 4px; padding: 8px; border-radius: 12px;
-  background: var(--blue-light); border: 1px solid var(--soft-border);
+  background: color-mix(in srgb, var(--history-selected) 52%, white); border: 1px solid var(--soft-border);
 }
 .workspace-links h2 { margin: 4px 4px 6px; color: var(--blue); }
 .tools .management-link { white-space: normal; }
@@ -125,7 +138,7 @@
 .workspace-links button:hover:enabled { background: var(--history-hover); }
 .workspace-links button[aria-current=page] { background: var(--history-selected); color: var(--history-selected-text); font-weight: 600; }
 .workspace-links button[aria-current=page]:hover:enabled { background: var(--history-selected); }
-[data-theme="dark"] .workspace-links { background: var(--blue-soft); }
+[data-theme="dark"] .workspace-links { background: color-mix(in srgb, var(--history-selected) 38%, var(--blue-soft)); }
 @media (max-width: 680px) {
   .application-workspace { padding: 18px 12px; }
   .review-columns { grid-template-columns: minmax(0,1fr); }

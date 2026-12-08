@@ -1,5 +1,17 @@
+@font-face {
+  font-family: 'Roboto';
+  src: url('./assets/Roboto-Variable.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Kanit Cyrillic';
+  src: url('./assets/KanitCyrillic.otf') format('opentype');
+  font-weight: 400;
+  font-display: swap;
+}
 :root {
-  font-family: 'Inter', 'Segoe UI', sans-serif;
+  font-family: 'Roboto', 'Segoe UI', sans-serif;
   color: #192536;
   --page-background: #f9fafc;
   --page-background-image: url('./assets/chat-background.png');
@@ -46,7 +58,10 @@ a:hover { text-decoration-thickness: 2px }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
 .shell { height: 100dvh; display: flex; flex-direction: column }
 header { height: 70px; flex-shrink: 0; display: flex; align-items: center; gap: 18px; padding: 0 18px; border-bottom: 1px solid var(--line); background: white }
-.brand { display: inline-flex; align-items: center; gap: 0; font-size: 26px; font-weight: 750; letter-spacing: -.07em; color: #192536 }
+.brand {
+  display: inline-flex; align-items: center; color: #192536;
+  font-family: 'Kanit Cyrillic', sans-serif; font-size: 26px; font-weight: 400; letter-spacing: -.03em;
+}
 .brand-emblem {
   width: 36px;
   height: 36px;
@@ -55,7 +70,7 @@ header { height: 70px; flex-shrink: 0; display: flex; align-items: center; gap: 
   background: var(--blue);
   mask: url('./assets/volga-tech-seal.png') center / contain no-repeat;
 }
-.brand b { color: var(--blue); font-style: normal }
+.brand b { color: var(--blue); font-weight: inherit }
 em { color: var(--blue); font-style: normal }
 .menu { border: 0; font-size: 20px; background: #f3f5f8; padding: 5px 10px }
 .profile, .row { display: flex; gap: 14px; align-items: center }
@@ -109,7 +124,7 @@ nav button, .tools button { display: block; width: 100%; text-align: left; borde
   font-weight: 600;
   border-radius: 10px;
 }
-.tools .management-link:hover:enabled { background: var(--blue-soft); color: var(--blue) }
+.tools .management-link:hover:enabled { color: var(--blue) }
 .management-icon { width: 22px; height: 22px }
 .history-item {
   position: relative;
@@ -172,7 +187,10 @@ nav button, .tools button { display: block; width: 100%; text-align: left; borde
 .delete-dialog p { overflow-wrap: anywhere }
 .delete-dialog .actions { justify-content: flex-end; margin-top: 24px }
 .new { font-weight: 600; color: var(--blue); border-color: transparent; box-shadow: none }
-.layout > aside .new:hover:enabled { box-shadow: none }
+.layout > aside :is(.new, .management-link):hover:enabled {
+  background: color-mix(in srgb, var(--history-selected) 56%, var(--blue-light));
+  box-shadow: none;
+}
 .chat {
   --chat-scrollbar-width: 12px;
   position: relative;
@@ -231,7 +249,7 @@ h1 { font-size: clamp(25px,3vw,38px); letter-spacing: -.045em; margin: 8px 0 24p
 .greeting h1 { font-size: clamp(18px,3vw,32px); font-weight: 550 }
 .thread, .compose { width: min(100%, 840px); margin-inline: auto; padding: 22px }
 .thread { padding-bottom: calc(var(--compose-height) + 20px) }
-article + article { margin-top: 28px }
+.thread > article + article { margin-top: 28px }
 .question, .answer {
   width: fit-content;
   padding: 12px 18px;
@@ -454,20 +472,18 @@ input, textarea, select { transition: border-color .16s ease, box-shadow .16s ea
   width: 40px;
   height: 40px;
   padding: 0;
-  border: 1px solid #e4e4ee;
+  border: 0;
   border-radius: 12px;
-  background: linear-gradient(145deg, #fff, #f2f5fa);
-  color: #53647d;
+  background: linear-gradient(145deg, #fff, var(--blue-soft));
+  color: var(--blue);
 }
-.menu:hover:enabled { background: var(--blue-light); border-color: var(--blue-border) }
-.menu[aria-expanded="false"] { border-color: transparent; box-shadow: none }
+.menu:is(:hover:enabled, [aria-expanded="true"]) { background: var(--blue-light); box-shadow: none }
 .profile-user {
-  border: 1px solid #e7e7ef;
   background: linear-gradient(135deg, #f7f9fc, #f0f3f8);
 }
 .avatar { box-shadow: 0 0 0 3px #fff, 0 0 0 4px var(--blue-border) }
 .theme-toggle {
-  border: 1px solid #e5e5ef;
+  border: 0;
   border-radius: 12px;
   background: linear-gradient(145deg, #fff, #f5f7fb);
   color: var(--blue);

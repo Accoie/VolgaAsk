@@ -127,10 +127,9 @@
   box-shadow: 0 4px 18px #0003;
 }
 [data-theme="dark"] .menu {
-  border-color: var(--line);
-  background: var(--surface);
+  background: var(--blue-light);
   color: var(--blue-hover);
 }
-[data-theme="dark"] .menu:hover:enabled { background: var(--hover); border-color: var(--blue-border) }
-[data-theme="dark"] .profile-user, [data-theme="dark"] .theme-toggle { border-color: var(--line); background: var(--surface) }
+[data-theme="dark"] .menu:is(:hover:enabled, [aria-expanded="true"]) { background: var(--history-selected); box-shadow: none }
+[data-theme="dark"] .profile-user, [data-theme="dark"] .theme-toggle { background: var(--surface) }
 [data-theme="dark"] .avatar { box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--line) }
