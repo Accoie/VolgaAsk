@@ -1,8 +1,5 @@
 /.env
-/storage/*
-!/storage/kb/
-/storage/kb/*
-!/storage/kb/bootstrap/
+/storage/
 __pycache__/
 .pytest_cache/
 *.egg-info/
