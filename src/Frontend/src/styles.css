@@ -411,7 +411,6 @@ label input, select { min-width: 0; padding: 10px; border: 1px solid #ccd4df; bo
 .preview-dialog::backdrop { background: #19253699 }
 .preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px }
 .preview-dialog iframe { flex: 1; border: 0; width: 100% }
-.paper { white-space: pre-wrap; font-family: Georgia, serif; padding: 22px; margin-top: 12px; background: #fafafa }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
 .intent-choices { margin-top: 12px }
 .greeting .actions { justify-content: center }

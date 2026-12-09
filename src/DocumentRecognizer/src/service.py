@@ -84,7 +84,7 @@ def validate_fields(fields: list[TemplateField], document: Confirmation) -> Extr
                 errors[field.key] = "Заполните обязательное поле."
         else:
             try:
-                value = FieldValidator.validate(field, value)
+                value = FieldValidator.validate_value(field, value)
             except FieldError as error:
                 errors[field.key] = str(error)
         values[field.key] = value
@@ -153,9 +153,11 @@ def is_supported(proposal: FieldEvidence, field: TemplateField, text: str) -> bo
     if not evidence or evidence not in text:
         return False
     value = proposal.value
+    if field.type == FieldType.CHOICE:
+        return value in field.options
     if type(value) is int:
         return str(value) in re.findall(r"(?<!\w)-?\d+(?!\w)", evidence)
-    if isinstance(value, str) and field.type not in (FieldType.CHOICE, FieldType.ENUM):
+    if isinstance(value, str):
         quoted_value = " ".join(value.split())
         return bool(quoted_value) and quoted_value in evidence
     return True

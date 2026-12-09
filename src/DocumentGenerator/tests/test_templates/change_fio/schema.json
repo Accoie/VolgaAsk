@@ -55,7 +55,7 @@
     {
       "key": "tuition_basis",
       "label": "Условия оплаты обучения",
-      "type": "enum",
+      "type": "choice",
       "required": true,
       "question": "Ты обучаешься на месте без оплаты или с оплатой?",
       "options": [

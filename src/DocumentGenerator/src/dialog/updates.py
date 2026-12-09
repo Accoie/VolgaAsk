@@ -21,7 +21,7 @@ def validated_updates(
         raise ProviderError(messages.UNVERIFIED_UPDATE)
     for key, value in decision.updates.items():
         field = fields[key]
-        can_normalize = field.type != FieldType.STRING or bool(field.options)
+        can_normalize = field.type != FieldType.STRING
         if isinstance(value, str) and quoted(value, sources):
             continue
         if not can_normalize or not quoted(decision.evidence.get(key, ""), sources):
@@ -60,7 +60,7 @@ def validate_fields(
     for key, value in proposals.items():
         field = fields[key]
         try:
-            updates[key] = FieldValidator.validate(field, value)
+            updates[key] = FieldValidator.validate_value(field, value)
         except FieldError as error:
             errors.append(messages.FIELD_ERROR.format(caption=field.caption, error=error))
     return updates, errors

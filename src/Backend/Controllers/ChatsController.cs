@@ -54,7 +54,7 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
         var turns = await db.Turns.Where(x => x.ChatId == id).OrderBy(x => x.Id).ToListAsync(ct);
         var awaitingIntent = AwaitingIntent(chat.Draft);
         return turns.Select((t, i) => new ChatTurn(t.Id, t.ChatId, t.Question, t.Answer, t.FileId,
-            t.DocumentTitle, t.Preview, t.Report, t.AwaitingConfirmation, awaitingIntent && i == turns.Count - 1)).ToList();
+            t.DocumentTitle, t.Report, t.AwaitingConfirmation, awaitingIntent && i == turns.Count - 1)).ToList();
     }
 
     private static bool AwaitingIntent(string? draft)

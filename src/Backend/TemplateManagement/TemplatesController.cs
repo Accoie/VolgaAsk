@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace VolgaAsk;
 
-public enum FieldType { String, Date, Integer, Boolean, Choice, Enum }
+public enum FieldType { String, Date, Integer, Choice }
 public sealed record TemplateComponent([Required, MaxLength(160)] string Label, bool Required = true,
     [MaxLength(500)] string? Question = null, FieldType? Type = null, string[]? Options = null,
     ComponentBounds? Constraints = null);
@@ -69,8 +69,8 @@ public sealed class TemplatesController(IHttpClientFactory clients) : Controller
     public Task<IActionResult> Source(string id, CancellationToken ct) => Forward($"templates/{id}/source", ct, service: "template-actualizer");
 
     [HttpPost("{id:regex(^[[a-z0-9_]]+$)}/preview")]
-    public Task<IActionResult> Preview(string id, TemplateChanges changes, CancellationToken ct, string format = "docx") =>
-        Forward($"templates/{id}/preview?format={(format == "pdf" ? "pdf" : "docx")}", ct, HttpMethod.Post, changes);
+    public Task<IActionResult> Preview(string id, TemplateChanges changes, CancellationToken ct) =>
+        Forward($"templates/{id}/preview", ct, HttpMethod.Post, changes);
 
     [HttpPost("{id:regex(^[[a-z0-9_]]+$)}/layout")]
     public Task<IActionResult> Layout(string id, TemplateChanges changes, CancellationToken ct) =>

@@ -39,7 +39,6 @@ public sealed class Turn
     public string Answer { get; private set; }
     public Guid? FileId { get; private set; }
     public string? DocumentTitle { get; private set; }
-    public string? Preview { get; private set; }
     public string? Report { get; private set; }
     public bool AwaitingConfirmation { get; private set; }
     [System.Text.Json.Serialization.JsonIgnore]
@@ -50,7 +49,6 @@ public sealed class Turn
         AwaitingConfirmation = step.State == DialogState.AwaitingGenerationConfirmation;
         FileId = fileId;
         DocumentTitle = step.File?.Title;
-        Preview = step.File?.Preview;
         if (fileId.HasValue)
         {
             Revision = step.Session.GetRawText();

@@ -1,7 +1,7 @@
 from ..errors import ProviderError
 from ..prompts.dialog import SUMMARY_FIELDS_PLACEHOLDER
 from ..rendering.renderer import DocumentRenderer
-from ..rendering.validator import FieldValidator, display_value
+from ..rendering.validator import FieldValidator
 from ..templates.database import DbRegistry
 from ..templates.resolver import TemplateResolver
 from ..templates.schemas import DocumentTemplate, TemplateChoice
@@ -102,9 +102,9 @@ class DialogManager:
         for initial in session.initial_messages:
             if request and request in initial:
                 sources.extend(initial.split(request))
-        defaults = FieldValidator.defaults(template)
-        updates, errors = validated_updates(template, defaults, decision, sources)
-        session.values = {**defaults, **updates}
+        default_values = FieldValidator.resolve_template_defaults(template)
+        updates, errors = validated_updates(template, default_values, decision, sources)
+        session.values = {**default_values, **updates}
         session.initial_messages.clear()
         return errors
 
@@ -161,7 +161,7 @@ def render_summary(reply: str, template: DocumentTemplate, session: DialogSessio
     for field in template.fields:
         value = session.values.get(field.key)
         caption = escape_markdown(field.caption)
-        text = escape_markdown(display_value(value)) if value is not None else "—"
+        text = escape_markdown(str(value)) if value is not None else "—"
         lines.append(f"**{caption}**: {text}")
     return reply.replace(SUMMARY_FIELDS_PLACEHOLDER, "\n".join(lines))
 

@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
-import { api, post, request } from './api'
+import { api, post, request, type FieldType } from './api'
 import { DocumentPreview } from './DocumentPreview'
 import { DocumentAction } from './DocumentList'
 import { readSession, writeSession } from './sessionState'
 import { WordLayout, type WordEdit, type WordSelection } from './WordLayout'
 
-type FieldType = 'string' | 'integer' | 'date' | 'boolean' | 'choice' | 'enum'
 type Constraints = { min?: number; max?: number; pattern?: string }
 type Component = { key: string; label: string; required: boolean; question?: string
   type: FieldType; constraints?: Constraints; options?: string[] }
@@ -16,7 +15,7 @@ const marker = (key: string) => '{{ ' + key + ' }}'
 const fieldKeys = (blocks: Block[]) => new Set(blocks.flatMap(block =>
   Array.from(block.text.matchAll(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g), match => match[1])))
 const types: Record<FieldType, string> = {
-  string: 'Текст', integer: 'Целое число', date: 'Дата', boolean: 'Да или нет', choice: 'Выбор из списка', enum: 'Выбор из списка'
+  string: 'Текст', integer: 'Целое число', date: 'Дата', choice: 'Выбор из списка'
 }
 
 function paragraphs(initial: Block[], edits: WordEdit[]) {
@@ -45,7 +44,7 @@ function ComponentForm({ initial, values, remember, save, cancel }: {
   const [busy, setBusy] = useState(false)
   const [type, setType] = useState<FieldType>((values?.type as FieldType | undefined) ?? initial?.type ?? 'string')
   const allowBounds = type === 'string' || type === 'integer'
-  const allowOptions = type === 'choice' || type === 'enum' || type === 'string'
+  const allowOptions = type === 'choice'
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
@@ -64,8 +63,7 @@ function ComponentForm({ initial, values, remember, save, cancel }: {
     <label>Вопрос заявителю (необязательно)<input name="question" maxLength={500} defaultValue={values?.question ?? initial?.question ?? ''} /></label>
     <label className="check-field"><input type="checkbox" name="required" defaultChecked={values ? 'required' in values : initial?.required ?? true} />Обязательное поле</label>
     <label>Тип поля<select value={type} onChange={e => setType(e.target.value as FieldType)}>
-      {(Object.keys(types) as FieldType[]).filter(value => value !== 'enum' || initial?.type === 'enum')
-        .map(value => <option key={value} value={value}>{types[value]}</option>)}
+      {(Object.keys(types) as FieldType[]).map(value => <option key={value} value={value}>{types[value]}</option>)}
     </select></label>
     {(allowBounds || allowOptions) && <fieldset><legend>Ограничения</legend>
       {allowBounds && <div className="field-bounds">
@@ -74,7 +72,7 @@ function ComponentForm({ initial, values, remember, save, cancel }: {
       </div>}
       {type === 'string' && <label>Формат (регулярное выражение)<input name="pattern" maxLength={300} defaultValue={values?.pattern ?? initial?.constraints?.pattern} /></label>}
       {allowOptions && <label>Варианты, по одному на строку<textarea name="options" rows={3}
-        required={type !== 'string'} defaultValue={values?.options ?? initial?.options?.join('\n')} /></label>}
+        required defaultValue={values?.options ?? initial?.options?.join('\n')} /></label>}
     </fieldset>}
     {error && <p role="alert">{error}</p>}
     <div className="actions"><button disabled={busy} className="primary">{initial ? 'Применить' : 'Создать'}</button>
@@ -97,7 +95,7 @@ export function TemplateEditor({ initial, storageKey, close }: { initial: Editor
   const [componentSearch, setComponentSearch] = useState(saved?.componentSearch ?? '')
   const [configured, setConfigured] = useState<Record<string, Component>>(saved?.configured ?? {})
   const [layout, setLayout] = useState<{ file: Blob; blocks: string[] }>()
-  const [preview, setPreview] = useState('')
+  const [preview, setPreview] = useState<Blob>()
   const [busy, setBusy] = useState(false)
   const [discard, setDiscard] = useState(false)
   const [error, setError] = useState('')
@@ -112,7 +110,6 @@ export function TemplateEditor({ initial, storageKey, close }: { initial: Editor
   useLayoutEffect(() => {
     writeSession<EditorDraft>(draftKey, { title, history, cursor, configured, componentSearch, fieldForm, formValues })
   }, [draftKey, title, history, cursor, configured, componentSearch, fieldForm, formValues])
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
   useEffect(() => {
     const controller = new AbortController()
     setLayout(undefined)
@@ -156,7 +153,7 @@ export function TemplateEditor({ initial, storageKey, close }: { initial: Editor
     try {
       const body = post({ title, revision: initial.revision, edits, fields: Object.values(configured) })
       if (action === 'publish') { await api(prefix + '/publish', body); closeDraft() }
-      else setPreview(URL.createObjectURL(await (await request(prefix + '/preview?format=pdf', body)).blob()))
+      else setPreview(await (await request(prefix + '/preview', body)).blob())
     } catch (e) { setError((e as Error).message) }
     finally { setBusy(false) }
   }
@@ -246,6 +243,6 @@ export function TemplateEditor({ initial, storageKey, close }: { initial: Editor
         </div>)
           : <p>{components.size ? 'Компоненты не найдены.' : 'Компонентов пока нет.'}</p>}</div>
       </section></div>
-    {preview && <DocumentPreview pdfUrl={preview} title={title} close={() => setPreview('')} />}
+    {preview && <DocumentPreview file={preview} title={title} close={() => setPreview(undefined)} />}
   </main>
 }

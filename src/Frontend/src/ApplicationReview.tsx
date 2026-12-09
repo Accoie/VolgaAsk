@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, post } from './api'
+import { api, post, type FieldType } from './api'
 import type { PendingApplication, TextBlock } from './DocumentRecognition'
 
-type Value = string | number | boolean | null
-type Field = { key: string; label?: string; type: string; required: boolean; options: string[] }
+type Value = string | number | null
+type Field = { key: string; label?: string; type: FieldType; required: boolean; options: string[] }
 export type Extraction = {
   template_id: string; revision: number; fields: Field[]; values: Record<string, Value>
   errors: Record<string, string>; notice: string; source_lines?: Record<string, number[]>
@@ -199,17 +199,13 @@ function normalizeOcrText(text: string) {
 function FieldInput({ field, value, error, focus, change }: {
   field: Field; value: Value; error?: string; focus: () => void; change: (value: Value) => void
 }) {
-  const boolean = field.type === 'boolean'
-  const choices = boolean ? ['true', 'false'] : field.options
-  const printed = value == null ? '' : String(value)
+  const isChoice = field.type === 'choice'
+  const printed = isChoice && !field.options.includes(String(value)) ? '' : display(value)
   const props = { required: field.required, 'aria-invalid': !!error || field.required && !printed, onFocus: focus }
   return <label>{field.label || field.key}
-    {choices.length > 0 ? <select {...props} value={printed} onChange={e => {
-      const selected = e.target.value
-      change(selected === '' ? null : boolean ? selected === 'true' : selected)
-    }}><option value="">Не распознано</option>
-      {printed && !choices.includes(printed) && <option value={printed}>{printed}</option>}
-      {choices.map(option => <option key={option} value={option}>{boolean ? display(option === 'true') : option}</option>)}
+    {isChoice ? <select {...props} value={printed} onChange={e => change(e.target.value || null)}>
+      <option value="">Не распознано</option>
+      {field.options.map(option => <option key={option} value={option}>{option}</option>)}
     </select> : <input {...props} value={printed} placeholder="Не распознано" inputMode={field.type === 'integer' ? 'numeric' : 'text'}
       onChange={e => {
         const input = e.target.value
@@ -246,6 +242,5 @@ function CopyFields({ fields, disabled = false }: { fields: DisplayField[]; disa
 }
 
 function display(value: Value): string {
-  if (typeof value === 'boolean') return value ? 'Да' : 'Нет'
   return value == null ? '' : String(value)
 }

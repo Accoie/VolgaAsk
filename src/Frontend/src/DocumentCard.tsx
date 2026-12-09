@@ -28,8 +28,7 @@ export function DocumentCard({ chatId, turn, busy, revise }: Props) {
   return <section className="document-card"><h3>{turn.documentTitle}</h3>
     <small>DOCX · Готов к скачиванию</small>
     <button className="preview-button" onClick={() => setPreview(true)}>Предпросмотр</button>
-    {preview && <DocumentPreview pdfUrl={'/api/' + path + '/preview'} title={turn.documentTitle || 'Документ'}
-      fallback={turn.preview} close={() => setPreview(false)} />}
+    {preview && <DocumentPreview path={path} title={turn.documentTitle || 'Документ'} close={() => setPreview(false)} />}
     <h4>Результат проверки</h4>{report ? <MarkdownText text={report} /> : turn.report === '' ?
       <div className="loading" role="status"><span className="spinner" />Проверяем документ…</div> : <p>Отчёт пока не получен.</p>}
     <div className="actions"><a href={'/api/' + path} download>Скачать DOCX</a>

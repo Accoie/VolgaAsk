@@ -198,7 +198,7 @@ def test_normalized_values_require_grounded_quotes(manager, session, template):
     # Arrange
     fields = [
         {"key": "count", "type": "integer"},
-        {"key": "accepted", "type": "boolean"},
+        {"key": "accepted", "type": "choice", "options": ["да", "нет"]},
         {"key": "delivery", "type": "choice", "options": ["Самовывоз"]},
     ]
     template = DocumentTemplate.model_validate({
@@ -206,7 +206,7 @@ def test_normalized_values_require_grounded_quotes(manager, session, template):
     })
     manager.registry.get.return_value = template
     response = decision(
-        "update", updates={"count": 2, "accepted": True, "delivery": "Самовывоз"},
+        "update", updates={"count": 2, "accepted": "да", "delivery": "Самовывоз"},
         evidence={"count": "две копии", "accepted": "согласен", "delivery": "заберу сам"},
         reply="Сверь данные.\n{{fields}}\nПодтверждаешь?", reply_state="AWAITING_GENERATION_CONFIRMATION",
     )
@@ -216,7 +216,7 @@ def test_normalized_values_require_grounded_quotes(manager, session, template):
     manager.handle(session, "две копии, согласен, заберу сам")
 
     # Assert
-    assert session.values == {"count": 2, "accepted": True, "delivery": "Самовывоз"}
+    assert session.values == {"count": 2, "accepted": "да", "delivery": "Самовывоз"}
     assert session.message.startswith("Сверь данные.")
     assert "**count**: 2" in session.message
     manager.agent.provider.request_json.assert_called_once()

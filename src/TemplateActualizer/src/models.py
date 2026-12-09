@@ -2,10 +2,19 @@ import os
 from datetime import datetime
 from functools import cache
 
-from sqlalchemy import DateTime, ForeignKey, ForeignKeyConstraint, Text, UniqueConstraint, create_engine, text
+from sqlalchemy import DateTime, ForeignKey, ForeignKeyConstraint, Text, UniqueConstraint, create_engine, func, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+
+CATALOG_SCHEMA_LOCK = 384712981
+
+
+def initialize_catalog() -> None:
+    """Создаёт таблицы каталога при первом запуске."""
+    with sessions().begin() as db:
+        db.execute(select(func.pg_advisory_xact_lock(CATALOG_SCHEMA_LOCK)))
+        Base.metadata.create_all(db.connection())
 
 
 @cache
@@ -26,7 +35,7 @@ class Form(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     source_url: Mapped[str | None] = mapped_column(Text, unique=True)
     filename: Mapped[str] = mapped_column(Text)
-    original: Mapped[bytes]
+    file_key: Mapped[str] = mapped_column(Text)
     title: Mapped[str] = mapped_column(Text)
     description: Mapped[str] = mapped_column(Text)
     aliases: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
@@ -42,7 +51,7 @@ class FormVersion(Base):
     template_id: Mapped[str] = mapped_column(ForeignKey(Form.id), primary_key=True)
     revision: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(Text)
-    content: Mapped[bytes]
+    file_key: Mapped[str] = mapped_column(Text)
 
 
 class Component(Base):

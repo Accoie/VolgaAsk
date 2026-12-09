@@ -11,12 +11,12 @@ logger = logging.getLogger(__name__)
 class DocumentRenderer:
     def render(self, template: DocumentTemplate, values: dict[str, FieldValue]) -> bytes:
         """Заполняет бланк и возвращает готовый DOCX."""
-        context = FieldValidator.context(template, values)
+        substitutions = FieldValidator.prepare_docx_substitutions(template, values)
         try:
             if template.content is None:
                 raise ValueError("Шаблон не содержит DOCX.")
             form = WordForm(template.content)
-            form.fill(context, {field.key: field.caption for field in template.fields})
+            form.fill(substitutions, {field.key: field.caption for field in template.fields})
             return form.serialize()
         except Exception as error:
             logger.error("Ошибка рендеринга %s: %s", template.id, type(error).__name__)

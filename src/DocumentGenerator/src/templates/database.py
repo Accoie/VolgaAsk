@@ -3,7 +3,8 @@ from uuid import uuid4
 
 from sqlalchemy import and_, func, select, update
 
-from template_actualizer.models import Base, Binding, Component, Form, FormVersion, sessions
+from template_actualizer.filestorage import read_file, save_file
+from template_actualizer.models import Binding, Component, Form, FormVersion, sessions
 from ..errors import DocumentError
 from .schemas import DocumentTemplate, TemplateChoice
 
@@ -23,7 +24,7 @@ class DbRegistry:
         """Открывает версию, выбранную в начале диалога."""
         match = re.fullmatch(r"([a-z][a-z0-9_]*?)__v(\d+)", template_id or "")
         key, revision = (match[1], int(match[2])) if match else (template_id, 1)
-        query = select(FormVersion.title, FormVersion.content, Form.description, Form.aliases,
+        query = select(FormVersion.title, FormVersion.file_key, Form.description, Form.aliases,
                        Form.protected_fields).join(Form).where(
             FormVersion.template_id == key, FormVersion.revision == revision)
         with sessions().begin() as db:
@@ -31,19 +32,17 @@ class DbRegistry:
             if row is None:
                 raise DocumentError("Шаблон недоступен.")
             fields = [item["field"] for item in bindings(db, key, revision)]
-            return DocumentTemplate(id=template_id, fields=fields, **row)
-
-
-def initialize():
-    """Создаёт таблицы каталога при первом запуске."""
-    with sessions().begin() as db:
-        db.execute(select(func.pg_advisory_xact_lock(384712981)))
-        Base.metadata.create_all(db.connection())
+        metadata = dict(row)
+        try:
+            content = read_file(metadata.pop("file_key"))
+        except OSError as error:
+            raise DocumentError("Файл шаблона недоступен.") from error
+        return DocumentTemplate(id=template_id, fields=fields, content=content, **metadata)
 
 
 def version(db, template_id, revision, title, content, fields):
     """Публикует версию вместе с упорядоченными полями."""
-    db.add(FormVersion(template_id=template_id, revision=revision, title=title, content=content))
+    db.add(FormVersion(template_id=template_id, revision=revision, title=title, file_key=save_file(content)))
     db.flush()
     for position, (key, overrides) in enumerate(fields):
         db.add(Binding(template_id=template_id, revision=revision, component_key=key,

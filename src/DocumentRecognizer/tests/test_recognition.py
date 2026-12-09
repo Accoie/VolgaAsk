@@ -150,6 +150,23 @@ def test_rejects_unconfirmed_or_conflicting_extractions(fields):
     assert sources == {}
 
 
+def test_extracts_only_choices_listed_in_template():
+    # Arrange
+    fields = [TemplateField(key="delivery", type=FieldType.CHOICE, options=["Самовывоз", "Почта"])]
+    reply = {"items": [
+        {"key": "delivery", "value": "Курьер", "evidence": "Доставка курьером"},
+        {"key": "delivery", "value": True, "evidence": "Да"},
+        {"key": "delivery", "value": "Самовывоз", "evidence": "Заберу сам"},
+    ]}
+
+    # Act
+    values, sources = supported_values(reply, fields, "Доставка курьером\nДа\nЗаберу сам")
+
+    # Assert
+    assert values == {"delivery": "Самовывоз"}
+    assert sources == {"delivery": [2]}
+
+
 def test_accepts_text_from_adjacent_ocr_lines(fields):
     # Arrange
     text = "Обоснование: участие в\nнаучной  конференции"
@@ -206,7 +223,7 @@ def test_invalid_fields_are_returned_for_correction(fields):
 
 def test_save_rejects_extra_components(fields):
     # Arrange
-    document = Confirmation(template_id="sample", revision=1, values={"extra": True})
+    document = Confirmation(template_id="sample", revision=1, values={"extra": "Нет"})
 
     # Act & Assert
     with pytest.raises(ValueError, match="отсутствующие"):

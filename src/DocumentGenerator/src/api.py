@@ -2,23 +2,15 @@ import base64
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from enum import StrEnum
-from io import BytesIO
-
-from docx import Document
-from docx.table import Table
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from starlette.concurrency import run_in_threadpool
+from template_actualizer.models import initialize_catalog
 
 from .dialog.session import DialogSession
-from .rendering.pdf import MAX_DOCX_BYTES, pdf_response
 from .service import DocumentGenerator
-from .templates.database import initialize
 from .templates.management import router
 
-# Сигнатура локального заголовка ZIP, используемого форматом DOCX.
-ZIP_LOCAL_FILE_HEADER = b"PK\x03\x04"
 load_dotenv(".env")
 generator = DocumentGenerator()
 
@@ -38,24 +30,12 @@ class Message(BaseModel):
 @asynccontextmanager
 async def lifespan(app):
     """Подготавливает каталог в PostgreSQL до приёма запросов."""
-    initialize()
+    initialize_catalog()
     yield
 
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(router)
-
-@app.post("/preview-pdf")
-async def document_pdf(request: Request):
-    """Готовит PDF из сохранённого файла пользователя."""
-    data = bytearray()
-    async for block in request.stream():
-        data.extend(block)
-        if len(data) > MAX_DOCX_BYTES:
-            raise HTTPException(413, "Документ слишком большой для предпросмотра.")
-    if not data.startswith(ZIP_LOCAL_FILE_HEADER):
-        raise HTTPException(422, "Не удалось открыть DOCX.")
-    return await run_in_threadpool(pdf_response, bytes(data))
 
 @app.get("/templates/published")
 def published_templates():
@@ -78,16 +58,5 @@ def message(request: Message):
     file = None
     if document is not None:
         title, content = document
-        file = {"title": title, "content": base64.b64encode(content).decode(), "preview": preview_text(content)}
+        file = {"title": title, "content": base64.b64encode(content).decode()}
     return {"answer": session.message, "session": asdict(session), "state": session.state, "file": file}
-
-
-def preview_text(content: bytes) -> str:
-    """Извлекает текст абзацев и таблиц готового DOCX."""
-    lines = []
-    for block in Document(BytesIO(content)).iter_inner_content():
-        if isinstance(block, Table):
-            lines.extend(" | ".join(cell.text for cell in row.cells) for row in block.rows)
-        else:
-            lines.append(block.text)
-    return "\n".join(lines)

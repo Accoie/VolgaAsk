@@ -22,7 +22,7 @@ export function DocumentRecognition({ pending, setPending, onWorkspaceClick }: {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [deleteTarget, setDeleteTarget] = useState<Pick<Listing, 'id' | 'title'> | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Pick<Listing, 'id' | 'title'> | 'history' | null>(null)
   const deleteDialog = useRef<HTMLDialogElement>(null)
   const [refresh, setRefresh] = useState(0)
   const [photo, setPhoto] = useState<File>()
@@ -31,6 +31,7 @@ export function DocumentRecognition({ pending, setPending, onWorkspaceClick }: {
   const [uploadError, setUploadError] = useState('')
   const recognition = useRef<AbortController | null>(null)
   const active = pending.find(record => record.id === selectedId)
+  const clearingHistory = deleteTarget === 'history'
   useEffect(() => () => recognition.current?.abort(), [])
   useEffect(() => {
     if (deleteTarget && !deleteDialog.current?.open) deleteDialog.current?.showModal()
@@ -155,7 +156,7 @@ export function DocumentRecognition({ pending, setPending, onWorkspaceClick }: {
       <div className="application-list-heading"><h2>Все заявления</h2>
         <div className="application-list-actions">
           {entries.length > 0 && <button className="clear-applications" disabled={loading || deleting}
-            onClick={() => void deleteApplications()}>Очистить историю</button>}
+            onClick={() => setDeleteTarget('history')}>Очистить историю</button>}
           <button className="action-primary recognize-action" disabled={deleting} onClick={() => { setError(''); setScreen('upload') }}>
             <span className="recognize-icon" aria-hidden="true" />Распознать
           </button>
@@ -192,13 +193,15 @@ export function DocumentRecognition({ pending, setPending, onWorkspaceClick }: {
   </div>
     <dialog className="delete-dialog" ref={deleteDialog} aria-labelledby="delete-application-title"
       aria-describedby="delete-application-description" onClose={() => setDeleteTarget(null)}>
-      <h2 id="delete-application-title">Удалить заявление?</h2>
-      <p id="delete-application-description">«{deleteTarget?.title}» исчезнет из истории.</p>
+      <h2 id="delete-application-title">{clearingHistory ? 'Очистить историю заявлений?' : 'Удалить заявление?'}</h2>
+      <p id="delete-application-description">{clearingHistory
+        ? 'Из вашей истории будут удалены все заявления, включая черновики.'
+        : `«${deleteTarget?.title ?? ''}» исчезнет из истории.`}</p>
       <form method="dialog" className="actions">
         <button autoFocus>Отмена</button>
         <button type="submit" className="danger" disabled={loading || deleting} onClick={() => {
-          if (deleteTarget) void deleteApplications(deleteTarget.id)
-        }}>Подтвердить удаление</button>
+          if (deleteTarget) void deleteApplications(deleteTarget === 'history' ? undefined : deleteTarget.id)
+        }}>{clearingHistory ? 'Подтвердить очистку' : 'Подтвердить удаление'}</button>
       </form>
     </dialog>
   </main>

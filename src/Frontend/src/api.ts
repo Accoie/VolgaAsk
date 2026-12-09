@@ -1,8 +1,9 @@
 export type Role = 'User' | 'Employee' | 'Admin'
 export type Account = { id: string; login: string; name: string; role: Role }
 export type Chat = { id: string; title: string; updatedAt: string }
+export type FieldType = 'string' | 'integer' | 'date' | 'choice'
 export type Turn = { question: string; answer: string; fileId?: string; documentTitle?: string;
-  preview?: string; report?: string; awaitingConfirmation?: boolean; awaitingIntent?: boolean }
+  report?: string; awaitingConfirmation?: boolean; awaitingIntent?: boolean }
 export type IntentChoice = 'document' | 'question'
 export const roles: Record<Role, string> = { User: 'Пользователь', Employee: 'Сотрудник', Admin: 'Администратор' }
 

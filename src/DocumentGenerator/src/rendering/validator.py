@@ -6,91 +6,93 @@ import regex
 from ..errors import FieldError
 from ..templates.schemas import DocumentTemplate, FieldType, FieldValue, TemplateField
 
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f]")
+
 
 class FieldValidator:
     @classmethod
-    def validate(cls, field: TemplateField, value: object) -> FieldValue:
-        """Проверяет тип, формат и ограничения поля."""
-        if field.type == FieldType.INTEGER:
-            if type(value) is not int:
-                raise FieldError("Введи целое число.")
-            cls._bounds(field, value)
-            return value
-        if field.type == FieldType.BOOLEAN:
-            if type(value) is not bool:
-                raise FieldError("Ожидается логическое значение.")
-            return value
-        if not isinstance(value, str):
-            raise FieldError("Введи текст.")
-        text = value.strip()
-        if not text or re.search(r"[\x00-\x08\x0b-\x1f]", text):
-            raise FieldError("Введи непустое значение без управляющих символов.")
-        if field.type == FieldType.DATE:
-            text = cls._date(text)
-        if field.type == FieldType.STRING:
-            cls._bounds(field, len(text))
-        if field.constraints.pattern:
-            try:
-                matched = regex.fullmatch(field.constraints.pattern, text, timeout=0.05)
-            except (TimeoutError, regex.error):
-                matched = None
-            if not matched:
-                raise FieldError(field.validation_hint or "Значение не соответствует формату поля.")
-        if field.options and text not in field.options:
-            raise FieldError("Выбери один из вариантов: " + ", ".join(field.options))
-        return text
-
-    @staticmethod
-    def _bounds(field: TemplateField, number: int) -> None:
-        """Проверяет диапазон числа или длины текста."""
-        label = "значение" if field.type == FieldType.INTEGER else "число символов"
-        bounds = field.constraints
-        if bounds.min is not None and number < bounds.min:
-            raise FieldError(f"Минимальное {label} — {bounds.min}.")
-        if bounds.max is not None and number > bounds.max:
-            raise FieldError(f"Максимальное {label} — {bounds.max}.")
-
-    @staticmethod
-    def _date(text: str) -> str:
-        """Проверяет календарную дату и приводит её к формату DOCX."""
-        for pattern in ("%d.%m.%Y", "%Y-%m-%d"):
-            try:
-                return datetime.strptime(text, pattern).strftime("%d.%m.%Y")
-            except ValueError:
-                continue
-        raise FieldError("Укажи существующую дату в формате ДД.ММ.ГГГГ.")
-
-    @classmethod
-    def defaults(cls, template: DocumentTemplate) -> dict[str, FieldValue]:
-        """Готовит значения, настроенные в шаблоне."""
-        return {field.key: cls.validate_default(field) for field in template.fields if field.default is not None}
-
-    @classmethod
-    def validate_default(cls, field: TemplateField) -> FieldValue:
-        """Разрешает служебный маркер текущей даты из сохранённых шаблонов."""
-        value = field.default
-        if field.type == FieldType.DATE and value in ("today", "сегодня"):
-            value = date.today().isoformat()
-        return cls.validate(field, value)
-
-    @classmethod
-    def context(cls, template: DocumentTemplate, values: dict[str, FieldValue]) -> dict[str, str]:
-        """Проверяет данные перед подстановкой в DOCX."""
-        if values.keys() - {field.key for field in template.fields}:
+    def prepare_docx_substitutions(
+        cls, template: DocumentTemplate, field_values: dict[str, FieldValue]
+    ) -> dict[str, str]:
+        """Проверяет заполненные поля и готовит строки для подстановки в DOCX."""
+        template_keys = {field.key for field in template.fields}
+        if field_values.keys() - template_keys:
             raise FieldError("В данных есть неизвестные поля.")
-        result = {}
+        substitutions = {}
         for field in template.fields:
-            if field.key in values:
-                result[field.key] = display_value(cls.validate(field, values[field.key]))
+            if field.key in field_values:
+                substitutions[field.key] = str(cls.validate_value(field, field_values[field.key]))
             elif field.required:
                 raise FieldError(f"Заполни поле «{field.caption}».")
             else:
-                result[field.key] = ""
-        return result
+                substitutions[field.key] = ""
+        return substitutions
 
+    @classmethod
+    def resolve_template_defaults(cls, template: DocumentTemplate) -> dict[str, FieldValue]:
+        """Готовит значения по умолчанию для всех полей шаблона."""
+        return {field.key: cls.resolve_field_default(field) for field in template.fields if field.default is not None}
 
-def display_value(value: FieldValue) -> str:
-    """Форматирует проверенное значение для бланка."""
-    if isinstance(value, bool):
-        return "да" if value else "нет"
-    return str(value)
+    @classmethod
+    def resolve_field_default(cls, field: TemplateField) -> FieldValue:
+        """Разрешает маркер текущей даты и проверяет значение по умолчанию."""
+        default_value = field.default
+        if field.type == FieldType.DATE and default_value in ("today", "сегодня"):
+            default_value = date.today().isoformat()
+        return cls.validate_value(field, default_value)
+
+    @classmethod
+    def validate_value(cls, field: TemplateField, value: object) -> FieldValue:
+        """Проверяет тип, формат и ограничения поля."""
+        match field.type:
+            case FieldType.INTEGER:
+                if type(value) is not int:
+                    raise FieldError("Введите целое число.")
+                cls._check_bounds(field, value)
+                return value
+            case _:
+                return cls._validate_text_value(field, value)
+
+    @classmethod
+    def _validate_text_value(cls, field: TemplateField, value: object) -> str:
+        """Проверяет текстовые значения и форматирует даты."""
+        if not isinstance(value, str):
+            raise FieldError("Введи текст.")
+        normalized_text = value.strip()
+        if not normalized_text or CONTROL_CHARACTERS.search(normalized_text):
+            raise FieldError("Введите непустое значение без управляющих символов.")
+        match field.type:
+            case FieldType.DATE:
+                normalized_text = cls._normalize_date(normalized_text)
+            case FieldType.STRING | FieldType.CHOICE:
+                cls._check_bounds(field, len(normalized_text))
+        if pattern := field.constraints.pattern:
+            try:
+                format_match = regex.fullmatch(pattern, normalized_text, timeout=0.05)
+            except (TimeoutError, regex.error):
+                format_match = None
+            if not format_match:
+                raise FieldError(field.validation_hint or "Значение не соответствует формату поля.")
+        if field.type == FieldType.CHOICE and value not in field.options:
+            raise FieldError("Выбери один из вариантов: " + ", ".join(field.options))
+        return normalized_text
+
+    @staticmethod
+    def _check_bounds(field: TemplateField, measured_value: int) -> None:
+        """Проверяет диапазон числа или длины текста."""
+        bound_label = "значение" if field.type == FieldType.INTEGER else "число символов"
+        bounds = field.constraints
+        if bounds.min is not None and measured_value < bounds.min:
+            raise FieldError(f"Минимальное {bound_label} — {bounds.min}.")
+        if bounds.max is not None and measured_value > bounds.max:
+            raise FieldError(f"Максимальное {bound_label} — {bounds.max}.")
+
+    @staticmethod
+    def _normalize_date(date_text: str) -> str:
+        """Проверяет календарную дату и приводит её к формату DOCX."""
+        for input_format in ("%d.%m.%Y", "%Y-%m-%d"):
+            try:
+                return datetime.strptime(date_text, input_format).strftime("%d.%m.%Y")
+            except ValueError:
+                continue
+        raise FieldError("Укажите существующую дату в формате ДД.ММ.ГГГГ.")

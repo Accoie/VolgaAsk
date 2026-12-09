@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
+import { DocxViewer } from './DocxViewer'
 
 export type WordSelection = { paragraph: number; start: number; end: number }
 export type WordEdit = WordSelection & { text: string; component?: string; deleteParagraph?: boolean }
@@ -116,44 +117,31 @@ type Props = {
 }
 
 export function WordLayout({ file, blocks, labels, select, change }: Props) {
-  const frame = useRef<HTMLIFrameElement>(null)
+  const rendered = useRef<HTMLElement>(null)
   const current = useRef({ blocks, labels, select, change })
   current.current = { blocks, labels, select, change }
-  const [ready, setReady] = useState(false)
-  const [error, setError] = useState(false)
-  useEffect(() => {
-    const page = frame.current?.contentDocument
-    if (!file || !ready || !page) return
-    let active = true
-    const body = page.createElement('div')
-    const styles = page.createElement('div')
-    setError(false)
-    async function render() {
-      const { renderAsync } = await import('docx-preview')
-      if (!active || !page) return
-      page.body.replaceChildren(styles, body)
-      await renderAsync(file!, body, styles, { experimental: true, useBase64URL: true, renderAltChunks: false })
-      if (!active) return
-      for (const bookmark of body.querySelectorAll<HTMLElement>('[id^="va_edit_para_"]')) {
-        const row = bookmark.closest('p')
-        if (!row) continue
-        row.dataset.paragraph = bookmark.id.slice('va_edit_para_'.length)
-        decorate(row, current.current.labels)
-        const text = current.current.blocks[Number(row.dataset.paragraph)]
-        if (rowText(row) === text) enableEditing(row, text, edit => current.current.change(edit))
-      }
-      body.onpointerup = event => current.current.select(selected()?.selection ?? emptyParagraph(event.target))
-      body.onkeyup = () => current.current.select(selected()?.selection)
-      body.oninput = () => current.current.select(selected()?.selection)
+  function prepareEditing(body: HTMLElement) {
+    rendered.current = body
+    for (const bookmark of body.querySelectorAll<HTMLElement>('[id^="va_edit_para_"]')) {
+      const row = bookmark.closest('p')
+      if (!row) continue
+      row.dataset.paragraph = bookmark.id.slice('va_edit_para_'.length)
+      decorate(row, current.current.labels)
+      const text = current.current.blocks[Number(row.dataset.paragraph)]
+      if (rowText(row) === text) enableEditing(row, text, edit => current.current.change(edit))
     }
+    body.onpointerup = event => current.current.select(selected() ?? emptyParagraph(event.target))
+    body.onkeyup = () => current.current.select(selected())
+    body.oninput = () => current.current.select(selected())
+
     function selected() {
-      const selection = page?.getSelection()
+      const selection = body.ownerDocument.getSelection()
       if (!selection?.rangeCount) return
       const range = selection.getRangeAt(0)
       const parent = (node: Node) => node.nodeType === Node.ELEMENT_NODE ? node as HTMLElement : node.parentElement
       const row = parent(range.startContainer)?.closest<HTMLElement>('p[data-paragraph]')
       if (!row?.isContentEditable || row !== parent(range.endContainer)?.closest('p[data-paragraph]')) return
-      return { row, selection: readRange(row, range) }
+      return readRange(row, range)
     }
     function emptyParagraph(target: EventTarget | null) {
       const row = (target as HTMLElement | null)?.closest?.<HTMLElement>('p[data-paragraph]')
@@ -161,12 +149,10 @@ export function WordLayout({ file, blocks, labels, select, change }: Props) {
       const paragraph = Number(row.dataset.paragraph)
       if (current.current.blocks[paragraph] === '') return { paragraph, start: 0, end: 0 }
     }
-    void render().catch(() => { if (active) setError(true) })
-    return () => { active = false; body.remove(); styles.remove() }
-  }, [file, ready])
+  }
 
   useEffect(() => {
-    for (const chip of frame.current?.contentDocument?.querySelectorAll<HTMLElement>('[data-marker]') ?? []) {
+    for (const chip of rendered.current?.querySelectorAll<HTMLElement>('[data-marker]') ?? []) {
       const key = chip.dataset.marker?.trim().slice(2, -2).trim()
       if (key) {
         const label = labels.get(key) || key
@@ -175,12 +161,5 @@ export function WordLayout({ file, blocks, labels, select, change }: Props) {
     }
   }, [labels])
 
-  return <>{error && <p role="alert">Не удалось показать макет DOCX.</p>}
-    <iframe className="word-layout" title="Макет шаблона DOCX" ref={frame} sandbox="allow-same-origin"
-      onLoad={() => setReady(true)}
-      srcDoc={`<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline'">
-        <style>body{margin:0;background:#e2e8f0;color:#191e28}.word-component{background:#e7e7f2;color:#404080;border-radius:3px}
-        p[data-paragraph]{cursor:text}p[contenteditable]:focus{outline:none}</style><body></body>`} />
-  </>
+  return <DocxViewer file={file} title="Макет шаблона DOCX" className="word-layout" onRender={prepareEditing} />
 }

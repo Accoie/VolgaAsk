@@ -1,7 +1,4 @@
 FROM python:3.12-slim AS generator
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libreoffice-writer fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea \
-    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=template_actualizer / /tmp/template_actualizer
 RUN pip install --no-cache-dir /tmp/template_actualizer

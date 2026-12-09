@@ -1,10 +1,10 @@
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import and_, func, select, update
+from template_actualizer.filestorage import read_file
 from template_actualizer.models import Form, FormVersion, sessions
 
 from ..errors import FieldError
-from ..rendering.pdf import pdf_response
 from ..rendering.validator import FieldValidator
 from . import database as store
 from .schemas import Bounds, FieldType, Identifier, TemplateField, Text
@@ -95,7 +95,7 @@ def field_definition(previous, data):
         field = TemplateField.model_validate(values)
         if field.default is not None:
             try:
-                FieldValidator.validate_default(field)
+                FieldValidator.resolve_field_default(field)
             except FieldError:
                 field.default = None
         return field.model_dump()
@@ -107,7 +107,7 @@ def field_definition(previous, data):
 def get_form(db, key, lock=False):
     """Открывает опубликованный DOCX или скачанный оригинал."""
     query = select(Form.id, Form.title, Form.revision, Form.filename,
-                   func.coalesce(FormVersion.content, Form.original).label("content")).outerjoin(
+                   func.coalesce(FormVersion.file_key, Form.file_key).label("file_key")).outerjoin(
         FormVersion, and_(Form.id == FormVersion.template_id, Form.revision == FormVersion.revision)
     ).where(Form.id == key, Form.deleted_at.is_(None))
     if lock:
@@ -115,7 +115,9 @@ def get_form(db, key, lock=False):
     row = db.execute(query).mappings().one_or_none()
     if not row:
         raise HTTPException(404, "Шаблон не найден.")
-    return dict(row)
+    form = dict(row)
+    form["content"] = read_file(form.pop("file_key"))
+    return form
 
 
 @router.get("/{key}/editor")
@@ -157,13 +159,12 @@ def edited(db, key, data, lock=False):
 
 
 @router.post("/{key}/preview")
-def preview(key: str, data: TemplateInput, format: str = "docx"):
+def preview(key: str, data: TemplateInput):
     """Показывает копию бланка с названиями полей."""
     with sessions().begin() as db:
         form, fields = edited(db, key, data)
         form.fill({k: "«" + fields[k]["label"] + "»" for k in form.keys()})
-    content = form.serialize()
-    return pdf_response(content) if format == "pdf" else Response(content, media_type=DOCX)
+    return Response(form.serialize(), media_type=DOCX)
 
 
 @router.post("/{key}/layout")

@@ -19,7 +19,8 @@ def test_returns_docx_separately_from_legacy_session(monkeypatch):
 
     def advance(session, message, **kwargs):
         assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
-        assert session.values == {"count": 3}
+        assert session.values == {"count": 3, "accepted": "да"}
+        assert session.changes == [{"accepted": "нет"}]
         session.state = DialogState.GENERATED
         session.message = "Документ готов."
         return "Заявление", content
@@ -29,7 +30,10 @@ def test_returns_docx_separately_from_legacy_session(monkeypatch):
 
     # Act
     response = client.post("/message", json={
-        "session": {"state": "REVIEW", "output_path": "old.docx", "values": {"count": 3}},
+        "session": {
+            "state": "REVIEW", "output_path": "old.docx",
+            "values": {"count": 3, "accepted": "да"}, "changes": [{"accepted": "нет"}],
+        },
         "question": "Подтверждаю",
     })
 
@@ -38,5 +42,5 @@ def test_returns_docx_separately_from_legacy_session(monkeypatch):
     result = response.json()
     assert result["state"] == "GENERATED"
     assert "output_path" not in result["session"]
-    assert result["file"]["preview"] == "Содержимое заявления"
+    assert "preview" not in result["file"]
     assert base64.b64decode(result["file"]["content"]) == content

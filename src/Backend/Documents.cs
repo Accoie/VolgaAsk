@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace VolgaAsk;
 
-public record GeneratedFile(string Title, byte[] Content, string Preview);
+public record GeneratedFile(string Title, byte[] Content);
 public enum DialogState
 {
     AwaitingDocument,

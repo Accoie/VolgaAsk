@@ -119,7 +119,6 @@
 [data-theme="dark"] .profile .logout-button:hover:enabled { background: var(--hover) }
 [data-theme="dark"] a { color: var(--blue) }
 [data-theme="dark"] .editor-document { background: var(--blue-soft) }
-[data-theme="dark"] .paper { color: #192536 }
 [data-theme="dark"] :is(.preview-dialog, .delete-dialog)::backdrop { background: #000a }
 [data-theme="dark"] .shell > header {
   background: linear-gradient(110deg, var(--blue-soft) 62%, var(--surface));

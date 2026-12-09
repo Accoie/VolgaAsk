@@ -16,7 +16,7 @@ public record Ask([Required, MaxLength(4000)] string Question,
     Guid? ReviseFile = null,
     ChatChoice? Choice = null);
 public record ChatTurn(long Id, Guid ChatId, string Question, string Answer, Guid? FileId,
-    string? DocumentTitle, string? Preview, string? Report, bool AwaitingConfirmation, bool AwaitingIntent);
+    string? DocumentTitle, string? Report, bool AwaitingConfirmation, bool AwaitingIntent);
 public record AccountInfo(Guid Id, string Login, string Name, Role Role);
 public record ChatInfo(Guid Id, string Title, DateTime UpdatedAt);
 public record RagEvent(string Type, string Text = "");

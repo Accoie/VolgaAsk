@@ -4,12 +4,13 @@ using Microsoft.EntityFrameworkCore;
 namespace VolgaAsk;
 
 [ApiController, Route("api/chats/{chatId:guid}/files")]
-public sealed class FilesController(AppDb db, Documents documents, IHttpClientFactory clients) : ControllerBase
+public sealed class FilesController(AppDb db, Documents documents) : ControllerBase
 {
     private IQueryable<Turn> Owned(Guid chatId, Guid fileId) => db.Turns.Where(t =>
         t.ChatId == chatId && t.FileId == fileId && db.Chats.Any(c => c.Id == chatId && c.OwnerId == User.AccountId()));
 
     [HttpGet("{fileId:guid}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Download(Guid chatId, Guid fileId, CancellationToken ct)
     {
         var turn = await Owned(chatId, fileId).SingleOrDefaultAsync(ct);
@@ -47,19 +48,4 @@ public sealed class FilesController(AppDb db, Documents documents, IHttpClientFa
         return result == null ? NotFound() : Ok(result);
     }
 
-    [HttpGet("{fileId:guid}/preview")]
-    public async Task<IActionResult> Preview(Guid chatId, Guid fileId, CancellationToken ct)
-    {
-        var path = Documents.PathFor(chatId, fileId);
-        if (!await Owned(chatId, fileId).AnyAsync(ct) || !System.IO.File.Exists(path))
-            return NotFound();
-        await using var stream = System.IO.File.OpenRead(path);
-        using var client = clients.CreateClient("generator");
-        using var content = new StreamContent(stream);
-        using var response = await client.PostAsync("preview-pdf", content, ct);
-        if (!response.IsSuccessStatusCode)
-            return StatusCode((int)response.StatusCode, "Не удалось открыть предпросмотр PDF.");
-        Response.Headers.CacheControl = "private, no-store";
-        return File(await response.Content.ReadAsByteArrayAsync(ct), "application/pdf");
-    }
 }

@@ -54,7 +54,7 @@
     {
       "key": "tuition_basis",
       "label": "Условия оплаты обучения",
-      "type": "enum",
+      "type": "choice",
       "required": true,
       "question": "Ты обучаешься на месте без оплаты или с оплатой?",
       "options": [
@@ -79,7 +79,7 @@
     {
       "key": "refund_purpose",
       "label": "За что требуется возврат",
-      "type": "enum",
+      "type": "choice",
       "required": true,
       "question": "За что ты хочешь вернуть переплату — за обучение или проживание в общежитии?",
       "options": [

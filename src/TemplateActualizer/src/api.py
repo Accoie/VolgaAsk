@@ -7,6 +7,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from starlette.concurrency import run_in_threadpool
 from .docx_parts import read_parts
+from .filestorage import read_file, save_file
 from .models import Form, FormVersion, sessions
 
 from .pdf_form import convert_pdf
@@ -87,7 +88,7 @@ async def upload(request: Request, title: str = Query(min_length=1, max_length=5
 def source_file(key: str):
     """Возвращает исходный файл шаблона."""
     with sessions().begin() as db:
-        query = select(Form.original, Form.filename).where(Form.id == key, Form.deleted_at.is_(None))
+        query = select(Form.file_key, Form.filename).where(Form.id == key, Form.deleted_at.is_(None))
         files = db.execute(query).mappings()
         row = files.one_or_none()
     if not row:
@@ -95,7 +96,7 @@ def source_file(key: str):
     filename = row["filename"]
     is_pdf = filename.casefold().endswith(".pdf")
     mime = "application/pdf" if is_pdf else DOCX
-    return Response(row["original"], media_type=mime)
+    return Response(read_file(row["file_key"]), media_type=mime)
 
 
 def current_catalog():
@@ -145,7 +146,7 @@ def save_source(db, item, content, draft):
         id=template_id,
         source_url=source_url,
         filename=item["filename"],
-        original=content,
+        file_key=save_file(content),
         title=title,
         description=title,
     )
@@ -155,7 +156,7 @@ def save_source(db, item, content, draft):
         existing_form = select(Form.id).where(Form.source_url == source_url)
         return {"id": db.scalar(existing_form)}
     if draft:
-        draft_version = FormVersion(template_id=saved_id, revision=0, title=title, content=draft)
+        draft_version = FormVersion(template_id=saved_id, revision=0, title=title, file_key=save_file(draft))
         db.add(draft_version)
     return {"id": saved_id}
 

@@ -1,11 +1,11 @@
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, Field, StrictInt, StrictStr
 
 from document_generator.templates.schemas import Identifier, TemplateField
 
 MAX_TEXT_LENGTH = 60_000
-Value = StrictStr | StrictInt | StrictBool | None
+Value = StrictStr | StrictInt | None
 
 
 class TextBlock(BaseModel):
@@ -52,7 +52,7 @@ class TemplateSelection(BaseModel):
 
 class FieldEvidence(BaseModel):
     key: str
-    value: StrictStr | StrictInt | StrictBool
+    value: StrictStr | StrictInt
     evidence: str
 
 

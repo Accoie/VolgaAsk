@@ -51,7 +51,7 @@ def test_volgatech_normalizes_values_and_presents_summary():
         "id": "request", "title": "Анкета", "description": "Синтетический тест",
         "fields": [
             {"key": "count", "label": "Количество копий", "type": "integer"},
-            {"key": "accepted", "label": "Согласие на получение", "type": "boolean"},
+            {"key": "accepted", "label": "Согласие на получение", "type": "choice", "options": ["да", "нет"]},
         ],
     })
     registry = Mock()
@@ -64,7 +64,7 @@ def test_volgatech_normalizes_values_and_presents_summary():
     manager.handle(session, "Мне нужны две копии, получить их согласен.")
 
     # Assert
-    assert session.values == {"count": 2, "accepted": True}
+    assert session.values == {"count": 2, "accepted": "да"}
     assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
     assert "**Количество копий**: 2" in session.message
     assert "**Согласие на получение**: да" in session.message
