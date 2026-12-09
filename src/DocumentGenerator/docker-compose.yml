@@ -8,9 +8,11 @@ services:
     environment:
       TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
       PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
-      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
-      VOLGATECH_MODEL: ${VOLGATECH_MODEL:-qwen3.5:27b}
-      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
+      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:?Set VOLGATECH_BASE_URL in .env}
+      VOLGATECH_MODEL: ${VOLGATECH_MODEL:?Set VOLGATECH_MODEL in .env}
+      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:?Set VOLGATECH_API_KEY in .env}
+    volumes:
+      - ../../storage/templates:/storage/templates
     depends_on:
       pgvector:
         condition: service_healthy

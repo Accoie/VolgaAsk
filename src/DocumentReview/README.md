@@ -14,7 +14,7 @@ $env:VOLGATECH_API_KEY = "<ключ API Волгатеха>"
 |---|---|
 | `VOLGATECH_API_KEY` | Обязательный ключ для обезличивания и повторной проверки |
 | `VOLGATECH_BASE_URL` | Адрес API. По умолчанию `https://aiweb.volgatech.net/api` |
-| `VOLGATECH_DOCUMENT_MODEL` | Модель для работы с документами. По умолчанию `deepseek-r1:8b` |
+| `VOLGATECH_DOCUMENT_MODEL` | Модель для работы с документами |
 
 Задавайте переменные Волгатеха в окружении до запуска. CLI принимает локальный путь, ссылку `file://` или прямую ссылку HTTP(S) на текстовый DOCX размером до 16 МиБ.
 

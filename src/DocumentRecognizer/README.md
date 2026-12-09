@@ -21,14 +21,14 @@
 docker compose up -d --build
 ```
 
-Compose передаёт распознавателю `TEMPLATE_DSN` и `PGPASSWORD` для каталога, `VOLGATECH_BASE_URL` и `VOLGATECH_API_KEY` для доступа к API. Для выбора шаблона и извлечения полей используется `qwen3.5:27b`. Модель можно изменить через `VOLGATECH_RECOGNITION_MODEL` в корневом `.env`. Адрес API должен принадлежать разрешённому для обработки заявлений контуру. Модель получает текст с фотографии, включая вписанные персональные данные. Фотография обрабатывается локально.
+Compose передаёт распознавателю `TEMPLATE_DSN` и `PGPASSWORD` для каталога, `VOLGATECH_BASE_URL` и `VOLGATECH_API_KEY` для доступа к API. Модель для выбора шаблона и извлечения полей задаётся через `VOLGATECH_RECOGNITION_MODEL` в корневом `.env`. Адрес API должен принадлежать разрешённому для обработки заявлений контуру. Модель получает текст с фотографии, включая вписанные персональные данные. Фотография обрабатывается локально.
 
 ## Тесты
 
 Из корня проекта в отдельном окружении Python 3.11+:
 
 ```powershell
-python -m pip install -e ./src/llm -e ./src/TemplateActualizer -e ./src/DocumentGenerator -e "./src/DocumentRecognizer[test]" --config-settings editable_mode=strict
+python -m pip install -e ./src/llm -e ./src/TemplateActualizer -e ./src/DocumentGenerator -e "./src/DocumentRecognizer[test]"
 python -m pytest -q src/DocumentRecognizer/tests
 ```
 

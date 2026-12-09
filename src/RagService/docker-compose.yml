@@ -40,7 +40,7 @@ services:
     image: ollama/ollama:latest
     environment:
       OLLAMA_HOST: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:?Set OLLAMA_MODEL in .env}
     entrypoint: ["/bin/sh", "-ec"]
     command: ['until ollama list >/dev/null 2>&1; do sleep 2; done; ollama show "$$OLLAMA_MODEL" >/dev/null 2>&1 || ollama pull "$$OLLAMA_MODEL"']
     depends_on:
@@ -54,9 +54,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://rag_service@pgvector:5432/rag_service
       PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
-      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
-      VOLGATECH_MODEL: ${VOLGATECH_MODEL:-qwen3.5:27b}
-      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
+      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:?Set VOLGATECH_BASE_URL in .env}
+      VOLGATECH_MODEL: ${VOLGATECH_MODEL:?Set VOLGATECH_MODEL in .env}
+      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:?Set VOLGATECH_API_KEY in .env}
     volumes:
       - ./data/models:/app/data/models
       - model_cache:/root/.cache
@@ -67,11 +67,11 @@ services:
 
 volumes:
   pgvector_data:
-    name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_pgvector_data
-    external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}
+    name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_pgvector_data
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}
   ollama_data:
-    name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_ollama_data
-    external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}
+    name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_ollama_data
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}
   model_cache:
-    name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_model_cache
-    external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}
+    name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_model_cache
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}

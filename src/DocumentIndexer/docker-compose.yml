@@ -22,9 +22,9 @@ services:
     pull_policy: never
     environment:
       <<: *kb_environment
-      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:-https://aiweb.volgatech.net/api}
-      VOLGATECH_DOCUMENT_MODEL: ${VOLGATECH_DOCUMENT_MODEL:-deepseek-r1:8b}
-      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:-}
+      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:?Set VOLGATECH_BASE_URL in .env}
+      VOLGATECH_DOCUMENT_MODEL: ${VOLGATECH_DOCUMENT_MODEL:?Set VOLGATECH_DOCUMENT_MODEL in .env}
+      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:?Set VOLGATECH_API_KEY in .env}
     volumes:
       - ../../storage/kb:/storage/kb
       - model_cache:/root/.cache
@@ -36,5 +36,5 @@ services:
 
 volumes:
   kb_models:
-    name: ${VOLGAASK_VOLUME_PREFIX:-${COMPOSE_PROJECT_NAME}}_kb_models
-    external: ${VOLGAASK_EXTERNAL_VOLUMES:-false}
+    name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_kb_models
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}

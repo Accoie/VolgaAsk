@@ -26,14 +26,14 @@
 
 ## Быстрый запуск
 
-1. Создайте `.env` на основе `.env.example` и задайте пароли приложения, базы знаний и администратора.
+1. Создайте `.env` на основе `.env.example` и заполните все переменные. `WEB_PORT` задаёт внешний порт интерфейса. `VOLGAASK_VOLUME_PREFIX` задаёт префикс имён томов. Укажите в `VOLGAASK_EXTERNAL_VOLUMES` значение `true` для уже созданных внешних томов или `false`, если томами управляет Compose. При обновлении существующей установки используйте префикс её томов.
 2. Запустите контейнеры:
 
    ```powershell
    docker compose up -d --build
    ```
 
-3. Откройте [чат](http://localhost:8080) или [Swagger API](http://localhost:8080/swagger).
+3. Используйте порт из `WEB_PORT`. Чат доступен по адресу `http://localhost:<WEB_PORT>/`, Swagger — по пути `/swagger`.
 
 Для компьютера без NVIDIA можно запустить Compose с CPU-конфигурацией:
 
@@ -43,11 +43,11 @@ docker compose -f docker-compose.yml -f compose.cpu.yml up -d --build
 
 Для первого запуска нужны интернет и свободное место для образов и моделей. Настройки и пароли храните в `.env`, не добавляйте его в Git.
 
-Определение намерения, ответы RAG и заполнение документов используют API Волгатеха. Укажите `VOLGATECH_API_KEY` в `.env`. Адрес и модель задаются через `VOLGATECH_BASE_URL` и `VOLGATECH_MODEL`.
+Определение намерения, ответы RAG и заполнение документов используют API Волгатеха. Укажите ключ `VOLGATECH_API_KEY`, адрес `VOLGATECH_BASE_URL` и модель `VOLGATECH_MODEL`. Для распознавания заявлений задайте `VOLGATECH_RECOGNITION_MODEL`. Имя модели Ollama задаётся через `OLLAMA_MODEL`.
 
 Исходники каждого Python-модуля лежат в его папке `src/`. Общие интерфейсы и провайдеры Волгатеха, Ollama и GigaChat находятся в `src/llm/src/`. Для запуска Python-сервисов вне Docker установите этот пакет в их окружение командой `python -m pip install -e ./src/llm` из корня проекта. Для локального запуска IntentRouter установите пакеты командой `python -m pip install -e ./src/llm -e "./src/IntentRouter[test]" --config-settings editable_mode=strict`. Запустите `python -m uvicorn intent_router.runtime:app --port 8001` и задайте `GENERATOR_URL` с адресом работающего DocumentGenerator. В Docker Compose IntentRouter запускается отдельным сервисом `intent-router`.
 
-DocumentReview и DocumentIndexer используют модель Волгатеха `VOLGATECH_DOCUMENT_MODEL` (по умолчанию `deepseek-r1:8b`). При обезличивании API Волгатеха получает исходные абзацы DOCX, при повторной проверке — исходные и обработанные абзацы. Индексатор отправляет выборку текста для оценки качества распознавания. OCR PDF выполняется локально.
+DocumentReview и DocumentIndexer используют модель Волгатеха из `VOLGATECH_DOCUMENT_MODEL`. При обезличивании API Волгатеха получает исходные абзацы DOCX, при повторной проверке — исходные и обработанные абзацы. Индексатор отправляет выборку текста для оценки качества распознавания. OCR PDF выполняется локально.
 
 ## Возможности
 
