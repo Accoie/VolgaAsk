@@ -31,6 +31,12 @@ test = ["pytest>=8,<10"]
 [tool.pytest.ini_options]
 addopts = "-p no:cacheprovider"
 
+[tool.pyright]
+extraPaths = [
+    "../TemplateActualizer/build/__editable__.volgaask_template_actualizer-0.1.0-py3-none-any",
+    "../llm/build/__editable__.volgaask_llm-0.1.0-py3-none-any",
+]
+
 [tool.setuptools]
 packages = [
     "document_generator",

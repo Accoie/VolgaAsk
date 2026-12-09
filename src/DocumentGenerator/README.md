@@ -18,6 +18,8 @@ docker compose up -d --build generator
 ./src/DocumentGenerator/.venv/Scripts/python -m pip install -e ./src/llm -e ./src/TemplateActualizer -e "./src/DocumentGenerator[api,test]" --config-settings editable_mode=strict lxml-stubs
 ```
 
+После добавления Python-файла в TemplateActualizer повторите установку этого пакета с `editable_mode=strict`, чтобы Pylance увидел новый файл.
+
 ## Заполнение заявления
 
 1. Напиши «Хочу оформить материалку». Можно сразу добавить часть данных или все данные одним сообщением. Генератор предложит один подходящий шаблон или попросит уточнить запрос.
