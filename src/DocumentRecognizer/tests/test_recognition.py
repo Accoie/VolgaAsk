@@ -1,7 +1,7 @@
 from unittest.mock import Mock
 
 import pytest
-from document_generator.templates.schemas import Bounds, FieldType, TemplateField
+from document_generator.document_templates.models import FieldConstraints, FieldType, TemplateField
 from llm.volgatech import VolgatechError
 
 from document_recognizer import service
@@ -19,8 +19,8 @@ def template(monkeypatch):
 @pytest.fixture
 def fields(monkeypatch):
     definitions = [
-        TemplateField(key="group", type=FieldType.STRING, constraints=Bounds(pattern=r"Г-\d+")),
-        TemplateField(key="year", type=FieldType.INTEGER, constraints=Bounds(min=1, max=6)),
+        TemplateField(key="group", type=FieldType.STRING, constraints=FieldConstraints(pattern=r"Г-\d+")),
+        TemplateField(key="year", type=FieldType.INTEGER, constraints=FieldConstraints(min=1, max=6)),
         TemplateField(key="comment", type=FieldType.STRING, required=False),
     ]
     monkeypatch.setattr(service, "load_template", lambda template_id, revision: ("Заявление", definitions))

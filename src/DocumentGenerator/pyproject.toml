@@ -40,10 +40,15 @@ extraPaths = [
 [tool.setuptools]
 packages = [
     "document_generator",
-    "document_generator.templates",
-    "document_generator.dialog",
+    "document_generator.document_templates",
+    "document_generator.document_templates.models",
+    "document_generator.form_filling",
+    "document_generator.form_filling.models",
+    "document_generator.form_filling.action_handlers",
+    "document_generator.form_filling.state_handlers",
+    "document_generator.dto",
     "document_generator.prompts",
-    "document_generator.rendering",
+    "document_generator.document_rendering",
 ]
 
 [tool.setuptools.package-dir]

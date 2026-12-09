@@ -6,7 +6,7 @@ from docx import Document
 from fastapi.testclient import TestClient
 
 from document_generator import api
-from document_generator.dialog.session import DialogState
+from document_generator.form_filling.models import DialogState
 
 
 def test_returns_docx_separately_from_legacy_session(monkeypatch):

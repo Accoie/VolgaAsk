@@ -1,7 +1,7 @@
 from sqlalchemy import select
 
-from document_generator.templates.database import bindings
-from document_generator.templates.schemas import TemplateField
+from document_generator.document_templates.template_repository import bindings
+from document_generator.document_templates.models import TemplateField
 from template_actualizer.models import Form, sessions
 
 from .schemas import PublishedTemplate

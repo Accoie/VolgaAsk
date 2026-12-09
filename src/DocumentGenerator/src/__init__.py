@@ -1,3 +1,3 @@
-from .service import DocumentGenerator
+from .document_generator import DocumentGenerator
 
 __all__ = ["DocumentGenerator"]

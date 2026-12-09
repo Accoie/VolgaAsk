@@ -1,0 +1,19 @@
+from ...document_templates.models import DocumentTemplate
+from ..models import DialogAction, DialogDecision, DialogSession, DialogState
+from .form_transitions import handle_form_action, missing_required_fields
+
+
+class GenerationConfirmationHandler:
+    def handle_state(
+        self, session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
+    ) -> DialogDecision | None:
+        """Разрешает рендеринг после подтверждения или продолжает редактирование."""
+        if (
+            decision.action == DialogAction.GENERATE
+            and session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
+            and not missing_required_fields(session, template)
+        ):
+            return decision
+
+        handle_form_action(session, template, decision, message)
+        return None

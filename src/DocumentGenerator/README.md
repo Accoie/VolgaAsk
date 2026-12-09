@@ -18,7 +18,15 @@ docker compose up -d --build generator
 ./src/DocumentGenerator/.venv/Scripts/python -m pip install -e ./src/llm -e ./src/TemplateActualizer -e "./src/DocumentGenerator[api,test]" --config-settings editable_mode=strict lxml-stubs
 ```
 
-После добавления Python-файла в TemplateActualizer повторите установку этого пакета с `editable_mode=strict`, чтобы Pylance увидел новый файл.
+После добавления или переименования модулей DocumentGenerator или TemplateActualizer повторите установку соответствующего пакета с `editable_mode=strict`, чтобы Pylance увидел новые пути.
+
+## Исходный код
+
+- `document_generator.py` координирует выбор шаблона, заполнение формы и создание DOCX.
+- `form_filling/` обрабатывает решения модели, состояния формы и правки пользователя.
+- `document_templates/` содержит хранилище, поиск по каталогу, редактор DOCX и маршруты управления шаблонами.
+- `field_validation.py` проверяет типы, форматы и ограничения полей.
+- `document_rendering/` подставляет значения в шаблон и формирует готовый DOCX.
 
 ## Заполнение заявления
 
@@ -32,7 +40,7 @@ docker compose up -d --build generator
 
 Модель за один запрос возвращает действие, типизированные значения, цитаты из сообщения и реплику для следующего этапа. Генератор проверяет данные и применяет правки. В сводку подставляются фактически сохранённые значения. Перед созданием файла пользователь подтверждает сводку.
 
-Качество диалога на модели Волгатеха можно проверить отдельно на синтетических данных. Из корня проекта в PowerShell задайте `$env:RUN_GENERATOR_LIVE = "1"` и выполните `./src/DocumentGenerator/.venv/Scripts/python -m pytest -q src/DocumentGenerator/tests/test_dialog_live.py`.
+Качество диалога на модели Волгатеха можно проверить отдельно на синтетических данных. Из корня проекта в PowerShell задайте `$env:RUN_GENERATOR_LIVE = "1"` и выполните `./src/DocumentGenerator/.venv/Scripts/python -m pytest -q src/DocumentGenerator/tests/test_form_filling_live.py`.
 
 IntentRouter получает опубликованные шаблоны через `GET /templates/published`. Запрос `POST /message` принимает реплику и текущее состояние диалога в `session`. После подтверждения генератор собирает DOCX в памяти и возвращает его в `file` отдельно от сессии. Backend отвечает за хранение документа.
 
