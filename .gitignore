@@ -17,6 +17,12 @@ __pycache__/
 .idea/
 .vs/
 .vscode/
+!/src/DocumentGenerator/.vscode/
+/src/DocumentGenerator/.vscode/*
+!/src/DocumentGenerator/.vscode/settings.json
 !/src/DocumentRecognizer/.vscode/
 /src/DocumentRecognizer/.vscode/*
 !/src/DocumentRecognizer/.vscode/settings.json
+!/src/TemplateActualizer/.vscode/
+/src/TemplateActualizer/.vscode/*
+!/src/TemplateActualizer/.vscode/settings.json
