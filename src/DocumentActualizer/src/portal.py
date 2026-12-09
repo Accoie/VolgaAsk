@@ -13,6 +13,11 @@ PDF_CHUNK_BYTES = 64 * 1024
 MAX_REQUEST_ATTEMPTS = 5
 CONNECT_TIMEOUT_SECONDS = 8
 READ_TIMEOUT_SECONDS = 30
+PDF_CAPTION_NOISE = re.compile(r"\(?\.?pdf\)?|скачать|открыть", re.I)
+TITLE_WORD = re.compile(r"[а-яёa-z]{3}", re.I)
+GENERIC_PDF_LINK_LABEL = re.compile(
+    r"(скачать|открыть|смотреть|файл|pdf|download)(\s+(файл|pdf|документ))?", re.I
+)
 
 
 def listing(html: bytes | str) -> dict[str, tuple[str, str]]:
@@ -114,17 +119,17 @@ def official_title(anchor: Tag, filename: str) -> str | None:
 
     if parent and len(parent.find_all("a", href=True)) == 1:
         caption = parent.get_text(" ", strip=True).replace(filename, "")
-        titles.append(re.sub(r"\(?\.?pdf\)?|скачать|открыть", "", caption, flags=re.I).strip(" —:.-"))
+        titles.append(PDF_CAPTION_NOISE.sub("", caption).strip(" —:.-"))
 
     for value in titles:
         if not isinstance(value, str):
             continue
         title = " ".join(value.split())
-        has_words = bool(re.search(r"[а-яёa-z]{3}", title, re.I))
+        has_words = bool(TITLE_WORD.search(title))
         is_filename = title.lower().endswith(".pdf")
         if not has_words or is_filename:
             continue
-        if not re.fullmatch(r"(скачать|открыть|смотреть|файл|pdf|download)(\s+(файл|pdf|документ))?", title, re.I):
+        if not GENERIC_PDF_LINK_LABEL.fullmatch(title):
             return title
 
     return None

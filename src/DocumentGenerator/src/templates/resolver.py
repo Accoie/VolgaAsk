@@ -10,6 +10,7 @@ from llm.base import BaseLLMProvider
 from .schemas import TemplateChoice
 
 logger = logging.getLogger(__name__)
+SEARCH_WORD = re.compile(r"\w+")
 
 
 class TemplateResolver:
@@ -45,7 +46,7 @@ class TemplateResolver:
     @staticmethod
     def _phrase(stem, text: str) -> str:
         """Нормализует словоформы для поиска фразы."""
-        words = re.findall(r"\w+", text.casefold().replace("ё", "е"))
+        words = SEARCH_WORD.findall(text.casefold().replace("ё", "е"))
         return " " + " ".join(stem.stemWords(words)) + " "
 
     def _ask_model(

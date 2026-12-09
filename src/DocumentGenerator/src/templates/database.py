@@ -8,6 +8,8 @@ from template_actualizer.models import Binding, Component, Form, FormVersion, se
 from ..errors import DocumentError
 from .schemas import DocumentTemplate, TemplateChoice
 
+VERSIONED_TEMPLATE_ID = re.compile(r"([a-z][a-z0-9_]*?)__v(\d+)")
+
 
 class DbRegistry:
     def list_templates(self):
@@ -22,7 +24,7 @@ class DbRegistry:
 
     def get(self, template_id):
         """Открывает версию, выбранную в начале диалога."""
-        match = re.fullmatch(r"([a-z][a-z0-9_]*?)__v(\d+)", template_id or "")
+        match = VERSIONED_TEMPLATE_ID.fullmatch(template_id or "")
         key, revision = (match[1], int(match[2])) if match else (template_id, 1)
         query = select(FormVersion.title, FormVersion.file_key, Form.description, Form.aliases,
                        Form.protected_fields).join(Form).where(

@@ -7,6 +7,8 @@ from . import messages
 from .schemas import DialogDecision, Replacement
 from .session import DialogSession
 
+LITERAL_FRAGMENT_PATTERN = r"(?<!\w){}(?!\w)"
+
 
 def apply_initial_values(
     session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
@@ -99,7 +101,7 @@ def quoted(value: str, sources: list[str]) -> bool:
 
 def fragment_pattern(value: str) -> str:
     """Ищет буквальный фрагмент с границами слов."""
-    return r"(?<!\w)" + re.escape(value) + r"(?!\w)"
+    return LITERAL_FRAGMENT_PATTERN.format(re.escape(value))
 
 
 def validate_fields(

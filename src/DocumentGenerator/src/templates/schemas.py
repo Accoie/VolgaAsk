@@ -4,7 +4,9 @@ from typing import Annotated, Self
 
 from pydantic import AliasChoices, BaseModel, Field, StrictInt, StringConstraints, model_validator
 
-Identifier = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
+IDENTIFIER_PATTERN = r"^[a-z][a-z0-9_]*$"
+
+Identifier = Annotated[str, StringConstraints(pattern=IDENTIFIER_PATTERN)]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 FieldValue = str | StrictInt
 

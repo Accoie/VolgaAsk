@@ -7,6 +7,7 @@ from ..errors import FieldError
 from ..templates.schemas import DocumentTemplate, FieldType, FieldValue, TemplateField
 
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f]")
+FIELD_PATTERN_TIMEOUT_SECONDS = 0.05
 
 
 class FieldValidator:
@@ -68,7 +69,7 @@ class FieldValidator:
                 cls._check_bounds(field, len(normalized_text))
         if pattern := field.constraints.pattern:
             try:
-                format_match = regex.fullmatch(pattern, normalized_text, timeout=0.05)
+                format_match = regex.fullmatch(pattern, normalized_text, timeout=FIELD_PATTERN_TIMEOUT_SECONDS)
             except (TimeoutError, regex.error):
                 format_match = None
             if not format_match:

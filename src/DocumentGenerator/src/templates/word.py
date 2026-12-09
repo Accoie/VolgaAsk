@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 MARKER = re.compile(r"\{\{\s*([a-z][a-z0-9_]*)\s*\}\}")
+RUN_TEXT_SEPARATOR = re.compile(r"([\t\n])")
 SPECIAL = {W + "tab": "\t", W + "br": "\n", W + "cr": "\n"}
 COMPONENT_NS = "urn:volgaask:component:v1"
 COMPATIBILITY_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -95,7 +96,7 @@ def insert_at(paragraph, nodes, position, value):
 
 def write_text(node, value):
     """Сохраняет пробелы, табуляцию и переносы как элементы Word."""
-    for index, part in enumerate(re.split(r"([\t\n])", value)):
+    for index, part in enumerate(RUN_TEXT_SEPARATOR.split(value)):
         if index:
             sibling = etree.Element(W + {"\t": "tab", "\n": "br"}.get(part, "t"))
             node.addnext(sibling)
