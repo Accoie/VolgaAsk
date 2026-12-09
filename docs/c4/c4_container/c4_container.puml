@@ -1,0 +1,124 @@
+@startuml c4_container_landscape
+!include <C4/C4_Container>
+
+LAYOUT_LANDSCAPE()
+skinparam defaultFontName DejaVu Sans
+skinparam linetype polyline
+skinparam nodesep 55
+skinparam ranksep 80
+
+title Диаграмма контейнеров VolgaAsk
+
+Person(guest, "Гость", "Задаёт вопросы без регистрации")
+Person(user, "Пользователь", "Ведёт чаты и оформляет документы")
+Person(employee, "Сотрудник", "Управляет документами, шаблонами и заявлениями")
+Person(admin, "Администратор", "Управляет аккаунтами и ролями; права сотрудника")
+
+System_Boundary(volgaask, "VolgaAsk") {
+    Container(frontend, "Frontend", "React, TypeScript, Nginx", "Веб-интерфейс чатов, документов и заявлений")
+    Container(backend, "Backend", "C#, ASP.NET Core", "API, авторизация, чаты, координация сервисов и сохранение заявлений")
+    ContainerDb(appdb, "Application DB", "PostgreSQL 17 (volgaask)", "Пользователи, роли, чаты, черновики, отчёты, заявления (JSONB)")
+    Container(rag, "RagService", "Python, FastAPI", "Векторный поиск, реранжирование, справочные ответы")
+    Container(intent, "IntentRouter", "Python, FastAPI", "Выбор сценария чата и управление черновиком")
+    Container(generator, "DocumentGenerator", "Python, FastAPI, python-docx", "Диалог, компоненты, публикация шаблонов, DOCX и PDF-превью")
+    Container(recognizer, "DocumentRecognizer", "Python, FastAPI, RapidOCR", "Локальный OCR фото, выбор шаблона, извлечение и валидация полей")
+    Container(template_actualizer, "TemplateActualizer", "Python, FastAPI", "Каталог МФЦ, импорт и загрузка DOCX/PDF")
+    Container(actualizer, "DocumentActualizer", "Python Worker", "Периодическая сверка каталога нормативных PDF")
+    Container(indexer, "DocumentIndexer", "Python Worker, Docling, OCRmyPDF/Tesseract", "Обработка PDF, локальный OCR, проверка, чанкинг и индексация")
+    Container(reviewer, "DocumentReview", "Python, FastAPI", "Обезличивание, повторная проверка, анализ DOCX")
+    ContainerDb(kbdb, "Knowledge DB + Template Catalog", "PostgreSQL 17, pgvector (rag_service)", "Каталог PDF, задания, чанки, эмбеддинги; метаданные шаблонов, версии, ссылки, компоненты и привязки")
+    ContainerDb(storage, "File Storage", "Shared filesystem (/storage)", "Нормативные PDF, исходные бланки, версии DOCX-шаблонов, готовые DOCX")
+}
+
+System_Ext(university_llm, "LLM API Волгатеха", "Языковые модели")
+System_Ext(portal, "Сайты Волгатеха", "Нормативные PDF и каталог бланков МФЦ")
+System_Ext(gigachat, "GigaChat API", "Юридический и бухгалтерский анализ")
+
+' Связи: короткие подписи, полные исходные формулировки в комментариях.
+' guest -> frontend: "Задаёт вопросы"
+Rel(guest, frontend, "Задаёт вопросы")
+' user -> frontend: "Ведёт чаты, оформляет и проверяет документы"
+Rel(user, frontend, "Чат и документы")
+' employee -> frontend: "Управляет документами и распознаёт заявления"
+Rel(employee, frontend, "Документы и заявления")
+' admin -> frontend: "Управляет пользователями, ролями и документами"
+Rel(admin, frontend, "Аккаунты, роли, документы")
+' frontend -> backend: "Отправляет запросы API, получает ответы и файлы", "HTTP/JSON, SSE, binary"
+Rel_R(frontend, backend, "Запросы, ответы, файлы", "HTTP/JSON, SSE, binary")
+' backend -> rag: "Запрашивает справочные ответы", "HTTP/JSON, SSE"
+Rel(backend, rag, "Справочные ответы", "HTTP/JSON, SSE")
+' backend -> intent: "Передаёт реплику, историю и черновик", "HTTP/JSON"
+Rel(backend, intent, "Маршрутизация чата", "HTTP/JSON")
+' backend -> generator: "Управляет шаблонами и компонентами, запрашивает предпросмотр PDF", "HTTP/JSON, binary"
+Rel(backend, generator, "Шаблоны, поля, PDF-превью", "HTTP/JSON, binary")
+' backend -> recognizer: "Передаёт фото, запрашивает извлечение и валидацию полей", "HTTP/JSON, binary"
+Rel(backend, recognizer, "Фото, извлечение, валидация", "HTTP/JSON, binary")
+' backend -> reviewer: "Запрашивает проверку готового DOCX", "HTTP/JSON"
+Rel(backend, reviewer, "Проверка DOCX", "HTTP/JSON")
+' backend -> template_actualizer: "Запрашивает каталог МФЦ, импортирует и загружает бланки", "HTTP/JSON, binary"
+Rel(backend, template_actualizer, "Каталог, импорт, загрузка", "HTTP/JSON, binary")
+' intent -> generator: "Читает опубликованный каталог и выполняет шаг заполнения; получает DOCX", "HTTP/JSON, Base64"
+Rel_D(intent, generator, "Каталог, заполнение, DOCX", "HTTP/JSON, Base64")
+' backend -> appdb: "Хранит данные приложения и подтверждённые заявления", "SQL"
+Rel_U(backend, appdb, "Данные приложения, заявления", "SQL")
+' backend -> kbdb: "Управляет базой знаний и заданиями; читает архивные определения шаблонов", "SQL"
+Rel(backend, kbdb, "KB, задания, архив полей", "SQL")
+' rag -> kbdb: "Выполняет векторный поиск", "SQL"
+Rel(rag, kbdb, "Векторный поиск", "SQL")
+' generator -> kbdb: "Читает метаданные и ссылки, редактирует компоненты и публикует версии", "SQL"
+Rel(generator, kbdb, "Метаданные, поля, версии", "SQL")
+' recognizer -> kbdb: "Читает опубликованные шаблоны и определения полей", "SQL"
+Rel(recognizer, kbdb, "Шаблоны и поля", "SQL")
+' template_actualizer -> kbdb: "Сохраняет метаданные оригиналов и черновиков, ссылки на файлы", "SQL"
+Rel(template_actualizer, kbdb, "Метаданные бланков, ссылки", "SQL")
+' actualizer -> kbdb: "Обновляет каталог и метаданные PDF", "SQL"
+Rel(actualizer, kbdb, "Каталог PDF", "SQL")
+' indexer -> kbdb: "Получает задания, сохраняет статусы, чанки и эмбеддинги", "SQL"
+Rel(indexer, kbdb, "Задания, статусы, индекс", "SQL")
+' backend -> storage: "Сохраняет DOCX, выдаёт DOCX и PDF", "Filesystem"
+Rel(backend, storage, "Сохраняет DOCX, выдаёт файлы", "Filesystem")
+' generator -> storage: "Читает исходные бланки и сохраняет версии DOCX-шаблонов", "Filesystem"
+Rel(generator, storage, "Читает бланки, пишет версии", "Filesystem")
+' template_actualizer -> storage: "Сохраняет оригиналы бланков и редактируемые копии", "Filesystem"
+Rel(template_actualizer, storage, "Сохраняет бланки и копии", "Filesystem")
+' indexer -> storage: "Читает, сохраняет и удаляет PDF", "Filesystem"
+Rel(indexer, storage, "Читает, пишет, удаляет PDF", "Filesystem")
+' reviewer -> storage: "Читает готовые DOCX для проверки", "Filesystem, read-only"
+Rel(reviewer, storage, "Читает DOCX", "Filesystem, read-only")
+' actualizer -> portal: "Отслеживает каталог и изменения PDF", "HTTPS"
+Rel(actualizer, portal, "Мониторинг PDF", "HTTPS")
+' indexer -> portal: "Скачивает нормативные PDF", "HTTPS"
+Rel(indexer, portal, "Загрузка PDF", "HTTPS")
+' template_actualizer -> portal: "Читает каталог МФЦ и скачивает бланки", "HTTPS"
+Rel(template_actualizer, portal, "Каталог и загрузка бланков", "HTTPS")
+' rag -> university_llm: "Генерирует справочные ответы", "HTTPS"
+Rel(rag, university_llm, "Генерация ответов", "HTTPS")
+' intent -> university_llm: "Определяет намерения пользователя", "HTTPS"
+Rel(intent, university_llm, "Определение намерения", "HTTPS")
+' generator -> university_llm: "Интерпретирует реплики, извлекает данные и ведёт диалог", "HTTPS"
+Rel(generator, university_llm, "Извлечение данных, диалог", "HTTPS")
+' recognizer -> university_llm: "Передаёт OCR-текст для выбора шаблона и извлечения значений", "HTTPS"
+Rel(recognizer, university_llm, "OCR-текст: шаблон, поля", "HTTPS")
+' indexer -> university_llm: "Проверяет качество распознанного текста", "HTTPS"
+Rel(indexer, university_llm, "Проверка качества текста", "HTTPS")
+' reviewer -> university_llm: "Обезличивает и повторно проверяет текст", "HTTPS"
+Rel(reviewer, university_llm, "Обезличивание и проверка", "HTTPS")
+' reviewer -> gigachat: "Отправляет проверенный обезличенный текст при разрешении", "HTTPS"
+Rel(reviewer, gigachat, "Обезличенный текст с разрешения", "HTTPS")
+
+' Невидимые связи задают примерный порядок блоков, не меняя архитектуру.
+Lay_D(guest, user)
+Lay_D(user, employee)
+Lay_D(employee, admin)
+Lay_D(rag, intent)
+Lay_D(generator, recognizer)
+Lay_D(recognizer, template_actualizer)
+Lay_D(template_actualizer, actualizer)
+Lay_D(actualizer, indexer)
+Lay_D(indexer, reviewer)
+Lay_D(kbdb, storage)
+Lay_D(university_llm, portal)
+Lay_D(portal, gigachat)
+
+LAYOUT_WITH_LEGEND()
+@enduml

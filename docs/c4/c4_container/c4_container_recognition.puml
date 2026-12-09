@@ -1,0 +1,47 @@
+@startuml c4_recognition
+!include <C4/C4_Container>
+
+' Стрелки показывают направление вызовов / доступа, а не поток ответа.
+LAYOUT_LANDSCAPE()
+skinparam defaultFontName DejaVu Sans
+skinparam nodesep 55
+skinparam ranksep 80
+
+title VolgaAsk — распознавание заявлений
+
+Person(employee, "Сотрудник", "Управляет документами, шаблонами и заявлениями")
+Person(admin, "Администратор", "Управляет аккаунтами и ролями; права сотрудника")
+
+System_Boundary(volgaask, "VolgaAsk") {
+    Container(frontend, "Frontend", "React, TypeScript, Nginx", "Веб-интерфейс чатов, документов и заявлений")
+    Container(backend, "Backend", "C#, ASP.NET Core", "API, авторизация, чаты, координация сервисов и сохранение заявлений")
+    ContainerDb(appdb, "Application DB", "PostgreSQL 17 (volgaask)", "Пользователи, роли, чаты, черновики, отчёты, заявления (JSONB)")
+    Container(recognizer, "DocumentRecognizer", "Python, FastAPI, RapidOCR", "Локальный OCR фото, выбор шаблона, извлечение и валидация полей")
+    ContainerDb(kbdb, "Knowledge DB + Template Catalog", "PostgreSQL 17, pgvector (rag_service)", "Каталог PDF, задания, чанки, эмбеддинги; метаданные шаблонов, версии, ссылки, компоненты и привязки")
+}
+
+System_Ext(university_llm, "LLM API Волгатеха", "Языковые модели")
+
+' Связи: короткие подписи, полные исходные формулировки в комментариях.
+' employee -> frontend: "Управляет документами и распознаёт заявления"
+Rel(employee, frontend, "Документы и заявления")
+' admin -> frontend: "Управляет пользователями, ролями и документами"
+Rel(admin, frontend, "Аккаунты, роли, документы")
+' frontend -> backend: "Отправляет запросы API, получает ответы и файлы", "HTTP/JSON, SSE, binary"
+Rel_R(frontend, backend, "Запросы, ответы, файлы", "HTTP/JSON, SSE, binary")
+' backend -> recognizer: "Передаёт фото, запрашивает извлечение и валидацию полей", "HTTP/JSON, binary"
+Rel(backend, recognizer, "Фото, извлечение, валидация", "HTTP/JSON, binary")
+' backend -> appdb: "Хранит данные приложения и подтверждённые заявления", "SQL"
+Rel_U(backend, appdb, "Данные приложения, заявления", "SQL")
+' backend -> kbdb: "Управляет базой знаний и заданиями; читает архивные определения шаблонов", "SQL"
+Rel(backend, kbdb, "KB, задания, архив полей", "SQL")
+' recognizer -> kbdb: "Читает опубликованные шаблоны и определения полей", "SQL"
+Rel(recognizer, kbdb, "Шаблоны и поля", "SQL")
+' recognizer -> university_llm: "Передаёт OCR-текст для выбора шаблона и извлечения значений", "HTTPS"
+Rel(recognizer, university_llm, "OCR-текст: шаблон, поля", "HTTPS")
+
+' Невидимые связи задают примерный порядок блоков, не меняя архитектуру.
+Lay_D(employee, admin)
+
+LAYOUT_WITH_LEGEND()
+@enduml

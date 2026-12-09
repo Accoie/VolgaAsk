@@ -1,0 +1,78 @@
+@startuml c4_catalog
+!include <C4/C4_Container>
+
+' Стрелки показывают направление вызовов / доступа, а не поток ответа.
+LAYOUT_LANDSCAPE()
+skinparam defaultFontName DejaVu Sans
+skinparam nodesep 55
+skinparam ranksep 80
+
+title VolgaAsk — база знаний и каталог шаблонов
+
+Person(employee, "Сотрудник", "Управляет документами, шаблонами и заявлениями")
+Person(admin, "Администратор", "Управляет аккаунтами и ролями; права сотрудника")
+
+System_Boundary(volgaask, "VolgaAsk") {
+    Container(frontend, "Frontend", "React, TypeScript, Nginx", "Веб-интерфейс чатов, документов и заявлений")
+    Container(backend, "Backend", "C#, ASP.NET Core", "API, авторизация, чаты, координация сервисов и сохранение заявлений")
+    ContainerDb(appdb, "Application DB", "PostgreSQL 17 (volgaask)", "Пользователи, роли, чаты, черновики, отчёты, заявления (JSONB)")
+    Container(generator, "DocumentGenerator", "Python, FastAPI, python-docx", "Диалог, компоненты, публикация шаблонов, DOCX и PDF-превью")
+    Container(template_actualizer, "TemplateActualizer", "Python, FastAPI", "Каталог МФЦ, импорт и загрузка DOCX/PDF")
+    Container(actualizer, "DocumentActualizer", "Python Worker", "Периодическая сверка каталога нормативных PDF")
+    Container(indexer, "DocumentIndexer", "Python Worker, Docling, OCRmyPDF/Tesseract", "Обработка PDF, локальный OCR, проверка, чанкинг и индексация")
+    ContainerDb(kbdb, "Knowledge DB + Template Catalog", "PostgreSQL 17, pgvector (rag_service)", "Каталог PDF, задания, чанки, эмбеддинги; метаданные шаблонов, версии, ссылки, компоненты и привязки")
+    ContainerDb(storage, "File Storage", "Shared filesystem (/storage)", "Нормативные PDF, исходные бланки, версии DOCX-шаблонов, готовые DOCX")
+}
+
+System_Ext(university_llm, "LLM API Волгатеха", "Языковые модели")
+System_Ext(portal, "Сайты Волгатеха", "Нормативные PDF и каталог бланков МФЦ")
+
+' Связи: короткие подписи, полные исходные формулировки в комментариях.
+' employee -> frontend: "Управляет документами и распознаёт заявления"
+Rel(employee, frontend, "Документы и заявления")
+' admin -> frontend: "Управляет пользователями, ролями и документами"
+Rel(admin, frontend, "Аккаунты, роли, документы")
+' frontend -> backend: "Отправляет запросы API, получает ответы и файлы", "HTTP/JSON, SSE, binary"
+Rel_R(frontend, backend, "Запросы, ответы, файлы", "HTTP/JSON, SSE, binary")
+' backend -> generator: "Управляет шаблонами и компонентами, запрашивает предпросмотр PDF", "HTTP/JSON, binary"
+Rel(backend, generator, "Шаблоны, поля, PDF-превью", "HTTP/JSON, binary")
+' backend -> template_actualizer: "Запрашивает каталог МФЦ, импортирует и загружает бланки", "HTTP/JSON, binary"
+Rel(backend, template_actualizer, "Каталог, импорт, загрузка", "HTTP/JSON, binary")
+' backend -> appdb: "Хранит данные приложения и подтверждённые заявления", "SQL"
+Rel_U(backend, appdb, "Данные приложения, заявления", "SQL")
+' backend -> kbdb: "Управляет базой знаний и заданиями; читает архивные определения шаблонов", "SQL"
+Rel(backend, kbdb, "KB, задания, архив полей", "SQL")
+' generator -> kbdb: "Читает метаданные и ссылки, редактирует компоненты и публикует версии", "SQL"
+Rel(generator, kbdb, "Метаданные, поля, версии", "SQL")
+' template_actualizer -> kbdb: "Сохраняет метаданные оригиналов и черновиков, ссылки на файлы", "SQL"
+Rel(template_actualizer, kbdb, "Метаданные бланков, ссылки", "SQL")
+' actualizer -> kbdb: "Обновляет каталог и метаданные PDF", "SQL"
+Rel(actualizer, kbdb, "Каталог PDF", "SQL")
+' indexer -> kbdb: "Получает задания, сохраняет статусы, чанки и эмбеддинги", "SQL"
+Rel(indexer, kbdb, "Задания, статусы, индекс", "SQL")
+' backend -> storage: "Сохраняет DOCX, выдаёт DOCX и PDF", "Filesystem"
+Rel(backend, storage, "Сохраняет DOCX, выдаёт файлы", "Filesystem")
+' generator -> storage: "Читает исходные бланки и сохраняет версии DOCX-шаблонов", "Filesystem"
+Rel(generator, storage, "Читает бланки, пишет версии", "Filesystem")
+' template_actualizer -> storage: "Сохраняет оригиналы бланков и редактируемые копии", "Filesystem"
+Rel(template_actualizer, storage, "Сохраняет бланки и копии", "Filesystem")
+' indexer -> storage: "Читает, сохраняет и удаляет PDF", "Filesystem"
+Rel(indexer, storage, "Читает, пишет, удаляет PDF", "Filesystem")
+' actualizer -> portal: "Отслеживает каталог и изменения PDF", "HTTPS"
+Rel(actualizer, portal, "Мониторинг PDF", "HTTPS")
+' indexer -> portal: "Скачивает нормативные PDF", "HTTPS"
+Rel(indexer, portal, "Загрузка PDF", "HTTPS")
+' template_actualizer -> portal: "Читает каталог МФЦ и скачивает бланки", "HTTPS"
+Rel(template_actualizer, portal, "Каталог и загрузка бланков", "HTTPS")
+' indexer -> university_llm: "Проверяет качество распознанного текста", "HTTPS"
+Rel(indexer, university_llm, "Проверка качества текста", "HTTPS")
+
+' Невидимые связи задают примерный порядок блоков, не меняя архитектуру.
+Lay_D(employee, admin)
+Lay_D(generator, template_actualizer)
+Lay_D(template_actualizer, actualizer)
+Lay_D(actualizer, indexer)
+Lay_D(kbdb, storage)
+
+LAYOUT_WITH_LEGEND()
+@enduml

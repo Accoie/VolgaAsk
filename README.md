@@ -4,8 +4,11 @@
 
 ## Архитектура C4
 
-- [Контекст системы (C4, уровень 1)](docs/c4_context.png)
-- [Диаграмма контейнеров (C4, уровень 2)](docs/c4_container.png)
+- [Контекст системы (C4, уровень 1)](docs/c4/c4_context.png)
+- **Контейнеры (C4, уровень 2)**
+  - [Chat - чат и генерация документов](docs/c4/c4_container/c4_container_chat.png)
+  - [Catalog - управление документами и шаблонами](docs/c4/c4_container/c4_container_catalog.png)
+  - [Recognition - распознавание заявлений](docs/c4/c4_container/c4_container_recognition.png)
 
 ## Сервисы
 
