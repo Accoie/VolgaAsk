@@ -19,7 +19,6 @@ class DialogState(StrEnum):
         if not isinstance(value, str):
             return None
         return {
-            "IDLE": cls.AWAITING_DOCUMENT,
             "TEMPLATE_SUGGESTED": cls.AWAITING_TEMPLATE_CONFIRMATION,
             "REVIEW": cls.AWAITING_GENERATION_CONFIRMATION,
         }.get(value)

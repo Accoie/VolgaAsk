@@ -5,6 +5,57 @@ from ..rendering.validator import FieldValidator
 from ..templates.schemas import DocumentTemplate, FieldType, FieldValue, TemplateField
 from . import messages
 from .schemas import DialogDecision, Replacement
+from .session import DialogSession
+
+
+def apply_initial_values(
+    session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
+) -> list[str]:
+    """Заполняет форму значениями из выбора и подтверждения шаблона."""
+    sources = [message]
+    request = decision.document_request.strip()
+    for initial in session.initial_messages:
+        if request and request in initial:
+            sources.extend(initial.split(request))
+    default_values = FieldValidator.resolve_template_defaults(template)
+    updates, errors = validated_updates(template, default_values, decision, sources)
+    session.values = {**default_values, **updates}
+    session.initial_messages.clear()
+    return errors
+
+
+def apply_field_updates(
+    session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
+) -> list[str]:
+    """Записывает проверенные значения и сохраняет историю правок."""
+    updates, errors = validated_updates(template, session.values, decision, [message])
+    previous_values = {
+        key: session.values.get(key)
+        for key, value in updates.items()
+        if value != session.values.get(key)
+    }
+    if previous_values:
+        session.changes = [*session.changes[-19:], previous_values]
+    session.values.update(updates)
+    return errors
+
+
+def restore_fields(session: DialogSession, template: DocumentTemplate, keys: list[str]) -> None:
+    """Отменяет последний шаг или последнее изменение каждого названного поля."""
+    if set(keys) - {field.key for field in template.fields}:
+        raise ProviderError(messages.UNKNOWN_RESTORE_FIELD)
+    if not session.changes:
+        return
+    for key in keys or list(session.changes[-1]):
+        for change in reversed(session.changes):
+            if key in change:
+                previous = change.pop(key)
+                if previous is None:
+                    session.values.pop(key, None)
+                else:
+                    session.values[key] = previous
+                break
+    session.changes = [change for change in session.changes if change]
 
 
 def validated_updates(

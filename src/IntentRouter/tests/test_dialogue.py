@@ -90,7 +90,11 @@ def test_unsuccessful_switch_restores_previous_draft():
     document = {"state": "COLLECTING_DATA", "template_id": "leave", "values": {"date": "2026-12-04"}}
     original = Draft(document, paused=True)
     answer = "Подходящий шаблон не найден."
-    advance = Mock(return_value={"state": "IDLE", "session": {"state": "IDLE"}, "answer": answer})
+    advance = Mock(return_value={
+        "state": "AWAITING_DOCUMENT",
+        "session": {"state": "AWAITING_DOCUMENT"},
+        "answer": answer,
+    })
     predict = Mock(return_value={"intent": "document", "template_id": None})
     router = IntentRouter(lambda: CATALOG, advance, predict)
     question = "Хочу оформить другой документ"

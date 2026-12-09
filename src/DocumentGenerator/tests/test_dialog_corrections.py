@@ -7,7 +7,7 @@ from document_generator.dialog.agent import DialogAgent
 from document_generator.dialog.manager import DialogManager
 from document_generator.dialog.session import DialogSession, DialogState
 from document_generator.errors import ProviderError
-from document_generator.templates.schemas import DocumentTemplate
+from document_generator.templates.schemas import DocumentTemplate, TemplateChoice
 
 
 @pytest.fixture
@@ -20,10 +20,30 @@ def template():
 
 
 @pytest.fixture
-def manager(template):
+def registry(template):
     registry = Mock()
     registry.get.return_value = template
-    return DialogManager(registry, Mock(), DialogAgent(Mock()), Mock())
+    return registry
+
+
+@pytest.fixture
+def request_json():
+    return Mock()
+
+
+@pytest.fixture
+def renderer():
+    return Mock()
+
+
+@pytest.fixture
+def resolver():
+    return Mock()
+
+
+@pytest.fixture
+def manager(registry, resolver, request_json, renderer):
+    return DialogManager(registry, resolver, DialogAgent(Mock(request_json=request_json)), renderer)
 
 
 @pytest.fixture
@@ -38,13 +58,48 @@ def decision(action, **fields):
     }
 
 
+def test_suggested_template_waits_for_confirmation(manager, resolver, request_json):
+    # Arrange
+    session = DialogSession()
+    suggested = TemplateChoice(id="form", title="Анкета", description="Бланк")
+    answer = "Заполнить анкету?"
+    resolver.select_template.return_value = suggested, answer
+
+    # Act
+    document = manager.handle(session, "Хочу заполнить анкету", suggested)
+
+    # Assert
+    assert document is None
+    assert session.state == DialogState.AWAITING_TEMPLATE_CONFIRMATION
+    assert session.template_id == suggested.id
+    assert session.initial_messages == ["Хочу заполнить анкету"]
+    assert session.recent_messages == ["Хочу заполнить анкету", answer]
+    resolver.select_template.assert_called_once_with("Хочу заполнить анкету", suggested)
+    request_json.assert_not_called()
+
+
+@pytest.mark.parametrize("state", [DialogState.GENERATED, DialogState.CANCELLED])
+def test_completed_dialog_ignores_regular_message(manager, request_json, state):
+    # Arrange
+    session = DialogSession(state=state, recent_messages=["Предыдущая реплика"])
+
+    # Act
+    document = manager.handle(session, "Продолжай")
+
+    # Assert
+    assert document is None
+    assert session.state == state
+    assert session.recent_messages == ["Предыдущая реплика"]
+    request_json.assert_not_called()
+
+
 @pytest.mark.parametrize(("action", "state"), [("accept_template", DialogState.COLLECTING_DATA),
                                               ("cancel", DialogState.CANCELLED)])
-def test_answer_to_offer(manager, session, action, state):
+def test_answer_to_offer(manager, registry, request_json, session, action, state):
     # Arrange
     session.state = DialogState.AWAITING_TEMPLATE_CONFIRMATION
     session.initial_messages = ["хочу анкету, код 012"]
-    manager.agent.provider.request_json.return_value = decision(
+    request_json.return_value = decision(
         action, reply="Оформление отменено.", document_request="хочу анкету", updates={"code": "012"} if action == "accept_template" else {})
     # Act
     manager.handle(session, "да" if action == "accept_template" else "нет")
@@ -52,14 +107,14 @@ def test_answer_to_offer(manager, session, action, state):
     assert session.state == state
     assert session.values == ({"code": "012"} if action == "accept_template" else {})
     assert "одним сообщением" not in session.message
-    manager.registry.get.assert_called_once_with("form")
-    manager.agent.provider.request_json.assert_called_once()
+    registry.get.assert_called_once_with("form")
+    request_json.assert_called_once()
 
 
-def test_offers_bulk_fill_in_template_order_after_confirmation(manager, session):
+def test_offers_bulk_fill_in_template_order_after_confirmation(manager, request_json, session):
     # Arrange
     session.state = DialogState.AWAITING_TEMPLATE_CONFIRMATION
-    manager.agent.provider.request_json.return_value = decision("accept_template", reply="Укажи ФИО.")
+    request_json.return_value = decision("accept_template", reply="Укажи ФИО.")
 
     # Act
     manager.handle(session, "да")
@@ -69,14 +124,14 @@ def test_offers_bulk_fill_in_template_order_after_confirmation(manager, session)
     assert "одним сообщением" in session.message
     assert "- ФИО\n- Код" in session.message
     assert session.message.endswith("Укажи ФИО.")
-    manager.agent.provider.request_json.assert_called_once()
+    request_json.assert_called_once()
 
 
-def test_request_cannot_be_used_as_field(manager, session):
+def test_request_cannot_be_used_as_field(manager, request_json, session):
     # Arrange
     session.state = DialogState.AWAITING_TEMPLATE_CONFIRMATION
     session.initial_messages = ["хочу оформить анкету"]
-    manager.agent.provider.request_json.return_value = decision("accept_template", document_request=session.initial_messages[0],
+    request_json.return_value = decision("accept_template", document_request=session.initial_messages[0],
                                                                 updates={"person": session.initial_messages[0]})
     # Act & Assert
     with pytest.raises(ProviderError):
@@ -84,9 +139,9 @@ def test_request_cannot_be_used_as_field(manager, session):
     assert session.values == {} and session.state == DialogState.AWAITING_TEMPLATE_CONFIRMATION
 
 
-def test_several_fields_then_confirm_latest_summary(manager, session):
+def test_several_fields_then_confirm_latest_summary(manager, renderer, registry, request_json, session):
     # Arrange
-    manager.agent.provider.request_json.side_effect = [
+    request_json.side_effect = [
         decision("update", updates={"person": "Тестов Иван", "code": "012"},
                  reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
         decision("update", updates={"person": "Тестов Пётр"},
@@ -98,19 +153,20 @@ def test_several_fields_then_confirm_latest_summary(manager, session):
     manager.handle(session, "Запиши ФИО целиком: Тестов Пётр")
     # Assert
     assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION and "Тестов Пётр" in session.message
-    manager.renderer.render.assert_not_called()
+    renderer.render.assert_not_called()
     # Act
     manager.handle(session, "Всё правильно, создавай")
     # Assert
     assert session.state == DialogState.GENERATED
-    manager.renderer.render.assert_called_once_with(manager.registry.get.return_value, {"person": "Тестов Пётр", "code": "012"})
+    renderer.render.assert_called_once_with(registry.get.return_value, {"person": "Тестов Пётр", "code": "012"})
+    assert request_json.call_count == 3
 
 
-def test_partial_revision_and_restore(manager, session):
+def test_partial_revision_and_restore(manager, renderer, request_json, session):
     # Arrange
     session.state = DialogState.GENERATED
     session.values = {"person": "Иванов Иван Сергеевич", "code": "012"}
-    manager.agent.provider.request_json.side_effect = [
+    request_json.side_effect = [
         decision("update", replacements=[{"key": "person", "old": "Иван", "new": "Пётр"}], reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
         decision("restore", restore_fields=["person"], reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
     ]
@@ -124,7 +180,44 @@ def test_partial_revision_and_restore(manager, session):
     # Assert
     assert session.values == {"person": "Иванов Иван Сергеевич", "code": "012"}
     assert not session.changes
-    manager.renderer.render.assert_not_called()
+    renderer.render.assert_not_called()
+    assert request_json.call_count == 2
+
+
+def test_revision_requires_a_new_confirmation_before_generation(manager, renderer, request_json, session):
+    # Arrange
+    session.state = DialogState.GENERATED
+    session.values = {"person": "Тестов Иван", "code": "012"}
+    request_json.return_value = decision("generate", reply="Готово.", reply_state="GENERATED")
+
+    # Act
+    document = manager.handle(session, "Создай заново", revise=True)
+
+    # Assert
+    assert document is None
+    assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
+    assert "Тестов Иван" in session.message
+    renderer.render.assert_not_called()
+    request_json.assert_called_once()
+
+
+def test_generation_confirmation_with_missing_field_returns_to_collection(
+    manager, renderer, request_json, session
+):
+    # Arrange
+    session.state = DialogState.AWAITING_GENERATION_CONFIRMATION
+    session.values = {"person": "Тестов Иван"}
+    request_json.return_value = decision("generate", reply="Готово.", reply_state="GENERATED")
+
+    # Act
+    document = manager.handle(session, "Создавай")
+
+    # Assert
+    assert document is None
+    assert session.state == DialogState.COLLECTING_DATA
+    assert session.message == "Укажи код."
+    renderer.render.assert_not_called()
+    request_json.assert_called_once()
 
 
 @pytest.mark.parametrize(("response", "message", "notice"), [
@@ -132,15 +225,15 @@ def test_partial_revision_and_restore(manager, session):
     (decision("update", updates={"code": "абв"}), "абв", "формату"),
     (decision("generate"), "Создавай", "Укажи ФИО"),
 ])
-def test_unfinished_form_waits_for_data(manager, session, response, message, notice):
+def test_unfinished_form_waits_for_data(manager, renderer, request_json, session, response, message, notice):
     # Arrange
-    manager.agent.provider.request_json.return_value = response
+    request_json.return_value = response
     # Act
     manager.handle(session, message)
     # Assert
     assert session.state == DialogState.COLLECTING_DATA and session.values == {}
     assert notice in session.message
-    manager.renderer.render.assert_not_called()
+    renderer.render.assert_not_called()
 
 
 @pytest.mark.parametrize("response", [
@@ -151,11 +244,11 @@ def test_unfinished_form_waits_for_data(manager, session, response, message, not
     decision("update", replacements=[{"key": "person", "old": "Иван", "new": "012"}]),
     VolgatechError("Модель недоступна"),
 ])
-def test_failed_revision_preserves_generated_form(manager, session, response):
+def test_failed_revision_preserves_generated_form(manager, renderer, request_json, session, response):
     # Arrange
     session.state = DialogState.GENERATED
     session.values = {"person": "Иван Иван", "code": "123"}
-    provider = manager.agent.provider.request_json
+    provider = request_json
     if isinstance(response, Exception):
         provider.side_effect = response
     else:
@@ -165,15 +258,15 @@ def test_failed_revision_preserves_generated_form(manager, session, response):
         manager.handle(session, "Замени на 012", revise=True)
     assert session.values == {"person": "Иван Иван", "code": "123"}
     assert session.state == DialogState.GENERATED and not session.changes
-    manager.renderer.render.assert_not_called()
+    renderer.render.assert_not_called()
 
-def test_confirmation_does_not_depend_on_summary_wording(manager, session):
+def test_confirmation_does_not_depend_on_summary_wording(manager, renderer, request_json, session):
     # Arrange
     session.state = DialogState.AWAITING_GENERATION_CONFIRMATION
     session.values = {"person": "Тестов Иван", "code": "012"}
     session.message = "Проверь данные и подтверди."
-    manager.agent.provider.request_json.return_value = decision("generate", reply="Заявление готово.", reply_state="GENERATED")
-    manager.renderer.render.return_value = b"docx"
+    request_json.return_value = decision("generate", reply="Заявление готово.", reply_state="GENERATED")
+    renderer.render.return_value = b"docx"
     # Act
     document = manager.handle(session, "Создай документ")
     # Assert
@@ -182,11 +275,11 @@ def test_confirmation_does_not_depend_on_summary_wording(manager, session):
     assert session.message == "Заявление готово."
 
 
-def test_restore_last_step_returns_to_missing_field(manager, session):
+def test_restore_last_step_returns_to_missing_field(manager, request_json, session):
     # Arrange
     session.values = {"person": "Тестов Иван", "code": "012"}
     session.changes = [{"person": "Тестов Пётр", "code": None}]
-    manager.agent.provider.request_json.return_value = decision("restore", question_key="code", reply="Укажи код.")
+    request_json.return_value = decision("restore", question_key="code", reply="Укажи код.")
     # Act
     manager.handle(session, "Отмени последнее изменение")
     # Assert
@@ -194,7 +287,7 @@ def test_restore_last_step_returns_to_missing_field(manager, session):
     assert session.state == DialogState.COLLECTING_DATA and "код" in session.message
 
 
-def test_normalized_values_require_grounded_quotes(manager, session, template):
+def test_normalized_values_require_grounded_quotes(manager, registry, request_json, session, template):
     # Arrange
     fields = [
         {"key": "count", "type": "integer"},
@@ -204,13 +297,13 @@ def test_normalized_values_require_grounded_quotes(manager, session, template):
     template = DocumentTemplate.model_validate({
         "id": template.id, "title": template.title, "description": template.description, "fields": fields,
     })
-    manager.registry.get.return_value = template
+    registry.get.return_value = template
     response = decision(
         "update", updates={"count": 2, "accepted": "да", "delivery": "Самовывоз"},
         evidence={"count": "две копии", "accepted": "согласен", "delivery": "заберу сам"},
         reply="Сверь данные.\n{{fields}}\nПодтверждаешь?", reply_state="AWAITING_GENERATION_CONFIRMATION",
     )
-    manager.agent.provider.request_json.return_value = response
+    request_json.return_value = response
 
     # Act
     manager.handle(session, "две копии, согласен, заберу сам")
@@ -219,12 +312,12 @@ def test_normalized_values_require_grounded_quotes(manager, session, template):
     assert session.values == {"count": 2, "accepted": "да", "delivery": "Самовывоз"}
     assert session.message.startswith("Сверь данные.")
     assert "**count**: 2" in session.message
-    manager.agent.provider.request_json.assert_called_once()
+    request_json.assert_called_once()
 
 
-def test_rejected_update_disregards_model_summary(manager, session):
+def test_rejected_update_disregards_model_summary(manager, request_json, session):
     # Arrange
-    manager.agent.provider.request_json.return_value = decision(
+    request_json.return_value = decision(
         "update", updates={"person": "Тестов Иван", "code": "абв"},
         reply="Все поля готовы.\n{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION",
     )
@@ -237,16 +330,16 @@ def test_rejected_update_disregards_model_summary(manager, session):
     assert session.values == {"person": "Тестов Иван"}
     assert "Укажи код." in session.message
     assert "Все поля готовы" not in session.message
-    manager.agent.provider.request_json.assert_called_once()
+    request_json.assert_called_once()
 
 
-def test_normalized_integer_without_quote_is_rejected(manager, session, template):
+def test_normalized_integer_without_quote_is_rejected(manager, registry, request_json, session, template):
     # Arrange
-    manager.registry.get.return_value = DocumentTemplate.model_validate({
+    registry.get.return_value = DocumentTemplate.model_validate({
         "id": template.id, "title": template.title, "description": template.description,
         "fields": [{"key": "count", "type": "integer"}],
     })
-    manager.agent.provider.request_json.return_value = decision("update", updates={"count": 2})
+    request_json.return_value = decision("update", updates={"count": 2})
 
     # Act & Assert
     with pytest.raises(ProviderError):
