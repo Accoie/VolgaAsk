@@ -4,7 +4,7 @@ import pytest
 from dotenv import load_dotenv
 from llm.volgatech import VolgatechProvider
 
-from document_generator.document_templates.models import FieldType, TemplateField
+from template_management.template_models import FieldType, TemplateField
 from document_recognizer import service
 from document_recognizer.schemas import ExtractionRequest, PublishedTemplate
 

@@ -8,6 +8,8 @@ __pycache__/
 /src/IntentRouter/.venv/
 /src/TemplateActualizer/build/
 /src/TemplateActualizer/.venv/
+/src/TemplateManagement/build/
+/src/TemplateManagement/.venv/
 /src/DocumentRecognizer/build/
 /src/DocumentRecognizer/.venv/
 /src/Backend/bin/
@@ -23,6 +25,6 @@ __pycache__/
 !/src/DocumentRecognizer/.vscode/
 /src/DocumentRecognizer/.vscode/*
 !/src/DocumentRecognizer/.vscode/settings.json
-!/src/TemplateActualizer/.vscode/
-/src/TemplateActualizer/.vscode/*
-!/src/TemplateActualizer/.vscode/settings.json
+!/src/TemplateManagement/.vscode/
+/src/TemplateManagement/.vscode/*
+!/src/TemplateManagement/.vscode/settings.json

@@ -6,9 +6,9 @@ from intent_router import runtime
 from intent_router.state import PublishedTemplate
 
 
-def test_catalog_reads_published_templates_from_generator():
+def test_catalog_reads_published_templates_from_template_management():
     # Arrange
-    url = f"{runtime.GENERATOR_URL}/templates/published"
+    url = f"{runtime.TEMPLATE_MANAGEMENT_URL}/templates/published"
     template = {"id": "leave", "title": "Заявление", "description": "", "aliases": ["отпуск"]}
     response = httpx.Response(200, json=[template], request=httpx.Request("GET", url))
 

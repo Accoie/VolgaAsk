@@ -4,7 +4,7 @@ include:
   - src/RagService/docker-compose.yml
   - src/DocumentIndexer/docker-compose.yml
   - src/DocumentActualizer/docker-compose.yml
-  - src/TemplateActualizer/docker-compose.yml
+  - src/TemplateManagement/docker-compose.yml
   - src/DocumentGenerator/docker-compose.yml
   - src/DocumentRecognizer/docker-compose.yml
   - src/IntentRouter/docker-compose.yml

@@ -3,8 +3,8 @@ from unittest.mock import Mock
 import pytest
 
 from document_generator.errors import ProviderError
-from document_generator.document_templates.template_selector import TemplateSelector
-from document_generator.document_templates.models import TemplateChoice
+from document_generator.form_filling.template_selector import TemplateSelector
+from template_management.template_models import TemplateChoice
 
 
 @pytest.fixture

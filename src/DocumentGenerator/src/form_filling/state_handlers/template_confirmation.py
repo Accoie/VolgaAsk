@@ -1,5 +1,5 @@
-from ...field_validation import FieldValidator
-from ...document_templates.models import DocumentTemplate
+from template_management.field_validation import FieldValidator
+from template_management.template_models import DocumentTemplate
 from .. import messages
 from ..action_handlers import UpdateHandler, cancel_document
 from ..form_replies import reply_for_state

@@ -1,6 +1,6 @@
 import unittest
 
-from template_actualizer.portal import parse, university_url
+from template_management.portal import parse, university_url
 
 
 class TemplatePortalTest(unittest.TestCase):

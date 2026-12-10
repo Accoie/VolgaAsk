@@ -1,7 +1,7 @@
 from unittest.mock import Mock
 
 import pytest
-from document_generator.document_templates.models import FieldConstraints, FieldType, TemplateField
+from template_management.template_models import FieldConstraints, FieldType, TemplateField
 from llm.volgatech import VolgatechError
 
 from document_recognizer import service

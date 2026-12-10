@@ -1,4 +1,4 @@
-from ..document_templates.models import DocumentTemplate
+from template_management.template_models import DocumentTemplate
 from .form_decision_agent import FormDecisionAgent
 from .models import DialogDecision, DialogSession, DialogState
 from .state_handlers import (

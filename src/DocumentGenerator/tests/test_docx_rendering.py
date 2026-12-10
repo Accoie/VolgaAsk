@@ -7,7 +7,7 @@ from zipfile import ZipFile
 import pytest
 
 from document_generator.document_rendering.docx_renderer import DocxRenderer
-from document_generator.document_templates.models import DocumentTemplate
+from template_management.template_models import DocumentTemplate
 
 NAMESPACES = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
 TEST_TEMPLATES = Path(__file__).with_name("test_templates")

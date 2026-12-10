@@ -3,7 +3,7 @@ services:
     build:
       context: .
       additional_contexts:
-        template_actualizer: ../TemplateActualizer
+        template_management: ../TemplateManagement
         llm: ../llm
     environment:
       TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
@@ -12,12 +12,12 @@ services:
       VOLGATECH_MODEL: ${VOLGATECH_MODEL:?Set VOLGATECH_MODEL in .env}
       VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:?Set VOLGATECH_API_KEY in .env}
     volumes:
-      - ../../storage/templates:/storage/templates
+      - ../../storage/templates:/storage/templates:ro
     depends_on:
-      pgvector:
+      template-management:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/templates/published', timeout=4).close()"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).close()"]
       interval: 15s
       timeout: 5s
       retries: 5

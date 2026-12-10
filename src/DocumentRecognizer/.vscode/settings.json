@@ -1,6 +1,7 @@
 {
   "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
   "python.analysis.extraPaths": [
+    "${workspaceFolder}/../TemplateManagement/build/__editable__.volgaask_template_management-0.1.0-py3-none-any",
     "${workspaceFolder}/../llm/build/__editable__.volgaask_llm-0.1.0-py3-none-any"
   ]
 }

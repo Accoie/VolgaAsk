@@ -4,17 +4,18 @@ import re
 
 from llm.base import BaseLLMProvider
 from snowballstemmer import stemmer
+from template_management.template_models import TemplateChoice
+from template_management.template_repository import TemplateRepository
 
 from ..errors import ProviderError
 from ..prompts.form_filling import TEMPLATE_SELECTION
-from .models import TemplateChoice
 
 logger = logging.getLogger(__name__)
 SEARCH_WORD = re.compile(r"\w+")
 
 
 class TemplateSelector:
-    def __init__(self, template_repository, provider: BaseLLMProvider):
+    def __init__(self, template_repository: TemplateRepository, provider: BaseLLMProvider):
         """Подготавливает поиск по реестру."""
         self.template_repository = template_repository
         self.provider = provider
@@ -25,8 +26,10 @@ class TemplateSelector:
         """За один запрос получает выбранный шаблон и реплику."""
         templates = [suggested] if suggested else self.template_repository.list_templates()
         matches = self.match(message, templates) if not suggested else templates
-        candidates = (matches or templates) if message.strip() or suggested else []
-        return self._ask_model(message, candidates, fixed=len(matches) == 1)
+        candidate_templates = matches or templates
+        if not message.strip() and not suggested:
+            candidate_templates = []
+        return self._ask_model(message, candidate_templates, fixed=len(matches) == 1)
 
     @staticmethod
     def match(message: str, templates: list[TemplateChoice]) -> list[TemplateChoice]:
@@ -66,9 +69,11 @@ class TemplateSelector:
         result = self.provider.request_json(TEMPLATE_SELECTION, context, schema)
         template_id = result.get("template_id")
         reply = result.get("reply")
-        known_template = isinstance(template_id, str) and template_id in by_id
-        no_match = not fixed and template_id is None and "template_id" in result
-        if (known_template or no_match) and isinstance(reply, str) and reply.strip():
-            return by_id.get(template_id) if isinstance(template_id, str) else None, reply.strip()
+        selected_template = by_id.get(template_id) if isinstance(template_id, str) else None
+        can_report_no_match = not fixed and template_id is None and "template_id" in result
+        template_selection_is_valid = selected_template is not None or can_report_no_match
+        reply_text = reply.strip() if isinstance(reply, str) else ""
+        if template_selection_is_valid and reply_text:
+            return selected_template, reply_text
         logger.warning("Ответ модели содержит некорректный идентификатор шаблона")
         raise ProviderError("Модель не смогла выбрать документ. Уточни запрос.")

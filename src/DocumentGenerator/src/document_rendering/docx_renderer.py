@@ -1,9 +1,9 @@
 import logging
 
-from ..document_templates.docx_editor import DocxEditor
-from ..document_templates.models import DocumentTemplate, FieldValue
+from template_management.docx_editor import DocxEditor
+from template_management.template_models import DocumentTemplate, FieldValue
 from ..errors import DocumentError
-from ..field_validation import FieldValidator
+from template_management.field_validation import FieldValidator
 
 logger = logging.getLogger(__name__)
 

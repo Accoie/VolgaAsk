@@ -1,4 +1,4 @@
-from ...document_templates.models import DocumentTemplate
+from template_management.template_models import DocumentTemplate
 from ..models import DialogAction, DialogDecision, DialogSession, DialogState
 from .form_transitions import handle_form_action, missing_required_fields
 

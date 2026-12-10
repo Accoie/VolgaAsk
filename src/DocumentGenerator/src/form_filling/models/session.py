@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from ...document_templates.models import FieldValue
+from template_management.template_models import FieldValue
 from .state import DialogState
 
 

@@ -9,7 +9,7 @@ from document_generator.form_filling.action_handlers import RestoreHandler, Upda
 from document_generator.form_filling.models import DialogDecision
 from document_generator.form_filling.models import DialogSession, DialogState
 from document_generator.errors import DocumentError, ProviderError
-from document_generator.document_templates.models import DocumentTemplate, TemplateChoice
+from template_management.template_models import DocumentTemplate, TemplateChoice
 
 
 @pytest.fixture

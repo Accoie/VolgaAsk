@@ -4,7 +4,7 @@ from datetime import date
 from llm.base import BaseLLMProvider
 from pydantic import ValidationError
 
-from ..document_templates.models import DocumentTemplate
+from template_management.template_models import DocumentTemplate
 from ..errors import ProviderError
 from ..prompts.form_filling import DIALOG_INSTRUCTION
 from .messages import INVALID_MODEL_RESPONSE

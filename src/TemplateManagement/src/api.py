@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from pathlib import PurePosixPath
 from uuid import uuid4
 
@@ -8,15 +9,23 @@ from sqlalchemy.dialects.postgresql import insert
 from starlette.concurrency import run_in_threadpool
 from .docx_parts import read_parts
 from .filestorage import read_file, save_file
-from .models import Form, FormVersion, sessions
+from .models import Form, FormVersion, initialize_catalog, sessions
 
 from .pdf_form import convert_pdf
 from .portal import PortalCatalog, download
+from .template_repository import TemplateRepository
+from .template_routes import router as management_router
 
 router = APIRouter(prefix="/templates")
 portal = PortalCatalog()
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 MAX_FORM_BYTES = 12 * 1024 * 1024
+
+
+@router.get("/published")
+def published_templates():
+    """Возвращает названия и синонимы опубликованных шаблонов."""
+    return TemplateRepository().list_templates()
 
 
 @router.get("/catalog")
@@ -161,5 +170,18 @@ def save_source(db, item, content, draft):
     return {"id": saved_id}
 
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app):
+    """Подготавливает каталог в PostgreSQL до приёма запросов."""
+    initialize_catalog()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 app.include_router(router)
+app.include_router(management_router)
+
+
+@app.get("/health", include_in_schema=False, status_code=204)
+def health() -> Response:
+    return Response(status_code=204)

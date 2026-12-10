@@ -13,9 +13,7 @@ dependencies = [
     "pydantic>=2.7,<3",
     "python-dotenv>=1,<2",
     "snowballstemmer>=3,<4",
-    "volgaask-template-actualizer",
-    "sqlalchemy>=2,<3",
-    "regex>=2024.11.6",
+    "volgaask-template-management",
 ]
 
 [project.optional-dependencies]
@@ -33,15 +31,13 @@ addopts = "-p no:cacheprovider"
 
 [tool.pyright]
 extraPaths = [
-    "../TemplateActualizer/build/__editable__.volgaask_template_actualizer-0.1.0-py3-none-any",
+    "../TemplateManagement/build/__editable__.volgaask_template_management-0.1.0-py3-none-any",
     "../llm/build/__editable__.volgaask_llm-0.1.0-py3-none-any",
 ]
 
 [tool.setuptools]
 packages = [
     "document_generator",
-    "document_generator.document_templates",
-    "document_generator.document_templates.models",
     "document_generator.form_filling",
     "document_generator.form_filling.models",
     "document_generator.form_filling.action_handlers",

@@ -28,7 +28,7 @@ Compose передаёт распознавателю `TEMPLATE_DSN` и `PGPASSW
 Из корня проекта в отдельном окружении Python 3.11+:
 
 ```powershell
-python -m pip install -e ./src/llm -e ./src/TemplateActualizer -e ./src/DocumentGenerator -e "./src/DocumentRecognizer[test]"
+python -m pip install -e ./src/llm -e ./src/TemplateManagement -e "./src/DocumentRecognizer[test]" --config-settings editable_mode=strict
 python -m pytest -q src/DocumentRecognizer/tests
 ```
 

@@ -1,6 +1,6 @@
 import pytest
 
-from template_actualizer.filestorage import read_file, save_file
+from template_management.filestorage import read_file, save_file
 
 
 def test_saves_and_reuses_identical_file(monkeypatch, tmp_path):

@@ -1,5 +1,5 @@
 from ...errors import ProviderError
-from ...document_templates.models import DocumentTemplate
+from template_management.template_models import DocumentTemplate
 from .. import messages
 from ..models import DialogSession
 

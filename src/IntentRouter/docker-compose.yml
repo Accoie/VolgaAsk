@@ -6,10 +6,13 @@ services:
         llm: ../llm
     environment:
       GENERATOR_URL: http://generator:8000
+      TEMPLATE_MANAGEMENT_URL: http://template-management:8000
       VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:?Set VOLGATECH_BASE_URL in .env}
       VOLGATECH_MODEL: ${VOLGATECH_MODEL:?Set VOLGATECH_MODEL in .env}
       VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:?Set VOLGATECH_API_KEY in .env}
     depends_on:
+      template-management:
+        condition: service_healthy
       generator:
         condition: service_healthy
     restart: unless-stopped

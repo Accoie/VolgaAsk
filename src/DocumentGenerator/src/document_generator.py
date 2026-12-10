@@ -2,9 +2,9 @@ from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError, VolgatechProvider
 
 from .document_rendering.docx_renderer import DocxRenderer
-from .document_templates.models import TemplateChoice
-from .document_templates.template_repository import TemplateRepository
-from .document_templates.template_selector import TemplateSelector
+from template_management.template_models import TemplateChoice
+from template_management.template_repository import TemplateRepository
+from .form_filling.template_selector import TemplateSelector
 from .errors import DocumentError
 from .form_filling import messages
 from .form_filling.form_decision_agent import FormDecisionAgent

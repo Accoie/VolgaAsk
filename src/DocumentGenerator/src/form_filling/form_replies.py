@@ -1,5 +1,5 @@
 from ..prompts.form_filling import SUMMARY_FIELDS_PLACEHOLDER
-from ..document_templates.models import DocumentTemplate, TemplateField
+from template_management.template_models import DocumentTemplate, TemplateField
 from . import messages
 from .models import DialogAction, DialogDecision, DialogSession, DialogState
 

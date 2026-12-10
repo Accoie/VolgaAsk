@@ -3,8 +3,7 @@ services:
     build:
       context: .
       additional_contexts:
-        generator_src: ../DocumentGenerator
-        template_actualizer: ../TemplateActualizer
+        template_management: ../TemplateManagement
         llm: ../llm
     environment:
       TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
@@ -13,6 +12,6 @@ services:
       VOLGATECH_RECOGNITION_MODEL: ${VOLGATECH_RECOGNITION_MODEL:?Set VOLGATECH_RECOGNITION_MODEL in .env}
       VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:?Set VOLGATECH_API_KEY in .env}
     depends_on:
-      generator:
+      template-management:
         condition: service_healthy
     restart: unless-stopped

@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..document_templates.models import FieldConstraints, Edit, FieldType, Identifier, Text
+from .template_models import FieldConstraints, Edit, FieldType, Identifier, Text
 
 
 class ComponentInput(BaseModel):

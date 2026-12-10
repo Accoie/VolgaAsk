@@ -20,7 +20,7 @@
 | `src/RagService/` | Поиск по базе знаний и генерация ответов |
 | `src/DocumentIndexer/` | Обработка, проверка и индексация PDF |
 | `src/DocumentActualizer/` | Обновление каталога нормативных PDF |
-| `src/TemplateActualizer/` | Каталог бланков МФЦ, импорт и загрузка исходных шаблонов |
+| `src/TemplateManagement/` | Каталог МФЦ, импорт бланков, редактор, компоненты и публикация шаблонов |
 | `src/DocumentGenerator/` | Диалоговое заполнение и создание DOCX |
 | `src/DocumentReview/` | Проверка и анализ готовых документов |
 | `src/DocumentRecognizer/` | Распознавание фотографий заявлений по опубликованным шаблонам |
@@ -48,7 +48,7 @@ docker compose -f docker-compose.yml -f compose.cpu.yml up -d --build
 
 Определение намерения, ответы RAG и заполнение документов используют API Волгатеха. Укажите ключ `VOLGATECH_API_KEY`, адрес `VOLGATECH_BASE_URL` и модель `VOLGATECH_MODEL`. Для распознавания заявлений задайте `VOLGATECH_RECOGNITION_MODEL`. Имя модели Ollama задаётся через `OLLAMA_MODEL`.
 
-Исходники каждого Python-модуля лежат в его папке `src/`. Общие интерфейсы и провайдеры Волгатеха, Ollama и GigaChat находятся в `src/llm/src/`. Для запуска Python-сервисов вне Docker установите этот пакет в их окружение командой `python -m pip install -e ./src/llm` из корня проекта. Для локального запуска IntentRouter установите пакеты командой `python -m pip install -e ./src/llm -e "./src/IntentRouter[test]" --config-settings editable_mode=strict`. Запустите `python -m uvicorn intent_router.runtime:app --port 8001` и задайте `GENERATOR_URL` с адресом работающего DocumentGenerator. В Docker Compose IntentRouter запускается отдельным сервисом `intent-router`.
+Исходники каждого Python-модуля лежат в его папке `src/`. Общие интерфейсы и провайдеры Волгатеха, Ollama и GigaChat находятся в `src/llm/src/`. Для запуска Python-сервисов вне Docker установите этот пакет в их окружение командой `python -m pip install -e ./src/llm` из корня проекта. Для локального запуска IntentRouter установите пакеты командой `python -m pip install -e ./src/llm -e "./src/IntentRouter[test]" --config-settings editable_mode=strict`. Запустите `python -m uvicorn intent_router.runtime:app --port 8001` и задайте адреса сервисов в `GENERATOR_URL` для DocumentGenerator и в `TEMPLATE_MANAGEMENT_URL` для TemplateManagement. В Docker Compose IntentRouter запускается отдельным сервисом `intent-router`.
 
 DocumentReview и DocumentIndexer используют модель Волгатеха из `VOLGATECH_DOCUMENT_MODEL`. При обезличивании API Волгатеха получает исходные абзацы DOCX, при повторной проверке — исходные и обработанные абзацы. Индексатор отправляет выборку текста для оценки качества распознавания. OCR PDF выполняется локально.
 
@@ -71,9 +71,9 @@ $env:PYTHONPATH = "src"
 python -m unittest discover -s tests -q
 ```
 
-Для тестов каталога бланков МФЦ установите TemplateActualizer и запустите его набор тестов из корня проекта.
+Для тестов каталога бланков МФЦ установите TemplateManagement и запустите его набор тестов из корня проекта.
 
 ```powershell
-python -m pip install -e "./src/TemplateActualizer[api]" --config-settings editable_mode=strict lxml-stubs
-python -m unittest discover -s src/TemplateActualizer/tests -q
+python -m pip install -e "./src/TemplateManagement[api,test]" --config-settings editable_mode=strict lxml-stubs
+python -m pytest -q src/TemplateManagement/tests
 ```

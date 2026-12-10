@@ -1,13 +1,10 @@
 import base64
-from contextlib import asynccontextmanager
 from dataclasses import asdict
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
-from template_actualizer.models import initialize_catalog
+from fastapi import FastAPI, HTTPException, Response
 
 from . import DocumentGenerator
-from .document_templates.template_routes import router
 from .dto import Message, MessageMode
 from .form_filling.models import DialogSession
 
@@ -15,20 +12,13 @@ load_dotenv(".env")
 generator = DocumentGenerator()
 
 
-@asynccontextmanager
-async def lifespan(app):
-    """Подготавливает каталог в PostgreSQL до приёма запросов."""
-    initialize_catalog()
-    yield
+app = FastAPI()
 
 
-app = FastAPI(lifespan=lifespan)
-app.include_router(router)
+@app.get("/health", include_in_schema=False, status_code=204)
+def health() -> Response:
+    return Response(status_code=204)
 
-@app.get("/templates/published")
-def published_templates():
-    """Возвращает названия и синонимы опубликованных шаблонов."""
-    return generator.template_repository.list_templates()
 
 @app.post("/message")
 def message(request: Message):

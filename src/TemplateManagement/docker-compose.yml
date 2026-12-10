@@ -1,5 +1,5 @@
 services:
-  template-actualizer:
+  template-management:
     build: .
     environment:
       TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
@@ -7,6 +7,12 @@ services:
     volumes:
       - ../../storage/templates:/storage/templates
     depends_on:
-      generator:
+      pgvector:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     restart: unless-stopped

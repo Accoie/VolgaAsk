@@ -2,8 +2,8 @@ from io import BytesIO
 
 from docx import Document
 
-from document_generator.document_templates.models import Edit
-from document_generator.document_templates.docx_editor import DocxEditor
+from template_management.template_models import Edit
+from template_management.docx_editor import DocxEditor
 
 
 def test_component_in_formatted_text_and_table():
@@ -18,8 +18,11 @@ def test_component_in_formatted_text_and_table():
     document.save(original)
 
     form = DocxEditor(original.getvalue())
-    form.edit([Edit(paragraph=0, start=3, end=10, component="student"),
-               Edit(paragraph=1, start=9, end=12, component="student")], {"student"})
+    paragraph_edits = [
+        Edit(paragraph=0, start=3, end=10, component="student"),
+        Edit(paragraph=1, start=9, end=12, component="student"),
+    ]
+    form.apply_paragraph_edits(paragraph_edits, {"student"})
     assert form.keys() == ["student"]
     saved = DocxEditor(form.serialize())
     saved.fill({"student": "Иванов & сын"}, {"student": "ФИО студента"})
@@ -39,7 +42,10 @@ def test_word_edits_preserve_tabs_breaks_and_paragraph_addresses():
     content = BytesIO()
     document.save(content)
     form = DocxEditor(content.getvalue())
-    form.edit([Edit(paragraph=0, start=0, end=0, deleteParagraph=True),
-               Edit(paragraph=1, start=11, end=20, text="\tФИО\n")], {})
+    paragraph_edits = [
+        Edit(paragraph=0, start=0, end=0, deleteParagraph=True),
+        Edit(paragraph=1, start=11, end=20, text="\tФИО\n"),
+    ]
+    form.apply_paragraph_edits(paragraph_edits, {})
     result = Document(BytesIO(form.serialize()))
     assert [p.text for p in result.paragraphs] == ["СОГЛАСОВАНО\tФИО\nДата"]

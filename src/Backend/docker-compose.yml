@@ -28,9 +28,7 @@ services:
         condition: service_completed_successfully
       app-db:
         condition: service_healthy
-      template-actualizer:
-        condition: service_started
-      generator:
+      template-management:
         condition: service_healthy
       reviewer:
         condition: service_started

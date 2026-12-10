@@ -4,7 +4,7 @@ from datetime import date, datetime
 import regex
 
 from .errors import FieldError
-from .document_templates.models import DocumentTemplate, FieldType, FieldValue, TemplateField
+from .template_models import DocumentTemplate, FieldType, FieldValue, TemplateField
 
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f]")
 FIELD_PATTERN_TIMEOUT_SECONDS = 0.05
@@ -22,11 +22,12 @@ class FieldValidator:
         substitutions = {}
         for field in template.fields:
             if field.key in field_values:
-                substitutions[field.key] = str(cls.validate_value(field, field_values[field.key]))
-            elif field.required:
+                validated_value = cls.validate_value(field, field_values[field.key])
+                substitutions[field.key] = str(validated_value)
+                continue
+            if field.required:
                 raise FieldError(f"Заполни поле «{field.caption}».")
-            else:
-                substitutions[field.key] = ""
+            substitutions[field.key] = ""
         return substitutions
 
     @classmethod

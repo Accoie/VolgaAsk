@@ -7,7 +7,7 @@ from llm.volgatech import VolgatechProvider
 from document_generator.form_filling.form_decision_agent import FormDecisionAgent
 from document_generator.form_filling.form_state_dispatcher import FormStateDispatcher
 from document_generator.form_filling.models import DialogSession, DialogState
-from document_generator.document_templates.models import DocumentTemplate
+from template_management.template_models import DocumentTemplate
 
 pytestmark = pytest.mark.skipif(os.getenv("RUN_GENERATOR_LIVE") != "1", reason="Ручная проверка API Волгатеха")
 

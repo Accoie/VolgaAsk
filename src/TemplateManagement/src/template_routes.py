@@ -1,15 +1,15 @@
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import ValidationError
 from sqlalchemy import and_, func, select, update
-from template_actualizer.filestorage import read_file
-from template_actualizer.models import Form, FormVersion, sessions
+from .filestorage import read_file
+from .models import Form, FormVersion, sessions
 
-from ..dto import ComponentInput, TemplateInput
-from ..errors import FieldError
-from ..field_validation import FieldValidator
+from .template_requests import ComponentInput, TemplateInput
+from .errors import FieldError
+from .field_validation import FieldValidator
 from . import template_repository
 from .docx_editor import DocxEditor
-from .models import FieldType, TemplateField
+from .template_models import FieldType, TemplateField
 
 router = APIRouter(prefix="/templates")
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -37,7 +37,7 @@ def remove(key: str):
 @router.post("/components")
 def add_component(data: ComponentInput):
     """Добавляет поле в общую библиотеку."""
-    definition = field_definition({"key": "new_component", "type": FieldType.STRING}, data)
+    definition = build_field_definition({"key": "new_component", "type": FieldType.STRING}, data)
     with sessions().begin() as db:
         return template_repository.create_component(db, {k: v for k, v in definition.items() if k != "key"})
 
@@ -47,10 +47,10 @@ def update_component(key: str, data: ComponentInput):
     """Меняет настройки компонента в общей библиотеке."""
     with sessions().begin() as db:
         template_repository.lock_components(db)
-        previous = template_repository.components(db).get(key)
-        if not previous:
+        existing_definition = template_repository.components(db).get(key)
+        if not existing_definition:
             raise HTTPException(404, "Компонент не найден.")
-        definition = field_definition(previous, data)
+        definition = build_field_definition(existing_definition, data)
         template_repository.update_component(db, key, definition)
         return definition
 
@@ -67,9 +67,10 @@ def remove_component(key: str):
     return Response(status_code=204)
 
 
-def field_definition(previous, data):
+def build_field_definition(existing_definition, field_settings):
     """Проверяет тип и ограничения существующего поля."""
-    values = {**previous, **data.model_dump(exclude_none=True, exclude={"key"}), "question": data.question or None}
+    updated_settings = field_settings.model_dump(exclude_none=True, exclude={"key"})
+    values = {**existing_definition, **updated_settings, "question": field_settings.question or None}
     try:
         field = TemplateField.model_validate(values)
         if field.default is not None:
@@ -117,7 +118,7 @@ def available_fields(db, key, revision):
     return fields
 
 
-def edited(db, key, data, lock=False):
+def prepare_edited_form(db, key, data: TemplateInput, lock=False):
     """Проверяет версию и вносит изменения в копию DOCX."""
     row = get_form(db, key, lock)
     if row["revision"] != data.revision:
@@ -128,8 +129,8 @@ def edited(db, key, data, lock=False):
         for change in data.fields:
             if change.key not in components:
                 raise ValueError("Неизвестный компонент.")
-            components[change.key] = field_definition(components[change.key], change)
-        form.edit(data.edits, components)
+            components[change.key] = build_field_definition(components[change.key], change)
+        form.apply_paragraph_edits(data.edits, components)
         if set(form.keys()) - components.keys():
             raise ValueError("Документ содержит неизвестный компонент.")
     except ValueError as error:
@@ -141,7 +142,7 @@ def edited(db, key, data, lock=False):
 def preview(key: str, data: TemplateInput):
     """Показывает копию бланка с названиями полей."""
     with sessions().begin() as db:
-        form, fields = edited(db, key, data)
+        form, fields = prepare_edited_form(db, key, data)
         form.fill({k: "«" + fields[k]["label"] + "»" for k in form.keys()})
     return Response(form.serialize(), media_type=DOCX)
 
@@ -150,7 +151,7 @@ def preview(key: str, data: TemplateInput):
 def layout(key: str, data: TemplateInput):
     """Возвращает размеченный DOCX для редактора."""
     with sessions().begin() as db:
-        form, _ = edited(db, key, data)
+        form, _ = prepare_edited_form(db, key, data)
     form.mark_layout()
     return Response(form.serialize(), media_type=DOCX)
 
@@ -160,7 +161,7 @@ def publish(key: str, data: TemplateInput):
     """Публикует DOCX и связи компонентов одной транзакцией."""
     with sessions().begin() as db:
         template_repository.lock_components(db)
-        form, configured = edited(db, key, data, lock=True)
+        form, configured = prepare_edited_form(db, key, data, lock=True)
         keys = form.keys()
         if not keys:
             raise HTTPException(422, "Добавьте в бланк хотя бы один компонент.")

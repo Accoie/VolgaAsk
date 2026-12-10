@@ -3,9 +3,9 @@ from bisect import bisect_right
 
 from pydantic import ValidationError
 
-from document_generator.errors import FieldError
-from document_generator.field_validation import FieldValidator
-from document_generator.document_templates.models import FieldType, TemplateField
+from template_management.errors import FieldError
+from template_management.field_validation import FieldValidator
+from template_management.template_models import FieldType, TemplateField
 from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError
 

@@ -1,4 +1,4 @@
-from ...document_templates.models import DocumentTemplate, TemplateField
+from template_management.template_models import DocumentTemplate, TemplateField
 from ..action_handlers import RestoreHandler, UpdateHandler, cancel_document
 from ..form_replies import show_form_step
 from ..models import DialogAction, DialogDecision, DialogSession, DialogState

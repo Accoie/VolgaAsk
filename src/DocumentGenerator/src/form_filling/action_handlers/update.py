@@ -1,8 +1,8 @@
 import re
 
 from ...errors import FieldError, ProviderError
-from ...field_validation import FieldValidator
-from ...document_templates.models import DocumentTemplate, FieldType, FieldValue, TemplateField
+from template_management.field_validation import FieldValidator
+from template_management.template_models import DocumentTemplate, FieldType, FieldValue, TemplateField
 from .. import messages
 from ..models import DialogDecision, Replacement, DialogSession
 

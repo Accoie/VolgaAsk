@@ -3,16 +3,16 @@ from uuid import uuid4
 
 from sqlalchemy import and_, func, select, update
 
-from template_actualizer.filestorage import read_file, save_file
-from template_actualizer.models import Binding, Component, Form, FormVersion, sessions
-from ..errors import DocumentError
-from .models import DocumentTemplate, TemplateChoice
+from .filestorage import read_file, save_file
+from .models import Binding, Component, Form, FormVersion, sessions
+from .errors import DocumentError
+from .template_models import DocumentTemplate, TemplateChoice
 
 VERSIONED_TEMPLATE_ID = re.compile(r"([a-z][a-z0-9_]*?)__v(\d+)")
 
 
 class TemplateRepository:
-    def list_templates(self):
+    def list_templates(self) -> list[TemplateChoice]:
         """Перечисляет версии, доступные для новых диалогов."""
         query = select(Form.id, Form.revision, Form.title, Form.description, Form.aliases).where(
             Form.revision > 0, Form.deleted_at.is_(None)

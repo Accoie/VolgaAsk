@@ -10,13 +10,14 @@ from .state import GeneratorMode, PublishedTemplate
 
 
 GENERATOR_URL = os.getenv("GENERATOR_URL", "http://generator:8000").rstrip("/")
+TEMPLATE_MANAGEMENT_URL = os.getenv("TEMPLATE_MANAGEMENT_URL", "http://template-management:8000").rstrip("/")
 CATALOG_TIMEOUT_SECONDS = 10
 DOCUMENT_TIMEOUT_SECONDS = 240
 
 
 def catalog() -> list[PublishedTemplate]:
-    """Читает опубликованные шаблоны через интерфейс генератора."""
-    response = httpx.get(f"{GENERATOR_URL}/templates/published", timeout=CATALOG_TIMEOUT_SECONDS)
+    """Читает опубликованные шаблоны из сервиса управления шаблонами."""
+    response = httpx.get(f"{TEMPLATE_MANAGEMENT_URL}/templates/published", timeout=CATALOG_TIMEOUT_SECONDS)
     response.raise_for_status()
     return [PublishedTemplate(**item) for item in response.json()]
 

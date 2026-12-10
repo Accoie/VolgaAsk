@@ -15,17 +15,15 @@ docker compose up -d --build generator
 Для разработки в VS Code откройте `VolgaAsk.code-workspace` и выберите `.venv` папки DocumentGenerator. Из корня проекта установите зависимости API, тестов и типы для `lxml` в это окружение.
 
 ```powershell
-./src/DocumentGenerator/.venv/Scripts/python -m pip install -e ./src/llm -e ./src/TemplateActualizer -e "./src/DocumentGenerator[api,test]" --config-settings editable_mode=strict lxml-stubs
+./src/DocumentGenerator/.venv/Scripts/python -m pip install -e ./src/llm -e ./src/TemplateManagement -e "./src/DocumentGenerator[api,test]" --config-settings editable_mode=strict lxml-stubs
 ```
 
-После добавления или переименования модулей DocumentGenerator или TemplateActualizer повторите установку соответствующего пакета с `editable_mode=strict`, чтобы Pylance увидел новые пути.
+После добавления или переименования модулей DocumentGenerator или TemplateManagement повторите установку соответствующего пакета с `editable_mode=strict`, чтобы Pylance увидел новые пути.
 
 ## Исходный код
 
 - `document_generator.py` координирует выбор шаблона, заполнение формы и создание DOCX.
-- `form_filling/` обрабатывает решения модели, состояния формы и правки пользователя.
-- `document_templates/` содержит хранилище, поиск по каталогу, редактор DOCX и маршруты управления шаблонами.
-- `field_validation.py` проверяет типы, форматы и ограничения полей.
+- `form_filling/` выбирает опубликованный шаблон, обрабатывает решения модели, состояния формы и правки пользователя. Чтение каталога, проверку полей и операции с DOCX предоставляет пакет TemplateManagement.
 - `document_rendering/` подставляет значения в шаблон и формирует готовый DOCX.
 
 ## Заполнение заявления
@@ -42,11 +40,11 @@ docker compose up -d --build generator
 
 Качество диалога на модели Волгатеха можно проверить отдельно на синтетических данных. Из корня проекта в PowerShell задайте `$env:RUN_GENERATOR_LIVE = "1"` и выполните `./src/DocumentGenerator/.venv/Scripts/python -m pytest -q src/DocumentGenerator/tests/test_form_filling_live.py`.
 
-IntentRouter получает опубликованные шаблоны через `GET /templates/published`. Запрос `POST /message` принимает реплику и текущее состояние диалога в `session`. После подтверждения генератор собирает DOCX в памяти и возвращает его в `file` отдельно от сессии. Backend отвечает за хранение документа.
+IntentRouter получает опубликованные шаблоны через `GET /templates/published` в TemplateManagement. Запрос `POST /message` в DocumentGenerator принимает реплику и текущее состояние диалога в `session`. После подтверждения генератор собирает DOCX в памяти и возвращает его в `file` отдельно от сессии. Backend отвечает за хранение документа.
 
 ## Шаблоны
 
-Оригиналы бланков и версии DOCX хранятся в общем каталоге `storage/templates/`. Генератор и TemplateActualizer используют один каталог. При запуске вне Docker задайте для обоих сервисов одинаковый `TEMPLATE_STORAGE_ROOT`.
+Оригиналы бланков и версии DOCX хранятся в общем каталоге `storage/templates/`. Генератор и TemplateManagement используют один каталог. При запуске вне Docker задайте для обоих сервисов одинаковый `TEMPLATE_STORAGE_ROOT`.
 
 Компоненты бывают четырёх типов: текст, дата, целое число и выбор из списка. Поле выбора принимает только варианты, заданные в `options`.
 

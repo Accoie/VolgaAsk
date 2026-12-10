@@ -3,9 +3,9 @@ from io import BytesIO
 from zipfile import ZipFile
 
 from lxml import etree
-from template_actualizer.docx_parts import read_parts
+from .docx_parts import read_parts
 
-from .models import Edit
+from .template_models import Edit
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 SPACE = "{http://www.w3.org/XML/1998/namespace}space"
@@ -30,7 +30,8 @@ def tokens(paragraph):
 def replace_range(paragraph, start, end, value, component_label=None):
     """Заменяет диапазон с сохранением оформления соседних фрагментов."""
     nodes = list(tokens(paragraph))
-    if not 0 <= start <= end <= sum(len(text) for _, text in nodes):
+    paragraph_text_length = sum(len(text) for _, text in nodes)
+    if not 0 <= start <= end <= paragraph_text_length:
         raise ValueError("Выделите текст внутри одного абзаца.")
     offset = 0
     inserted = False
@@ -44,7 +45,10 @@ def replace_range(paragraph, start, end, value, component_label=None):
         if node.tag != W + "t":
             node.tag = W + "t"
             node.attrib.clear()
-        if not inserted and component_label and value and not any(c in value for c in "\t\n"):
+        can_mark_component = (
+            not inserted and bool(component_label and value) and not any(char in value for char in "\t\n")
+        )
+        if can_mark_component:
             write_component(node, before, value, after, component_label)
         else:
             write_text(node, before + ("" if inserted else value) + after)
@@ -114,21 +118,24 @@ class DocxEditor:
                            "align": alignment.get(W + "val") if alignment is not None else None})
         return result
 
-    def edit(self, edits, components):
+    def apply_paragraph_edits(self, paragraph_edits, components):
         """Применяет правки сотрудника последовательно."""
-        for edit in edits:
-            if edit.paragraph >= len(self.paragraphs) or self.paragraphs[edit.paragraph].getparent() is None:
+        for paragraph_edit in paragraph_edits:
+            if paragraph_edit.paragraph >= len(self.paragraphs):
                 raise ValueError("Абзац изменился. Откройте шаблон заново.")
-            paragraph = self.paragraphs[edit.paragraph]
-            if edit.delete_paragraph:
+            paragraph = self.paragraphs[paragraph_edit.paragraph]
+            if paragraph.getparent() is None:
+                raise ValueError("Абзац изменился. Откройте шаблон заново.")
+            if paragraph_edit.delete_paragraph:
                 self.delete_paragraph(paragraph)
                 continue
-            value = edit.text
-            if edit.component is not None:
-                if edit.component not in components:
+            replacement_text = paragraph_edit.text
+            component_key = paragraph_edit.component
+            if component_key is not None:
+                if component_key not in components:
                     raise ValueError("Неизвестный компонент.")
-                value = "{{ " + edit.component + " }}"
-            replace_range(paragraph, edit.start, edit.end, value)
+                replacement_text = "{{ " + component_key + " }}"
+            replace_range(paragraph, paragraph_edit.start, paragraph_edit.end, replacement_text)
 
     @staticmethod
     def delete_paragraph(paragraph):

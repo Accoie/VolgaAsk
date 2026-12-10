@@ -9,6 +9,10 @@ from document_generator import api
 from document_generator.form_filling.models import DialogState
 
 
+def test_generator_exposes_only_the_filling_endpoint():
+    assert set(api.app.openapi()["paths"]) == {"/message"}
+
+
 def test_returns_docx_separately_from_legacy_session(monkeypatch):
     # Arrange
     source = Document()
