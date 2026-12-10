@@ -18,7 +18,8 @@ System_Boundary(volgaask, "VolgaAsk") {
     ContainerDb(appdb, "Application DB", "PostgreSQL 17 (volgaask)", "Пользователи, роли, чаты, черновики, отчёты, заявления (JSONB)")
     Container(rag, "RagService", "Python, FastAPI", "Векторный поиск, реранжирование, справочные ответы")
     Container(intent, "IntentRouter", "Python, FastAPI", "Выбор сценария чата и управление черновиком")
-    Container(generator, "DocumentGenerator", "Python, FastAPI, python-docx", "Диалог, компоненты, публикация шаблонов, DOCX и PDF-превью")
+    Container(generator, "DocumentGenerator", "Python, FastAPI, python-docx", "Выбор шаблона, заполнение формы и генерация DOCX")
+    Container(template_management, "TemplateManagement", "Python, FastAPI", "Опубликованный каталог шаблонов")
     Container(reviewer, "DocumentReview", "Python, FastAPI", "Обезличивание, повторная проверка, анализ DOCX")
     ContainerDb(kbdb, "Knowledge DB + Template Catalog", "PostgreSQL 17, pgvector (rag_service)", "Каталог PDF, задания, чанки, эмбеддинги; метаданные шаблонов, версии, ссылки, компоненты и привязки")
     ContainerDb(storage, "File Storage", "Shared filesystem (/storage)", "Нормативные PDF, исходные бланки, версии DOCX-шаблонов, готовые DOCX")
@@ -38,24 +39,23 @@ Rel_R(frontend, backend, "Запросы, ответы, файлы", "HTTP/JSON,
 Rel(backend, rag, "Справочные ответы", "HTTP/JSON, SSE")
 ' backend -> intent: "Передаёт реплику, историю и черновик", "HTTP/JSON"
 Rel(backend, intent, "Маршрутизация чата", "HTTP/JSON")
-' backend -> generator: "Управляет шаблонами и компонентами, запрашивает предпросмотр PDF", "HTTP/JSON, binary"
-Rel(backend, generator, "Шаблоны, поля, PDF-превью", "HTTP/JSON, binary")
 ' backend -> reviewer: "Запрашивает проверку готового DOCX", "HTTP/JSON"
 Rel(backend, reviewer, "Проверка DOCX", "HTTP/JSON")
-' intent -> generator: "Читает опубликованный каталог и выполняет шаг заполнения; получает DOCX", "HTTP/JSON, Base64"
-Rel_D(intent, generator, "Каталог, заполнение, DOCX", "HTTP/JSON, Base64")
+' intent -> generator: "Выполняет шаг заполнения, получает DOCX", "HTTP/JSON, Base64"
+Rel_D(intent, generator, "Заполнение, DOCX", "HTTP/JSON, Base64")
+Rel(intent, template_management, "Опубликованные шаблоны", "HTTP/JSON")
 ' backend -> appdb: "Хранит данные приложения и подтверждённые заявления", "SQL"
 Rel_U(backend, appdb, "Данные приложения, заявления", "SQL")
 ' backend -> kbdb: "Управляет базой знаний и заданиями; читает архивные определения шаблонов", "SQL"
 Rel(backend, kbdb, "KB, задания, архив полей", "SQL")
 ' rag -> kbdb: "Выполняет векторный поиск", "SQL"
 Rel(rag, kbdb, "Векторный поиск", "SQL")
-' generator -> kbdb: "Читает метаданные и ссылки, редактирует компоненты и публикует версии", "SQL"
+' generator -> kbdb: "Читает метаданные опубликованных шаблонов", "SQL"
 Rel(generator, kbdb, "Метаданные, поля, версии", "SQL")
 ' backend -> storage: "Сохраняет DOCX, выдаёт DOCX и PDF", "Filesystem"
 Rel(backend, storage, "Сохраняет DOCX, выдаёт файлы", "Filesystem")
-' generator -> storage: "Читает исходные бланки и сохраняет версии DOCX-шаблонов", "Filesystem"
-Rel(generator, storage, "Читает бланки, пишет версии", "Filesystem")
+' generator -> storage: "Читает опубликованные версии DOCX-шаблонов", "Filesystem"
+Rel(generator, storage, "Читает версии DOCX", "Filesystem")
 ' reviewer -> storage: "Читает готовые DOCX для проверки", "Filesystem, read-only"
 Rel(reviewer, storage, "Читает DOCX", "Filesystem, read-only")
 ' rag -> university_llm: "Генерирует справочные ответы", "HTTPS"

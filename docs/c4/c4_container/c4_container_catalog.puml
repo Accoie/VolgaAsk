@@ -16,8 +16,8 @@ System_Boundary(volgaask, "VolgaAsk") {
     Container(frontend, "Frontend", "React, TypeScript, Nginx", "Веб-интерфейс чатов, документов и заявлений")
     Container(backend, "Backend", "C#, ASP.NET Core", "API, авторизация, чаты, координация сервисов и сохранение заявлений")
     ContainerDb(appdb, "Application DB", "PostgreSQL 17 (volgaask)", "Пользователи, роли, чаты, черновики, отчёты, заявления (JSONB)")
-    Container(generator, "DocumentGenerator", "Python, FastAPI, python-docx", "Диалог, компоненты, публикация шаблонов, DOCX и PDF-превью")
-    Container(template_actualizer, "TemplateActualizer", "Python, FastAPI", "Каталог МФЦ, импорт и загрузка DOCX/PDF")
+    Container(generator, "DocumentGenerator", "Python, FastAPI, python-docx", "Выбор шаблона, заполнение формы и генерация DOCX")
+    Container(template_management, "TemplateManagement", "Python, FastAPI", "Каталог МФЦ, импорт, компоненты, редактор и публикация шаблонов")
     Container(actualizer, "DocumentActualizer", "Python Worker", "Периодическая сверка каталога нормативных PDF")
     Container(indexer, "DocumentIndexer", "Python Worker, Docling, OCRmyPDF/Tesseract", "Обработка PDF, локальный OCR, проверка, чанкинг и индексация")
     ContainerDb(kbdb, "Knowledge DB + Template Catalog", "PostgreSQL 17, pgvector (rag_service)", "Каталог PDF, задания, чанки, эмбеддинги; метаданные шаблонов, версии, ссылки, компоненты и привязки")
@@ -34,43 +34,41 @@ Rel(employee, frontend, "Документы и заявления")
 Rel(admin, frontend, "Аккаунты, роли, документы")
 ' frontend -> backend: "Отправляет запросы API, получает ответы и файлы", "HTTP/JSON, SSE, binary"
 Rel_R(frontend, backend, "Запросы, ответы, файлы", "HTTP/JSON, SSE, binary")
-' backend -> generator: "Управляет шаблонами и компонентами, запрашивает предпросмотр PDF", "HTTP/JSON, binary"
-Rel(backend, generator, "Шаблоны, поля, PDF-превью", "HTTP/JSON, binary")
-' backend -> template_actualizer: "Запрашивает каталог МФЦ, импортирует и загружает бланки", "HTTP/JSON, binary"
-Rel(backend, template_actualizer, "Каталог, импорт, загрузка", "HTTP/JSON, binary")
+' backend -> template_management: "Управляет каталогом, шаблонами и компонентами", "HTTP/JSON, binary"
+Rel(backend, template_management, "Управление шаблонами и предпросмотр DOCX", "HTTP/JSON, binary")
 ' backend -> appdb: "Хранит данные приложения и подтверждённые заявления", "SQL"
 Rel_U(backend, appdb, "Данные приложения, заявления", "SQL")
 ' backend -> kbdb: "Управляет базой знаний и заданиями; читает архивные определения шаблонов", "SQL"
 Rel(backend, kbdb, "KB, задания, архив полей", "SQL")
-' generator -> kbdb: "Читает метаданные и ссылки, редактирует компоненты и публикует версии", "SQL"
+' generator -> kbdb: "Читает метаданные опубликованных шаблонов", "SQL"
 Rel(generator, kbdb, "Метаданные, поля, версии", "SQL")
-' template_actualizer -> kbdb: "Сохраняет метаданные оригиналов и черновиков, ссылки на файлы", "SQL"
-Rel(template_actualizer, kbdb, "Метаданные бланков, ссылки", "SQL")
+' template_management -> kbdb: "Хранит метаданные, компоненты и версии шаблонов", "SQL"
+Rel(template_management, kbdb, "Метаданные, компоненты, версии", "SQL")
 ' actualizer -> kbdb: "Обновляет каталог и метаданные PDF", "SQL"
 Rel(actualizer, kbdb, "Каталог PDF", "SQL")
 ' indexer -> kbdb: "Получает задания, сохраняет статусы, чанки и эмбеддинги", "SQL"
 Rel(indexer, kbdb, "Задания, статусы, индекс", "SQL")
 ' backend -> storage: "Сохраняет DOCX, выдаёт DOCX и PDF", "Filesystem"
 Rel(backend, storage, "Сохраняет DOCX, выдаёт файлы", "Filesystem")
-' generator -> storage: "Читает исходные бланки и сохраняет версии DOCX-шаблонов", "Filesystem"
-Rel(generator, storage, "Читает бланки, пишет версии", "Filesystem")
-' template_actualizer -> storage: "Сохраняет оригиналы бланков и редактируемые копии", "Filesystem"
-Rel(template_actualizer, storage, "Сохраняет бланки и копии", "Filesystem")
+' generator -> storage: "Читает опубликованные версии DOCX-шаблонов", "Filesystem"
+Rel(generator, storage, "Читает версии DOCX", "Filesystem")
+' template_management -> storage: "Сохраняет исходники, черновики и опубликованные версии", "Filesystem"
+Rel(template_management, storage, "Бланки, черновики, версии DOCX", "Filesystem")
 ' indexer -> storage: "Читает, сохраняет и удаляет PDF", "Filesystem"
 Rel(indexer, storage, "Читает, пишет, удаляет PDF", "Filesystem")
 ' actualizer -> portal: "Отслеживает каталог и изменения PDF", "HTTPS"
 Rel(actualizer, portal, "Мониторинг PDF", "HTTPS")
 ' indexer -> portal: "Скачивает нормативные PDF", "HTTPS"
 Rel(indexer, portal, "Загрузка PDF", "HTTPS")
-' template_actualizer -> portal: "Читает каталог МФЦ и скачивает бланки", "HTTPS"
-Rel(template_actualizer, portal, "Каталог и загрузка бланков", "HTTPS")
+' template_management -> portal: "Читает каталог МФЦ и скачивает бланки", "HTTPS"
+Rel(template_management, portal, "Каталог и загрузка бланков", "HTTPS")
 ' indexer -> university_llm: "Проверяет качество распознанного текста", "HTTPS"
 Rel(indexer, university_llm, "Проверка качества текста", "HTTPS")
 
 ' Невидимые связи задают примерный порядок блоков, не меняя архитектуру.
 Lay_D(employee, admin)
-Lay_D(generator, template_actualizer)
-Lay_D(template_actualizer, actualizer)
+Lay_D(generator, template_management)
+Lay_D(template_management, actualizer)
 Lay_D(actualizer, indexer)
 Lay_D(kbdb, storage)
 
