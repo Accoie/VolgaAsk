@@ -43,7 +43,7 @@ packages = [
     "document_generator.form_filling.action_handlers",
     "document_generator.form_filling.state_handlers",
     "document_generator.dto",
-    "document_generator.prompts",
+    "document_generator.instructions",
     "document_generator.document_rendering",
 ]
 

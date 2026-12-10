@@ -11,6 +11,7 @@ from document_generator.form_filling.action_handlers import RestoreHandler, Upda
 from document_generator.form_filling.form_replies import build_form_reply
 from document_generator.form_filling.models import DialogDecision
 from document_generator.form_filling.models import DialogSession, DialogState
+from document_generator.instructions.form_filling import FORM_FILLING_INSTRUCTION
 from document_generator.errors import DocumentError, ProviderError
 from template_management.template_models import DocumentTemplate, TemplateChoice
 
@@ -91,7 +92,8 @@ def test_form_context_sent_to_llm_preserves_json_contract(generator, request_jso
     generator.process_message(session, message)
 
     request_json.assert_called_once()
-    _, payload, schema = request_json.call_args.args
+    instruction, payload, schema = request_json.call_args.args
+    assert instruction == FORM_FILLING_INSTRUCTION
     assert json.loads(payload) == expected_context
     assert schema == DialogDecision.model_json_schema()
 

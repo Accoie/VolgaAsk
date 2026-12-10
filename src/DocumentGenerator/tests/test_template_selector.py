@@ -4,6 +4,7 @@ import pytest
 
 from document_generator.errors import ProviderError
 from document_generator.form_filling.template_selector import TemplateSelector
+from document_generator.instructions.template_selection import TEMPLATE_SELECTION_INSTRUCTION
 from template_management.template_models import TemplateChoice
 
 
@@ -30,7 +31,9 @@ def test_unique_local_match_gets_offer_in_one_call(templates):
     assert selected == templates[2]
     assert reply == "Оформляем возврат?"
     provider.request_json.assert_called_once()
-    assert provider.request_json.call_args.args[2]["properties"]["template_id"]["enum"] == ["refund"]
+    instruction, _, schema = provider.request_json.call_args.args
+    assert instruction == TEMPLATE_SELECTION_INSTRUCTION
+    assert schema["properties"]["template_id"]["enum"] == ["refund"]
 
 
 def test_ambiguous_local_match_asks_model_for_one_template(templates):

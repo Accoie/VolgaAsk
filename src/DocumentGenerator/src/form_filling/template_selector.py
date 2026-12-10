@@ -8,7 +8,7 @@ from template_management.template_models import TemplateChoice
 from template_management.template_repository import TemplateRepository
 
 from ..errors import ProviderError
-from ..prompts.form_filling import TEMPLATE_SELECTION
+from ..instructions.template_selection import TEMPLATE_SELECTION_INSTRUCTION
 
 logger = logging.getLogger(__name__)
 SEARCH_WORD = re.compile(r"\w+")
@@ -66,7 +66,7 @@ class TemplateSelector:
             "additionalProperties": False,
         }
         context = json.dumps({"catalog": catalog, "message": message, "fixed": fixed}, ensure_ascii=False)
-        result = self.provider.request_json(TEMPLATE_SELECTION, context, schema)
+        result = self.provider.request_json(TEMPLATE_SELECTION_INSTRUCTION, context, schema)
         template_id = result.get("template_id")
         reply = result.get("reply")
         selected_template = by_id.get(template_id) if isinstance(template_id, str) else None
