@@ -4,28 +4,29 @@ from . import messages
 from .models import DialogAction, DialogDecision, DialogSession, DialogState
 
 
-def show_form_step(
+def build_form_reply(
     session: DialogSession,
     template: DocumentTemplate,
     decision: DialogDecision,
     missing: list[TemplateField],
     errors: list[str],
-) -> None:
-    """Показывает вопрос или формирует сводку из проверенных значений."""
-    reply = reply_for_state(decision, session.state)
+) -> str:
+    """Формирует вопрос или сводку из проверенных значений."""
+    reply = get_state_reply(decision, session.state)
     if errors or decision.action == DialogAction.GENERATE:
         reply = ""
     if missing:
-        reply = render_field_question(reply, decision.question_key, missing)
+        reply = build_question_reply(reply, decision.question_key, missing)
     else:
-        reply = render_summary(reply, template, session)
-    session.message = "\n".join([*errors, reply])
+        reply = build_summary_reply(reply, template, session)
+    return "\n".join([*errors, reply])
 
 
-def render_field_question(reply: str, question_key: str, missing: list[TemplateField]) -> str:
-    """Показывает незаполненные поля в порядке шаблона."""
+def build_question_reply(reply: str, question_key: str, missing: list[TemplateField]) -> str:
+    """Формирует вопрос по незаполненным полям в порядке шаблона."""
     first_field = missing[0]
-    if not reply or question_key != first_field.key or SUMMARY_FIELDS_PLACEHOLDER in reply:
+    is_question_for_first_field = question_key == first_field.key and SUMMARY_FIELDS_PLACEHOLDER not in reply
+    if not reply or not is_question_for_first_field:
         reply = first_field.question or messages.ASK_FIELD.format(caption=first_field.caption)
     if len(missing) > 1:
         field_list = "\n".join(f"- {escape_markdown(field.caption)}" for field in missing)
@@ -33,12 +34,12 @@ def render_field_question(reply: str, question_key: str, missing: list[TemplateF
     return reply
 
 
-def reply_for_state(decision: DialogDecision, state: DialogState) -> str:
+def get_state_reply(decision: DialogDecision, state: DialogState) -> str:
     """Возвращает реплику модели для фактического состояния диалога."""
     return decision.reply.strip() if decision.reply_state == state else ""
 
 
-def render_summary(reply: str, template: DocumentTemplate, session: DialogSession) -> str:
+def build_summary_reply(reply: str, template: DocumentTemplate, session: DialogSession) -> str:
     """Подставляет в сводку фактически сохранённые значения."""
     if reply.count(SUMMARY_FIELDS_PLACEHOLDER) != 1:
         reply = messages.CONFIRM_SUMMARY

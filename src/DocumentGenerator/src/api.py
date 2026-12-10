@@ -30,7 +30,7 @@ def message(request: Message):
         suggested = next((item for item in generator.template_repository.list_templates() if item.id == request.template_id), None)
         if not suggested:
             raise HTTPException(404, "Шаблон недоступен.")
-    document = generator.advance(
+    document = generator.process_message(
         session, request.question, revise=request.mode == MessageMode.REVISE, suggested=suggested
     )
     file = None

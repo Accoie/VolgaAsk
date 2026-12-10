@@ -21,7 +21,7 @@ def test_returns_docx_separately_from_legacy_session(monkeypatch):
         source.save(stream)
         content = stream.getvalue()
 
-    def advance(session, message, **kwargs):
+    def process_message(session, message, **kwargs):
         assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
         assert session.values == {"count": 3, "accepted": "да"}
         assert session.changes == [{"accepted": "нет"}]
@@ -29,7 +29,7 @@ def test_returns_docx_separately_from_legacy_session(monkeypatch):
         session.message = "Документ готов."
         return "Заявление", content
 
-    monkeypatch.setattr(api, "generator", Mock(advance=advance))
+    monkeypatch.setattr(api, "generator", Mock(process_message=process_message))
     client = TestClient(api.app)
 
     # Act

@@ -1,10 +1,10 @@
 import re
 
+from template_management.template_models import DocumentTemplate, FieldType, FieldValue, TemplateField
 from ...errors import FieldError, ProviderError
 from template_management.field_validation import FieldValidator
-from template_management.template_models import DocumentTemplate, FieldType, FieldValue, TemplateField
 from .. import messages
-from ..models import DialogDecision, Replacement, DialogSession
+from ..models import DialogDecision, DialogSession, Replacement
 
 
 LITERAL_FRAGMENT_PATTERN = r"(?<!\w){}(?!\w)"
@@ -13,69 +13,85 @@ MAX_CHANGE_HISTORY = 20
 
 class UpdateHandler:
     @classmethod
-    def apply_action(
+    def update_fields(
         cls, session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
     ) -> list[str]:
         """Применяет проверенные правки и сохраняет прежние значения."""
-        updates, errors = cls.validate_proposals(template, session.values, decision, [message])
-        previous_values = {
+        validated_values, errors = cls.validate_requested_updates(template, session.values, decision, [message])
+        values_before_update = {
             key: session.values.get(key)
-            for key, value in updates.items()
+            for key, value in validated_values.items()
             if value != session.values.get(key)
         }
-        if previous_values:
-            session.changes = [*session.changes[-(MAX_CHANGE_HISTORY - 1):], previous_values]
-        session.values.update(updates)
+        if values_before_update:
+            retained_changes = session.changes[-(MAX_CHANGE_HISTORY - 1):]
+            session.changes = [*retained_changes, values_before_update]
+        session.values.update(validated_values)
         return errors
 
     @classmethod
-    def validate_proposals(
-        cls, template: DocumentTemplate, values: dict[str, FieldValue], decision: DialogDecision, sources: list[str]
+    def validate_requested_updates(
+        cls, template: DocumentTemplate, current_values: dict[str, FieldValue],
+        decision: DialogDecision, source_messages: list[str],
     ) -> tuple[dict[str, FieldValue], list[str]]:
         """Проверяет происхождение предложенных значений и ограничения полей."""
-        fields = {field.key: field for field in template.fields}
-        proposals = dict(decision.updates)
-        for edit in decision.replacements:
-            proposals[edit.key] = cls._replace_fragment(values.get(edit.key), edit, sources)
+        fields_by_key = {field.key: field for field in template.fields}
+        requested_values = dict(decision.updates)
+        for replacement in decision.replacements:
+            current_value = current_values.get(replacement.key)
+            requested_values[replacement.key] = cls._replace_field_fragment(
+                current_value, replacement, source_messages
+            )
 
-        if proposals.keys() - fields.keys():
+        if requested_values.keys() - fields_by_key.keys():
             raise ProviderError(messages.UNVERIFIED_UPDATE)
         for key, value in decision.updates.items():
-            can_normalize = fields[key].type != FieldType.STRING
-            if isinstance(value, str) and cls._quoted(value, sources):
+            value_appears_in_source = isinstance(value, str) and cls._appears_in_source(value, source_messages)
+            if value_appears_in_source:
                 continue
-            if not can_normalize or not cls._quoted(decision.evidence.get(key, ""), sources):
+            allows_normalization = fields_by_key[key].type != FieldType.STRING
+            evidence_text = decision.evidence.get(key, "")
+            has_grounded_normalization = allows_normalization and cls._appears_in_source(evidence_text, source_messages)
+            if not has_grounded_normalization:
                 raise ProviderError(messages.UNVERIFIED_UPDATE)
-        return cls._validate_fields(fields, proposals)
+        return cls._validate_field_values(fields_by_key, requested_values)
 
     @classmethod
-    def _replace_fragment(cls, previous: FieldValue | None, edit: Replacement, sources: list[str]) -> str:
+    def _replace_field_fragment(
+        cls, current_value: FieldValue | None, replacement: Replacement, source_messages: list[str]
+    ) -> str:
         """Заменяет однозначно найденный фрагмент текущего значения."""
-        if not isinstance(previous, str) or not edit.old or not cls._quoted(edit.new, sources):
+        if not isinstance(current_value, str) or not replacement.old:
             raise ProviderError(messages.UNVERIFIED_REPLACEMENT)
-        matches = list(re.finditer(LITERAL_FRAGMENT_PATTERN.format(re.escape(edit.old)), previous))
+        if not cls._appears_in_source(replacement.new, source_messages):
+            raise ProviderError(messages.UNVERIFIED_REPLACEMENT)
+
+        old_fragment_pattern = LITERAL_FRAGMENT_PATTERN.format(re.escape(replacement.old))
+        matches = list(re.finditer(old_fragment_pattern, current_value))
         if len(matches) != 1:
             raise ProviderError(messages.AMBIGUOUS_REPLACEMENT)
         fragment_start, fragment_end = matches[0].span()
-        return previous[:fragment_start] + edit.new + previous[fragment_end:]
+        return current_value[:fragment_start] + replacement.new + current_value[fragment_end:]
 
     @staticmethod
-    def _quoted(value: str, sources: list[str]) -> bool:
+    def _appears_in_source(value: str, source_messages: list[str]) -> bool:
         """Проверяет, что значение встречается отдельным фрагментом реплики."""
+        if not value.strip():
+            return False
         pattern = LITERAL_FRAGMENT_PATTERN.format(re.escape(value))
-        return bool(value.strip()) and any(re.search(pattern, source) for source in sources)
+        return any(re.search(pattern, message) for message in source_messages)
 
     @staticmethod
-    def _validate_fields(
-        fields: dict[str, TemplateField], proposals: dict[str, FieldValue]
+    def _validate_field_values(
+        fields_by_key: dict[str, TemplateField], requested_values: dict[str, FieldValue]
     ) -> tuple[dict[str, FieldValue], list[str]]:
         """Собирает проверенные значения и сообщения об ошибках полей."""
-        updates: dict[str, FieldValue] = {}
+        validated_values: dict[str, FieldValue] = {}
         errors: list[str] = []
-        for key, value in proposals.items():
-            field = fields[key]
+        for key, value in requested_values.items():
+            field = fields_by_key[key]
             try:
-                updates[key] = FieldValidator.validate_value(field, value)
+                validated_values[key] = FieldValidator.validate_value(field, value)
             except FieldError as error:
                 errors.append(messages.FIELD_ERROR.format(caption=field.caption, error=error))
-        return updates, errors
+        return validated_values, errors

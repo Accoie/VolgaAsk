@@ -1,3 +1,5 @@
+import json
+from datetime import date
 from unittest.mock import Mock
 
 import pytest
@@ -6,6 +8,7 @@ from llm.volgatech import VolgatechError
 from document_generator import DocumentGenerator
 from document_generator.form_filling import messages
 from document_generator.form_filling.action_handlers import RestoreHandler, UpdateHandler, cancel_document
+from document_generator.form_filling.form_replies import build_form_reply
 from document_generator.form_filling.models import DialogDecision
 from document_generator.form_filling.models import DialogSession, DialogState
 from document_generator.errors import DocumentError, ProviderError
@@ -64,6 +67,48 @@ def decision(action, **fields):
     }
 
 
+def test_form_context_sent_to_llm_preserves_json_contract(generator, request_json, template, session):
+    session.values = {"code": "012"}
+    session.initial_messages = ["Хочу заполнить анкету"]
+    session.recent_messages = ["Укажи код."]
+    session.changes = [{"code": "001"}, {"code": None}]
+    request_json.return_value = decision("reply")
+    message = "Как указать ФИО?"
+    expected_context = {
+        "document": template.title,
+        "state": "COLLECTING_DATA",
+        "today": date.today().isoformat(),
+        "fields": [field.model_dump(mode="json") for field in template.fields],
+        "values": {"code": "012"},
+        "missing": ["person"],
+        "current_question": "Укажи ФИО.",
+        "recent_messages": ["Укажи код."],
+        "initial_messages": ["Хочу заполнить анкету"],
+        "changes": [{"code": None}],
+        "message": message,
+    }
+
+    generator.process_message(session, message)
+
+    request_json.assert_called_once()
+    _, payload, schema = request_json.call_args.args
+    assert json.loads(payload) == expected_context
+    assert schema == DialogDecision.model_json_schema()
+
+
+def test_build_form_reply_returns_question_without_changing_session(template, session):
+    # Arrange
+    session.message = "Предыдущий ответ."
+    form_decision = DialogDecision.model_validate(decision("reply", reply="Как тебя зовут?"))
+
+    # Act
+    reply = build_form_reply(session, template, form_decision, [template.fields[0]], [])
+
+    # Assert
+    assert reply == "Как тебя зовут?"
+    assert session.message == "Предыдущий ответ."
+
+
 def test_suggested_template_waits_for_confirmation(generator, template_repository, template_selector, request_json):
     # Arrange
     session = DialogSession()
@@ -72,7 +117,7 @@ def test_suggested_template_waits_for_confirmation(generator, template_repositor
     template_selector.select_template.return_value = suggested, answer
 
     # Act
-    document = generator.advance(session, "Хочу заполнить анкету", suggested=suggested)
+    document = generator.process_message(session, "Хочу заполнить анкету", suggested=suggested)
 
     # Assert
     assert document is None
@@ -91,7 +136,7 @@ def test_completed_dialog_ignores_regular_message(generator, request_json, state
     session = DialogSession(state=state, recent_messages=["Предыдущая реплика"])
 
     # Act
-    document = generator.advance(session, "Продолжай")
+    document = generator.process_message(session, "Продолжай")
 
     # Assert
     assert document is None
@@ -109,7 +154,7 @@ def test_answer_to_offer(generator, template_repository, request_json, session, 
     request_json.return_value = decision(
         action, reply="Оформление отменено.", document_request="хочу анкету", updates={"code": "012"} if action == "accept_template" else {})
     # Act
-    generator.advance(session, "да" if action == "accept_template" else "нет")
+    generator.process_message(session, "да" if action == "accept_template" else "нет")
     # Assert
     assert session.state == state
     assert session.values == ({"code": "012"} if action == "accept_template" else {})
@@ -124,7 +169,7 @@ def test_offers_bulk_fill_in_template_order_after_confirmation(generator, reques
     request_json.return_value = decision("accept_template", reply="Укажи ФИО.")
 
     # Act
-    generator.advance(session, "да")
+    generator.process_message(session, "да")
 
     # Assert
     assert session.state == DialogState.COLLECTING_DATA
@@ -144,7 +189,7 @@ def test_template_question_uses_reply_for_confirmation_state(generator, request_
     request_json.return_value = decision("reply", reply="Это анкета для заявителя.", reply_state=reply_state)
 
     # Act
-    generator.advance(session, "Что это за анкета?")
+    generator.process_message(session, "Что это за анкета?")
 
     # Assert
     assert session.state == DialogState.AWAITING_TEMPLATE_CONFIRMATION
@@ -158,7 +203,7 @@ def test_request_cannot_be_used_as_field(generator, request_json, session):
     request_json.return_value = decision("accept_template", document_request=session.initial_messages[0],
                                                                 updates={"person": session.initial_messages[0]})
     # Act
-    document = generator.advance(session, "да")
+    document = generator.process_message(session, "да")
 
     # Assert
     assert document is None
@@ -176,13 +221,13 @@ def test_several_fields_then_confirm_latest_summary(generator, renderer, templat
         decision("generate", reply="Готово.", reply_state="GENERATED"),
     ]
     # Act
-    generator.advance(session, "Тестов Иван, 012")
-    generator.advance(session, "Запиши ФИО целиком: Тестов Пётр")
+    generator.process_message(session, "Тестов Иван, 012")
+    generator.process_message(session, "Запиши ФИО целиком: Тестов Пётр")
     # Assert
     assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION and "Тестов Пётр" in session.message
     renderer.render.assert_not_called()
     # Act
-    generator.advance(session, "Всё правильно, создавай")
+    generator.process_message(session, "Всё правильно, создавай")
     # Assert
     assert session.state == DialogState.GENERATED
     renderer.render.assert_called_once_with(template_repository.get.return_value, {"person": "Тестов Пётр", "code": "012"})
@@ -198,12 +243,12 @@ def test_partial_revision_and_restore(generator, renderer, request_json, session
         decision("restore", restore_fields=["person"], reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
     ]
     # Act
-    generator.advance(session, "Поменяй только имя на Пётр", revise=True)
+    generator.process_message(session, "Поменяй только имя на Пётр", revise=True)
     # Assert
     assert session.values["person"] == "Иванов Пётр Сергеевич"
     assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
     # Act
-    generator.advance(session, "Верни имя как было")
+    generator.process_message(session, "Верни имя как было")
     # Assert
     assert session.values == {"person": "Иванов Иван Сергеевич", "code": "012"}
     assert not session.changes
@@ -218,7 +263,7 @@ def test_revision_requires_a_new_confirmation_before_generation(generator, rende
     request_json.return_value = decision("generate", reply="Готово.", reply_state="GENERATED")
 
     # Act
-    document = generator.advance(session, "Создай заново", revise=True)
+    document = generator.process_message(session, "Создай заново", revise=True)
 
     # Assert
     assert document is None
@@ -237,7 +282,7 @@ def test_generation_confirmation_with_missing_field_returns_to_collection(
     request_json.return_value = decision("generate", reply="Готово.", reply_state="GENERATED")
 
     # Act
-    document = generator.advance(session, "Создавай")
+    document = generator.process_message(session, "Создавай")
 
     # Assert
     assert document is None
@@ -256,7 +301,7 @@ def test_unfinished_form_waits_for_data(generator, renderer, request_json, sessi
     # Arrange
     request_json.return_value = response
     # Act
-    generator.advance(session, message)
+    generator.process_message(session, message)
     # Assert
     assert session.state == DialogState.COLLECTING_DATA and session.values == {}
     assert notice in session.message
@@ -281,7 +326,7 @@ def test_failed_revision_preserves_generated_form(generator, renderer, request_j
     else:
         provider.return_value = response
     # Act
-    document = generator.advance(session, "Замени на 012", revise=True)
+    document = generator.process_message(session, "Замени на 012", revise=True)
 
     # Assert
     assert document is None
@@ -298,7 +343,7 @@ def test_confirmation_does_not_depend_on_summary_wording(generator, renderer, re
     request_json.return_value = decision("generate", reply="Заявление готово.", reply_state="GENERATED")
     renderer.render.return_value = b"docx"
     # Act
-    document = generator.advance(session, "Создай документ")
+    document = generator.process_message(session, "Создай документ")
     # Assert
     assert document == ("Анкета", b"docx")
     assert session.state == DialogState.GENERATED
@@ -316,7 +361,7 @@ def test_failed_render_keeps_generation_confirmation(generator, renderer, reques
     renderer.render.side_effect = DocumentError("Не удалось создать DOCX.")
 
     # Act
-    document = generator.advance(session, "Создай документ")
+    document = generator.process_message(session, "Создай документ")
 
     # Assert
     assert document is None
@@ -334,7 +379,7 @@ def test_restore_last_step_returns_to_missing_field(generator, request_json, ses
     session.changes = [{"person": "Тестов Пётр", "code": None}]
     request_json.return_value = decision("restore", question_key="code", reply="Укажи код.")
     # Act
-    generator.advance(session, "Отмени последнее изменение")
+    generator.process_message(session, "Отмени последнее изменение")
     # Assert
     assert session.values == {"person": "Тестов Пётр"}
     assert session.state == DialogState.COLLECTING_DATA and "код" in session.message
@@ -346,12 +391,25 @@ def test_update_records_only_changed_fields(template, session):
     update = DialogDecision.model_validate(decision("update", updates={"person": "Тестов Пётр", "code": "012"}))
 
     # Act
-    errors = UpdateHandler.apply_action(session, template, update, "Тестов Пётр, код 012")
+    errors = UpdateHandler.update_fields(session, template, update, "Тестов Пётр, код 012")
 
     # Assert
     assert errors == []
     assert session.values == {"person": "Тестов Пётр", "code": "012"}
     assert session.changes == [{"person": "Тестов Иван"}]
+
+
+def test_replacement_rejects_evidence_inside_another_word(template, session):
+    session.values = {"person": "Тестов Иван"}
+    update = DialogDecision.model_validate(
+        decision("update", replacements=[{"key": "person", "old": "Тестов", "new": "Соколов"}])
+    )
+
+    with pytest.raises(ProviderError, match=messages.UNVERIFIED_REPLACEMENT):
+        UpdateHandler.update_fields(session, template, update, "Замени фамилию на Соколовский")
+
+    assert session.values == {"person": "Тестов Иван"}
+    assert session.changes == []
 
 
 def test_restore_rejects_unknown_key_before_changing_values(template, session):
@@ -361,7 +419,7 @@ def test_restore_rejects_unknown_key_before_changing_values(template, session):
 
     # Act & Assert
     with pytest.raises(ProviderError, match=messages.UNKNOWN_RESTORE_FIELD):
-        RestoreHandler.apply_action(session, template, ["code", "unknown"])
+        RestoreHandler.restore_fields(session, template, ["code", "unknown"])
     assert session.values == {"code": "012"}
     assert session.changes == [{"code": "123"}]
 
@@ -406,7 +464,7 @@ def test_normalized_values_require_grounded_quotes(generator, template_repositor
     request_json.return_value = response
 
     # Act
-    generator.advance(session, "две копии, согласен, заберу сам")
+    generator.process_message(session, "две копии, согласен, заберу сам")
 
     # Assert
     assert session.values == {"count": 2, "accepted": "да", "delivery": "Самовывоз"}
@@ -423,7 +481,7 @@ def test_rejected_update_disregards_model_summary(generator, request_json, sessi
     )
 
     # Act
-    generator.advance(session, "Тестов Иван, абв")
+    generator.process_message(session, "Тестов Иван, абв")
 
     # Assert
     assert session.state == DialogState.COLLECTING_DATA
@@ -442,7 +500,7 @@ def test_normalized_integer_without_quote_is_rejected(generator, template_reposi
     request_json.return_value = decision("update", updates={"count": 2})
 
     # Act
-    document = generator.advance(session, "Сколько можно указать?")
+    document = generator.process_message(session, "Сколько можно указать?")
 
     # Assert
     assert document is None

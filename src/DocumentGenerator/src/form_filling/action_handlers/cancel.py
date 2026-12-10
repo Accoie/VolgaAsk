@@ -1,5 +1,5 @@
 from .. import messages
-from ..form_replies import reply_for_state
+from ..form_replies import get_state_reply
 from ..models import DialogDecision, DialogSession, DialogState
 
 
@@ -11,4 +11,4 @@ def cancel_document(session: DialogSession, decision: DialogDecision) -> None:
     session.initial_messages.clear()
     session.recent_messages.clear()
     session.changes.clear()
-    session.message = reply_for_state(decision, session.state) or messages.DOCUMENT_CANCELLED
+    session.message = get_state_reply(decision, session.state) or messages.DOCUMENT_CANCELLED

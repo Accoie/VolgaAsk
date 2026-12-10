@@ -34,7 +34,8 @@ class DialogDecision(BaseModel):
     @model_validator(mode="after")
     def check_operations(self):
         """Исключает противоречивые операции в одном решении."""
-        keys = [*self.updates, *(edit.key for edit in self.replacements), *self.restore_fields]
+        replacement_keys = [replacement.key for replacement in self.replacements]
+        keys = [*self.updates, *replacement_keys, *self.restore_fields]
         if len(keys) != len(set(keys)):
             raise ValueError(messages.DUPLICATE_FIELD)
         if self.evidence.keys() - self.updates.keys():

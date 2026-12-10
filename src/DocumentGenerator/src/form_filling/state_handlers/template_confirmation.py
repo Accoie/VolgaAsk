@@ -2,7 +2,7 @@ from template_management.field_validation import FieldValidator
 from template_management.template_models import DocumentTemplate
 from .. import messages
 from ..action_handlers import UpdateHandler, cancel_document
-from ..form_replies import reply_for_state
+from ..form_replies import get_state_reply
 from ..models import DialogAction, DialogDecision, DialogSession, DialogState
 from .form_transitions import advance_form_state
 
@@ -22,7 +22,7 @@ class TemplateConfirmationHandler:
                 advance_form_state(session, template, decision, errors)
                 return
             case DialogAction.REPLY:
-                reply = reply_for_state(decision, DialogState.AWAITING_TEMPLATE_CONFIRMATION)
+                reply = get_state_reply(decision, DialogState.AWAITING_TEMPLATE_CONFIRMATION)
 
         session.message = reply or messages.CONFIRM_TEMPLATE.format(title=template.title)
 
@@ -31,13 +31,13 @@ class TemplateConfirmationHandler:
         session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
     ) -> list[str]:
         """Заполняет форму значениями из выбора и подтверждения шаблона."""
-        sources = [message]
-        request = decision.document_request.strip()
-        for initial in session.initial_messages:
-            if request and request in initial:
-                sources.extend(initial.split(request))
+        source_messages = [message]
+        document_request = decision.document_request.strip()
+        for initial_message in session.initial_messages:
+            if document_request and document_request in initial_message:
+                source_messages.extend(initial_message.split(document_request))
         default_values = FieldValidator.resolve_template_defaults(template)
-        updates, errors = UpdateHandler.validate_proposals(template, default_values, decision, sources)
+        updates, errors = UpdateHandler.validate_requested_updates(template, default_values, decision, source_messages)
         session.values = {**default_values, **updates}
         session.initial_messages.clear()
         return errors

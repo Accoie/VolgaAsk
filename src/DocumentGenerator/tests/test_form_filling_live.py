@@ -4,7 +4,8 @@ import pytest
 from dotenv import load_dotenv
 from llm.volgatech import VolgatechProvider
 
-from document_generator.form_filling.form_decision_agent import FormDecisionAgent
+from document_generator.form_filling.context import build_form_context
+from document_generator.form_filling.form_message_interpreter import FormMessageInterpreter
 from document_generator.form_filling.form_state_dispatcher import FormStateDispatcher
 from document_generator.form_filling.models import DialogSession, DialogState
 from template_management.template_models import DocumentTemplate
@@ -21,7 +22,7 @@ pytestmark = pytest.mark.skipif(os.getenv("RUN_GENERATOR_LIVE") != "1", reason="
 def test_volgatech_understands_synthetic_form(message, action, state):
     # Arrange
     load_dotenv(".env")
-    agent = FormDecisionAgent(VolgatechProvider())
+    interpreter = FormMessageInterpreter(VolgatechProvider())
     template = DocumentTemplate.model_validate({
         "id": "form", "title": "Анкета", "description": "Синтетический тест",
         "fields": [{"key": "person", "label": "ФИО", "type": "string"},
@@ -35,7 +36,7 @@ def test_volgatech_understands_synthetic_form(message, action, state):
         session.message = "Какая у тебя группа?"
 
     # Act
-    decision = agent.decide(template, session, message)
+    decision = interpreter.interpret_message(build_form_context(template, session, message))
 
     # Assert
     assert decision.action == action
@@ -53,7 +54,7 @@ def test_volgatech_normalizes_values_and_presents_summary():
             {"key": "accepted", "label": "Согласие на получение", "type": "choice", "options": ["да", "нет"]},
         ],
     })
-    dispatcher = FormStateDispatcher(FormDecisionAgent(VolgatechProvider(timeout=60)))
+    dispatcher = FormStateDispatcher(FormMessageInterpreter(VolgatechProvider(timeout=60)))
     session = DialogSession(state=DialogState.COLLECTING_DATA, template_id=template.id,
                             message="Сколько копий нужно и согласны ли вы их получить?")
 

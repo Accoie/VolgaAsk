@@ -8,11 +8,11 @@ class GenerationConfirmationHandler:
         self, session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
     ) -> DialogDecision | None:
         """Разрешает рендеринг после подтверждения или продолжает редактирование."""
-        if (
+        confirms_generation = (
             decision.action == DialogAction.GENERATE
             and session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
-            and not missing_required_fields(session, template)
-        ):
+        )
+        if confirms_generation and not missing_required_fields(session, template):
             return decision
 
         handle_form_action(session, template, decision, message)
