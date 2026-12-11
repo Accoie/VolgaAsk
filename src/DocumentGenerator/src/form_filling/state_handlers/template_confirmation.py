@@ -2,7 +2,7 @@ from template_management.field_validation import FieldValidator
 from template_management.template_models import DocumentTemplate
 from .. import messages
 from ..action_handlers import UpdateHandler, cancel_document
-from ..form_replies import get_state_reply
+from ..form_replies import escape_markdown, get_state_reply
 from ..models import DialogAction, DialogDecision, DialogSession, DialogState
 from .form_transitions import advance_form_state
 
@@ -24,7 +24,7 @@ class TemplateConfirmationHandler:
             case DialogAction.REPLY:
                 reply = get_state_reply(decision, DialogState.AWAITING_TEMPLATE_CONFIRMATION)
 
-        session.message = reply or messages.CONFIRM_TEMPLATE.format(title=template.title)
+        session.message = reply or messages.CONFIRM_TEMPLATE.format(title=escape_markdown(template.title))
 
     @staticmethod
     def _apply_initial_values(

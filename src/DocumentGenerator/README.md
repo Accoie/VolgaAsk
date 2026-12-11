@@ -40,7 +40,7 @@ docker compose up -d --build generator
 
 Качество диалога на модели Волгатеха можно проверить отдельно на синтетических данных. Из корня проекта в PowerShell задайте `$env:RUN_GENERATOR_LIVE = "1"` и выполните `./src/DocumentGenerator/.venv/Scripts/python -m pytest -q src/DocumentGenerator/tests/test_form_filling_live.py`.
 
-IntentRouter получает опубликованные шаблоны через `GET /templates/published` в TemplateManagement. Запрос `POST /message` в DocumentGenerator принимает реплику и текущее состояние диалога в `session`. После подтверждения генератор собирает DOCX в памяти и возвращает его в `file` отдельно от сессии. Backend отвечает за хранение документа.
+Запрос `POST /message` в DocumentGenerator принимает реплику и текущее состояние диалога в `session`. Генератор также ищет кандидатов семантически и передаёт модели только результаты поиска. Модель может отклонить все предложенные шаблоны. После подтверждения генератор собирает DOCX в памяти и возвращает его в `file` отдельно от сессии. Backend отвечает за хранение документа.
 
 ## Шаблоны
 

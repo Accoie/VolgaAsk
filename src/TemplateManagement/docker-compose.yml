@@ -3,12 +3,15 @@ services:
     build: .
     environment:
       TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
+      TEMPLATE_EMBEDDING_MODEL_PATH: /models/deepvk--USER2-base
       PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
     volumes:
       - ../../storage/templates:/storage/templates
+      - ../RagService/data/models:/models:ro
+      - model_cache:/root/.cache
     depends_on:
-      pgvector:
-        condition: service_healthy
+      kb-init:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).close()"]
       interval: 15s

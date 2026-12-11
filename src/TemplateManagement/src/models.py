@@ -11,10 +11,12 @@ CATALOG_SCHEMA_LOCK = 384712981
 
 
 def initialize_catalog() -> None:
-    """Создаёт таблицы каталога при первом запуске."""
+    """Подготавливает схему каталога перед запуском сервиса."""
+    from .template_search.migration import migrate_template_catalog
+
     with sessions().begin() as db:
         db.execute(select(func.pg_advisory_xact_lock(CATALOG_SCHEMA_LOCK)))
-        Base.metadata.create_all(db.connection())
+        migrate_template_catalog(db)
 
 
 @cache

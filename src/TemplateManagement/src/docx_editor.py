@@ -7,6 +7,10 @@ from .docx_parts import read_parts
 
 from .template_models import Edit
 
+SINGLE_PARAGRAPH_SELECTION_REQUIRED = "Выделите текст внутри одного абзаца."
+PARAGRAPH_CHANGED = "Абзац изменился. Откройте шаблон заново."
+UNKNOWN_COMPONENT = "Неизвестный компонент."
+
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 MARKER = re.compile(r"\{\{\s*([a-z][a-z0-9_]*)\s*\}\}")
@@ -32,7 +36,7 @@ def replace_range(paragraph, start, end, value, component_label=None):
     nodes = list(tokens(paragraph))
     paragraph_text_length = sum(len(text) for _, text in nodes)
     if not 0 <= start <= end <= paragraph_text_length:
-        raise ValueError("Выделите текст внутри одного абзаца.")
+        raise ValueError(SINGLE_PARAGRAPH_SELECTION_REQUIRED)
     offset = 0
     inserted = False
     for node, text in nodes:
@@ -122,10 +126,10 @@ class DocxEditor:
         """Применяет правки сотрудника последовательно."""
         for paragraph_edit in paragraph_edits:
             if paragraph_edit.paragraph >= len(self.paragraphs):
-                raise ValueError("Абзац изменился. Откройте шаблон заново.")
+                raise ValueError(PARAGRAPH_CHANGED)
             paragraph = self.paragraphs[paragraph_edit.paragraph]
             if paragraph.getparent() is None:
-                raise ValueError("Абзац изменился. Откройте шаблон заново.")
+                raise ValueError(PARAGRAPH_CHANGED)
             if paragraph_edit.delete_paragraph:
                 self.delete_paragraph(paragraph)
                 continue
@@ -133,7 +137,7 @@ class DocxEditor:
             component_key = paragraph_edit.component
             if component_key is not None:
                 if component_key not in components:
-                    raise ValueError("Неизвестный компонент.")
+                    raise ValueError(UNKNOWN_COMPONENT)
                 replacement_text = "{{ " + component_key + " }}"
             replace_range(paragraph, paragraph_edit.start, paragraph_edit.end, replacement_text)
 

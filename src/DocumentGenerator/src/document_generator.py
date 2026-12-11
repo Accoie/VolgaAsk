@@ -2,6 +2,7 @@ from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError, VolgatechProvider
 from template_management.template_models import DocumentTemplate, TemplateChoice
 from template_management.template_repository import TemplateRepository
+from template_management.template_search import TemplateSearch
 
 from .document_rendering.docx_renderer import DocxRenderer
 from .errors import DocumentError
@@ -21,7 +22,7 @@ class DocumentGenerator:
         """Собирает сервис генерации документов."""
         provider = provider if provider is not None else VolgatechProvider()
         self.template_repository = TemplateRepository()
-        self._template_selector = TemplateSelector(self.template_repository, provider)
+        self._template_selector = TemplateSelector(TemplateSearch(), provider)
         self._renderer = DocxRenderer()
         message_interpreter = FormMessageInterpreter(provider)
         self._form_state_dispatcher = FormStateDispatcher(message_interpreter)
@@ -60,7 +61,7 @@ class DocumentGenerator:
 
     def _offer_template(self, session: DialogSession, message: str, suggested: TemplateChoice | None) -> None:
         """Предлагает подходящий шаблон и сохраняет исходную реплику для заполнения."""
-        selected_template, reply = self._template_selector.select_template(message, suggested)
+        selected_template, reply = self._template_selector.select_template(message, suggested=suggested)
         session.message = reply
         if selected_template is None:
             session.initial_messages = []

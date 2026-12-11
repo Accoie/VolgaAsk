@@ -3,7 +3,7 @@ from pathlib import PurePosixPath
 from uuid import uuid4
 
 import requests
-from fastapi import FastAPI, APIRouter, HTTPException, Query, Request, Response
+from fastapi import FastAPI, APIRouter, Body, HTTPException, Query, Request, Response
 from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from starlette.concurrency import run_in_threadpool
@@ -15,6 +15,14 @@ from .pdf_form import convert_pdf
 from .portal import PortalCatalog, download
 from .template_repository import TemplateRepository
 from .template_routes import router as management_router
+from .template_search import TemplateSearch
+
+PORTAL_FORM_NOT_FOUND = "Бланк отсутствует в каталоге МФЦ."
+TITLE_AND_FORM_REQUIRED = "Укажите название и выберите DOCX или PDF."
+FORM_UPLOAD_TOO_LARGE = "Размер файла должен быть не больше 12 МБ."
+FORM_NOT_FOUND = "Бланк не найден."
+PORTAL_CATALOG_UNAVAILABLE = "Каталог МФЦ временно недоступен."
+PORTAL_FORM_DOWNLOAD_FAILED = "Не удалось скачать бланк с портала."
 
 router = APIRouter(prefix="/templates")
 portal = PortalCatalog()
@@ -26,6 +34,12 @@ MAX_FORM_BYTES = 12 * 1024 * 1024
 def published_templates():
     """Возвращает названия и синонимы опубликованных шаблонов."""
     return TemplateRepository().list_templates()
+
+
+@router.post("/search")
+def search_templates(query: str = Body(embed=True, max_length=4000)):
+    """Возвращает кандидатов для маршрутизации диалога."""
+    return [candidate.published_choice() for candidate in TemplateSearch().search(query)]
 
 
 @router.get("/catalog")
@@ -51,7 +65,7 @@ def import_form(source: str):
     items = current_catalog()
     item = items.get(source)
     if not item:
-        raise HTTPException(404, "Бланк отсутствует в каталоге МФЦ.")
+        raise HTTPException(404, PORTAL_FORM_NOT_FOUND)
 
     active_form = Form.deleted_at.is_(None)
     same_url = Form.source_url == item["url"]
@@ -79,13 +93,13 @@ async def upload(request: Request, title: str = Query(min_length=1, max_length=5
     clean_title = title.strip()
     supported_extension = file_path.suffix.casefold() in {".docx", ".pdf"}
     if not clean_title or not supported_extension:
-        raise HTTPException(422, "Укажите название и выберите DOCX или PDF.")
+        raise HTTPException(422, TITLE_AND_FORM_REQUIRED)
 
     content = bytearray()
     async for block in request.stream():
         total_size = len(content) + len(block)
         if total_size > MAX_FORM_BYTES:
-            raise HTTPException(413, "Размер файла должен быть не больше 12 МБ.")
+            raise HTTPException(413, FORM_UPLOAD_TOO_LARGE)
         content.extend(block)
 
     item = {"title": clean_title, "filename": file_path.name, "url": None}
@@ -101,7 +115,7 @@ def source_file(key: str):
         files = db.execute(query).mappings()
         row = files.one_or_none()
     if not row:
-        raise HTTPException(404, "Бланк не найден.")
+        raise HTTPException(404, FORM_NOT_FOUND)
     filename = row["filename"]
     is_pdf = filename.casefold().endswith(".pdf")
     mime = "application/pdf" if is_pdf else DOCX
@@ -113,7 +127,7 @@ def current_catalog():
     try:
         return portal.current()
     except (requests.RequestException, ValueError) as error:
-        raise HTTPException(502, "Каталог МФЦ временно недоступен.") from error
+        raise HTTPException(502, PORTAL_CATALOG_UNAVAILABLE) from error
 
 
 def read_source(item):
@@ -121,7 +135,7 @@ def read_source(item):
     try:
         content = download(item["url"], MAX_FORM_BYTES)
     except requests.RequestException as error:
-        raise HTTPException(502, "Не удалось скачать бланк с портала.") from error
+        raise HTTPException(502, PORTAL_FORM_DOWNLOAD_FAILED) from error
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     return content
@@ -173,7 +187,7 @@ def save_source(db, item, content, draft):
 @asynccontextmanager
 async def lifespan(app):
     """Подготавливает каталог в PostgreSQL до приёма запросов."""
-    initialize_catalog()
+    await run_in_threadpool(initialize_catalog)
     yield
 
 

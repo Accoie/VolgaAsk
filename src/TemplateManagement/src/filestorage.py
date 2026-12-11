@@ -4,6 +4,8 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+INVALID_TEMPLATE_FILE_KEY = "Некорректный ключ файла шаблона."
+
 
 def save_file(content: bytes) -> str:
     """Записывает файл атомарно и возвращает ключ его содержимого."""
@@ -35,5 +37,5 @@ def read_file(key: str) -> bytes:
 def file_path(key: str) -> Path:
     """Принимает только ключи файлов из общего хранилища."""
     if not re.fullmatch(r"[a-f0-9]{64}", key):
-        raise ValueError("Некорректный ключ файла шаблона.")
+        raise ValueError(INVALID_TEMPLATE_FILE_KEY)
     return Path(os.getenv("TEMPLATE_STORAGE_ROOT", "/storage/templates")) / key

@@ -8,6 +8,8 @@ from . import DocumentGenerator
 from .dto import Message, MessageMode
 from .form_filling.models import DialogSession
 
+TEMPLATE_UNAVAILABLE = "Шаблон недоступен."
+
 load_dotenv(".env")
 generator = DocumentGenerator()
 
@@ -29,7 +31,7 @@ def message(request: Message):
     if request.template_id:
         suggested = next((item for item in generator.template_repository.list_templates() if item.id == request.template_id), None)
         if not suggested:
-            raise HTTPException(404, "Шаблон недоступен.")
+            raise HTTPException(404, TEMPLATE_UNAVAILABLE)
     document = generator.process_message(
         session, request.question, revise=request.mode == MessageMode.REVISE, suggested=suggested
     )

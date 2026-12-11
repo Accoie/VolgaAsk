@@ -11,6 +11,14 @@ from . import template_repository
 from .docx_editor import DocxEditor
 from .template_models import FieldType, TemplateField
 
+TEMPLATE_NOT_FOUND = "Шаблон не найден."
+COMPONENT_NOT_FOUND = "Компонент не найден."
+COMPONENT_USED_IN_PUBLISHED_TEMPLATE = "Компонент используется в опубликованном шаблоне. Сначала уберите его из шаблона и сохраните изменения."
+CONCURRENT_TEMPLATE_UPDATE = "Другой сотрудник сохранил изменения. Откройте шаблон заново."
+UNKNOWN_COMPONENT = "Неизвестный компонент."
+UNKNOWN_DOCUMENT_COMPONENT = "Документ содержит неизвестный компонент."
+TEMPLATE_COMPONENT_REQUIRED = "Добавьте в бланк хотя бы один компонент."
+
 router = APIRouter(prefix="/templates")
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -30,7 +38,7 @@ def remove(key: str):
         changed = db.scalar(update(Form).where(Form.id == key, Form.deleted_at.is_(None))
                             .values(deleted_at=func.now(), source_url=None).returning(Form.id))
     if not changed:
-        raise HTTPException(404, "Шаблон не найден.")
+        raise HTTPException(404, TEMPLATE_NOT_FOUND)
     return Response(status_code=204)
 
 
@@ -49,7 +57,7 @@ def update_component(key: str, data: ComponentInput):
         template_repository.lock_components(db)
         existing_definition = template_repository.components(db).get(key)
         if not existing_definition:
-            raise HTTPException(404, "Компонент не найден.")
+            raise HTTPException(404, COMPONENT_NOT_FOUND)
         definition = build_field_definition(existing_definition, data)
         template_repository.update_component(db, key, definition)
         return definition
@@ -61,9 +69,9 @@ def remove_component(key: str):
     with sessions().begin() as db:
         template_repository.lock_components(db)
         if key not in template_repository.components(db):
-            raise HTTPException(404, "Компонент не найден.")
+            raise HTTPException(404, COMPONENT_NOT_FOUND)
         if not template_repository.remove_component(db, key):
-            raise HTTPException(409, "Компонент используется в опубликованном шаблоне. Сначала уберите его из шаблона и сохраните изменения.")
+            raise HTTPException(409, COMPONENT_USED_IN_PUBLISHED_TEMPLATE)
     return Response(status_code=204)
 
 
@@ -94,7 +102,7 @@ def get_form(db, key, lock=False):
         query = query.with_for_update(of=Form)
     row = db.execute(query).mappings().one_or_none()
     if not row:
-        raise HTTPException(404, "Шаблон не найден.")
+        raise HTTPException(404, TEMPLATE_NOT_FOUND)
     form = dict(row)
     form["content"] = read_file(form.pop("file_key"))
     return form
@@ -122,17 +130,17 @@ def prepare_edited_form(db, key, data: TemplateInput, lock=False):
     """Проверяет версию и вносит изменения в копию DOCX."""
     row = get_form(db, key, lock)
     if row["revision"] != data.revision:
-        raise HTTPException(409, "Другой сотрудник сохранил изменения. Откройте шаблон заново.")
+        raise HTTPException(409, CONCURRENT_TEMPLATE_UPDATE)
     form = DocxEditor(row["content"])
     components = available_fields(db, key, data.revision)
     try:
         for change in data.fields:
             if change.key not in components:
-                raise ValueError("Неизвестный компонент.")
+                raise ValueError(UNKNOWN_COMPONENT)
             components[change.key] = build_field_definition(components[change.key], change)
         form.apply_paragraph_edits(data.edits, components)
         if set(form.keys()) - components.keys():
-            raise ValueError("Документ содержит неизвестный компонент.")
+            raise ValueError(UNKNOWN_DOCUMENT_COMPONENT)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     return form, components
@@ -164,7 +172,7 @@ def publish(key: str, data: TemplateInput):
         form, configured = prepare_edited_form(db, key, data, lock=True)
         keys = form.keys()
         if not keys:
-            raise HTTPException(422, "Добавьте в бланк хотя бы один компонент.")
+            raise HTTPException(422, TEMPLATE_COMPONENT_REQUIRED)
         shared = template_repository.components(db)
         fields = [(key, {k: v for k, v in configured[key].items() if v != shared[key].get(k)}) for key in keys]
         template_repository.version(db, key, data.revision + 1, data.title, form.serialize(), fields)

@@ -6,18 +6,19 @@ from intent_router import runtime
 from intent_router.state import PublishedTemplate
 
 
-def test_catalog_reads_published_templates_from_template_management():
+def test_search_reads_matching_templates_from_template_management():
     # Arrange
-    url = f"{runtime.TEMPLATE_MANAGEMENT_URL}/templates/published"
+    url = f"{runtime.TEMPLATE_MANAGEMENT_URL}/templates/search"
+    query = "Нужно заявление на отпуск"
     template = {"id": "leave", "title": "Заявление", "description": "", "aliases": ["отпуск"]}
-    response = httpx.Response(200, json=[template], request=httpx.Request("GET", url))
+    response = httpx.Response(200, json=[template], request=httpx.Request("POST", url))
 
     # Act
-    with patch.object(runtime.httpx, "get", return_value=response) as get:
-        catalog = runtime.catalog()
+    with patch.object(runtime.httpx, "post", return_value=response) as post:
+        catalog = runtime.find_templates(query)
 
     # Assert
-    get.assert_called_once_with(url, timeout=runtime.CATALOG_TIMEOUT_SECONDS)
+    post.assert_called_once_with(url, json={"query": query}, timeout=runtime.TEMPLATE_SEARCH_TIMEOUT_SECONDS)
     assert catalog == [PublishedTemplate(**template)]
 
 

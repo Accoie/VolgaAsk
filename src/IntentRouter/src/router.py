@@ -15,9 +15,9 @@ class Route:
 
 
 class IntentRouter:
-    def __init__(self, catalog: Callable[[], list[PublishedTemplate]],
+    def __init__(self, find_templates: Callable[[str], list[PublishedTemplate]],
                  advance: Callable[[str, dict | None, GeneratorMode, str | None], dict], predict: Predictor):
-        self.catalog = catalog
+        self.find_templates = find_templates
         self.advance = advance
         self.predict = predict
 
@@ -33,7 +33,8 @@ class IntentRouter:
             return self.question(draft, request.question)
         if selected == ChatMode.DOCUMENT:
             return self.fill(request.question, draft, GeneratorMode.CONTINUE if draft.document else GeneratorMode.START)
-        decision = intent(request, self.catalog(), self.predict)
+        template_query = draft.routing_question or request.question
+        decision = intent(request, self.find_templates(template_query), self.predict)
         query = request.question
         if decision.mode in {IntentAction.QUESTION, IntentAction.DOCUMENT}:
             query = limit_query(draft.routing_question or decision.topic, query)
@@ -91,7 +92,7 @@ class IntentRouter:
     @staticmethod
     def cancel() -> Route:
         """Очищает черновик и завершает оформление."""
-        return Route(None, "Создание документа отменено. Можешь задать обычный вопрос.")
+        return Route(None, "Создание документа отменено. Вы можете задать другой вопрос.")
 
     @staticmethod
     def resume(draft: Draft) -> Route:
@@ -102,9 +103,9 @@ class IntentRouter:
     @staticmethod
     def pause(draft: Draft) -> Route:
         """Приостанавливает заполнение до возвращения пользователя."""
-        answer = "Что хочешь узнать?"
+        answer = "Что вы хотите узнать?"
         if draft.document:
-            answer += " Чтобы вернуться к документу, напиши «продолжим оформление»."
+            answer += " Чтобы вернуться к документу, напишите «продолжим оформление»."
         return Route(replace(draft, routing_question="", paused=bool(draft.document)).save(), answer)
 
     @staticmethod
@@ -116,9 +117,9 @@ class IntentRouter:
     def wait_for_choice(draft: Draft, question: str) -> Route:
         """Показывает выбор и запоминает исходную реплику."""
         if draft.routing_question:
-            return Route(draft.save(), "Выбери «Оформить документ» или «Получить справочный ответ». Можно ответить текстом.")
+            return Route(draft.save(), "Выберите «Оформить документ» или «Получить справочный ответ». Можно ответить текстом.")
         return Route(replace(draft, routing_question=question).save(),
-                     "Хочешь оформить документ или получить справочный ответ?")
+                     "Вы хотите оформить документ или получить справочный ответ?")
 
 
 def limit_query(topic: str, question: str) -> str:

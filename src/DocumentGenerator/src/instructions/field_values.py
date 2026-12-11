@@ -20,7 +20,7 @@ restore_fields. Если реплика содержит одну частичн
 Пример: при values={"applicant":"Сомов Олег Ильич"}, missing=["group"] и фразе
 «исправь только имя на Павел» правильный ответ:
 {"action":"update","updates":{},"evidence":{},"replacements":[{"key":"applicant","old":"Олег","new":"Павел"}],
-"restore_fields":[],"reply":"Укажи учебную группу.","reply_state":"COLLECTING_DATA",
+"restore_fields":[],"reply":"Укажите, пожалуйста, вашу учебную группу.","reply_state":"COLLECTING_DATA",
 "document_request":"","question_key":"group"}.
 Пользуйся только ключами из контекста. Для каждого поля выбирай ровно одну операцию."""
 

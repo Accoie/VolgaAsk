@@ -1,7 +1,12 @@
+import re
+
 from ..instructions.form_replies import SUMMARY_FIELDS_PLACEHOLDER
 from template_management.template_models import DocumentTemplate, TemplateField
 from . import messages
 from .models import DialogAction, DialogDecision, DialogSession, DialogState
+
+
+MARKDOWN_PUNCTUATION = re.compile(r"[\\\x60*_[\]<>#&~!()+.-]")
 
 
 def build_form_reply(
@@ -27,7 +32,7 @@ def build_question_reply(reply: str, question_key: str, missing: list[TemplateFi
     first_field = missing[0]
     is_question_for_first_field = question_key == first_field.key and SUMMARY_FIELDS_PLACEHOLDER not in reply
     if not reply or not is_question_for_first_field:
-        reply = first_field.question or messages.ASK_FIELD.format(caption=first_field.caption)
+        reply = first_field.question or messages.ASK_FIELD.format(caption=escape_markdown(first_field.caption))
     if len(missing) > 1:
         field_list = "\n".join(f"- {escape_markdown(field.caption)}" for field in missing)
         reply = f"{messages.BULK_FIELDS}\n\n{field_list}\n\n{reply}"
@@ -54,4 +59,4 @@ def build_summary_reply(reply: str, template: DocumentTemplate, session: DialogS
 
 def escape_markdown(value: str) -> str:
     """Экранирует символы Markdown в значениях формы."""
-    return value.replace("\\", "\\\\").replace("*", "\\*")
+    return MARKDOWN_PUNCTUATION.sub(lambda match: "\\" + match[0], value)

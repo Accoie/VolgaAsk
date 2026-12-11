@@ -7,6 +7,10 @@ from .filestorage import read_file, save_file
 from .models import Binding, Component, Form, FormVersion, sessions
 from .errors import DocumentError
 from .template_models import DocumentTemplate, TemplateChoice
+from .template_search import TemplateIndexer
+
+TEMPLATE_UNAVAILABLE = "Шаблон недоступен."
+TEMPLATE_FILE_UNAVAILABLE = "Файл шаблона недоступен."
 
 VERSIONED_TEMPLATE_ID = re.compile(r"([a-z][a-z0-9_]*?)__v(\d+)")
 
@@ -32,18 +36,19 @@ class TemplateRepository:
         with sessions().begin() as db:
             row = db.execute(query).mappings().one_or_none()
             if row is None:
-                raise DocumentError("Шаблон недоступен.")
+                raise DocumentError(TEMPLATE_UNAVAILABLE)
             fields = [item["field"] for item in bindings(db, key, revision)]
         metadata = dict(row)
         try:
             content = read_file(metadata.pop("file_key"))
         except OSError as error:
-            raise DocumentError("Файл шаблона недоступен.") from error
+            raise DocumentError(TEMPLATE_FILE_UNAVAILABLE) from error
         return DocumentTemplate(id=template_id, fields=fields, content=content, **metadata)
 
 
 def version(db, template_id, revision, title, content, fields):
     """Публикует версию вместе с упорядоченными полями."""
+    TemplateIndexer().index_template_title(db, template_id, title)
     db.add(FormVersion(template_id=template_id, revision=revision, title=title, file_key=save_file(content)))
     db.flush()
     for position, (key, overrides) in enumerate(fields):

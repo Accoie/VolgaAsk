@@ -1,79 +1,66 @@
-import json
 import logging
-import re
 
 from llm.base import BaseLLMProvider
-from snowballstemmer import stemmer
 from template_management.template_models import TemplateChoice
-from template_management.template_repository import TemplateRepository
+from template_management.template_search import TemplateSearch
 
 from ..errors import ProviderError
 from ..instructions.template_selection import TEMPLATE_SELECTION_INSTRUCTION
+from .context import TemplateSelectionContext
+
+TEMPLATE_SELECTION_FAILED = "Не удалось выбрать документ. Пожалуйста, уточните, какой документ вам нужен."
 
 logger = logging.getLogger(__name__)
-SEARCH_WORD = re.compile(r"\w+")
 
 
 class TemplateSelector:
-    def __init__(self, template_repository: TemplateRepository, provider: BaseLLMProvider):
-        """Подготавливает поиск по реестру."""
-        self.template_repository = template_repository
+    def __init__(self, template_search: TemplateSearch, provider: BaseLLMProvider):
+        self.template_search = template_search
         self.provider = provider
 
     def select_template(
         self, message: str, suggested: TemplateChoice | None = None
     ) -> tuple[TemplateChoice | None, str]:
         """За один запрос получает выбранный шаблон и реплику."""
-        templates = [suggested] if suggested else self.template_repository.list_templates()
-        matches = self.match(message, templates) if not suggested else templates
-        candidate_templates = matches or templates
-        if not message.strip() and not suggested:
-            candidate_templates = []
-        return self._ask_model(message, candidate_templates, fixed=len(matches) == 1)
+        candidate_templates = [candidate.published_choice() for candidate in self.template_search.search(message)]
+        if suggested is not None:
+            candidate_templates.sort(key=lambda candidate: candidate.id != suggested.id)
 
-    @staticmethod
-    def match(message: str, templates: list[TemplateChoice]) -> list[TemplateChoice]:
-        """Сопоставляет название и синонимы из опубликованного каталога."""
-        stem = stemmer("russian")
-        query = TemplateSelector._phrase(stem, message)
-        if not query.strip():
-            return []
-        matches = []
-        for template in templates:
-            phrases = [template.title, *template.aliases, template.description]
-            normalized = [TemplateSelector._phrase(stem, phrase) for phrase in phrases]
-            if any(phrase.strip() and phrase in query for phrase in normalized):
-                matches.append(template)
-        return matches
+        context = TemplateSelectionContext(catalog=candidate_templates, message=message)
+        candidates_by_id = {template.id: template for template in candidate_templates}
+        response_schema = _build_selection_schema(list(candidates_by_id))
 
-    @staticmethod
-    def _phrase(stem, text: str) -> str:
-        """Нормализует словоформы для поиска фразы."""
-        words = SEARCH_WORD.findall(text.casefold().replace("ё", "е"))
-        return " " + " ".join(stem.stemWords(words)) + " "
+        model_response = self.provider.request_json(
+            TEMPLATE_SELECTION_INSTRUCTION, context.model_dump_json(), response_schema
+        )
+        return _validate_selection_response(model_response, candidates_by_id)
 
-    def _ask_model(
-        self, message: str, templates: list[TemplateChoice], *, fixed: bool
-    ) -> tuple[TemplateChoice | None, str]:
-        """Просит модель выбрать один документ из переданного каталога."""
-        catalog = [item.model_dump(include={"id", "title", "description", "aliases"}) for item in templates]
-        by_id = {item.id: item for item in templates}
-        allowed_ids = list(by_id) if fixed else [*by_id, None]
-        schema = {
-            "type": "object",
-            "properties": {"template_id": {"enum": allowed_ids}, "reply": {"type": "string", "minLength": 1}},
-            "required": ["template_id", "reply"],
-            "additionalProperties": False,
-        }
-        context = json.dumps({"catalog": catalog, "message": message, "fixed": fixed}, ensure_ascii=False)
-        result = self.provider.request_json(TEMPLATE_SELECTION_INSTRUCTION, context, schema)
-        template_id = result.get("template_id")
-        reply = result.get("reply")
-        selected_template = by_id.get(template_id) if isinstance(template_id, str) else None
-        can_report_no_match = not fixed and template_id is None and "template_id" in result
-        template_selection_is_valid = selected_template is not None or can_report_no_match
-        reply_text = reply.strip() if isinstance(reply, str) else ""
-        if template_selection_is_valid and reply_text:
-            return selected_template, reply_text
-        logger.warning("Ответ модели содержит некорректный идентификатор шаблона")
-        raise ProviderError("Модель не смогла выбрать документ. Уточни запрос.")
+
+def _build_selection_schema(candidate_ids: list[str]) -> dict:
+    """Ограничивает ответ идентификаторами кандидатов."""
+    return {
+        "type": "object",
+        "properties": {
+            "template_id": {"enum": [*candidate_ids, None]},
+            "reply": {"type": "string", "minLength": 1},
+        },
+        "required": ["template_id", "reply"],
+        "additionalProperties": False,
+    }
+
+
+def _validate_selection_response(
+    model_response: dict, candidates_by_id: dict[str, TemplateChoice]
+) -> tuple[TemplateChoice | None, str]:
+    """Проверяет выбор по каталогу и наличие реплики для пользователя."""
+    template_id = model_response.get("template_id")
+    reply = model_response.get("reply")
+    selected_template = candidates_by_id.get(template_id) if isinstance(template_id, str) else None
+    reported_no_match = "template_id" in model_response and template_id is None
+    template_selection_is_valid = selected_template is not None or reported_no_match
+    reply_text = reply.strip() if isinstance(reply, str) else ""
+    if template_selection_is_valid and reply_text:
+        return selected_template, reply_text
+
+    logger.warning("Ответ модели содержит некорректный идентификатор шаблона")
+    raise ProviderError(TEMPLATE_SELECTION_FAILED)

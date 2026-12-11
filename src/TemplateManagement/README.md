@@ -2,9 +2,9 @@
 
 Сервис ведёт каталог бланков МФЦ Волгатеха и управляет шаблонами от импорта до публикации. Он принимает DOCX и PDF, хранит исходники, готовит редактируемую копию, управляет компонентами и выдаёт DOCX для предпросмотра в браузере.
 
-Backend направляет запросы `/api/templates` в TemplateManagement. IntentRouter читает опубликованный каталог через `GET /templates/published`. DocumentGenerator и DocumentRecognizer используют общий Python-пакет для чтения каталога и проверки полей. Генератор также использует операции с DOCX из этого пакета.
+Backend направляет запросы `/api/templates` в TemplateManagement. IntentRouter получает кандидатов через `POST /templates/search`. DocumentGenerator и DocumentRecognizer используют `TemplateSearch` из общего пакета. Поиск ранжирует опубликованные названия по косинусному расстоянию в pgvector и возвращает до пяти кандидатов. Полный опубликованный каталог доступен отдельно.
 
-При запуске TemplateManagement создаёт таблицы каталога. Для запуска вне Docker задайте `TEMPLATE_DSN` и `TEMPLATE_STORAGE_ROOT`. DocumentGenerator должен использовать ту же БД и каталог файлов. Существующие установки продолжают использовать текущую схему БД и каталог `storage/templates/`.
+При запуске TemplateManagement подготавливает схему каталога. Вектор создаётся в транзакции публикации и обновляется при изменении названия. Для запуска вне Docker задайте `TEMPLATE_DSN` и `TEMPLATE_STORAGE_ROOT`. Можно указать `TEMPLATE_EMBEDDING_MODEL_PATH` с локальной копией `deepvk/USER2-base`. При её отсутствии модель загружается через Hugging Face. DocumentGenerator должен использовать ту же БД и каталог файлов.
 
 Из корня репозитория запустите сервис командой `docker compose up -d --build template-management`. Для локальной проверки установите пакет и запустите тесты.
 

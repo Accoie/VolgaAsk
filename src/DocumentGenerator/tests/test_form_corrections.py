@@ -8,7 +8,7 @@ from llm.volgatech import VolgatechError
 from document_generator import DocumentGenerator
 from document_generator.form_filling import messages
 from document_generator.form_filling.action_handlers import RestoreHandler, UpdateHandler, cancel_document
-from document_generator.form_filling.form_replies import build_form_reply
+from document_generator.form_filling.form_replies import build_form_reply, build_summary_reply
 from document_generator.form_filling.models import DialogDecision
 from document_generator.form_filling.models import DialogSession, DialogState
 from document_generator.instructions.form_filling import FORM_FILLING_INSTRUCTION
@@ -111,6 +111,17 @@ def test_build_form_reply_returns_question_without_changing_session(template, se
     assert session.message == "Предыдущий ответ."
 
 
+def test_summary_preserves_quotes_and_escapes_markdown_in_saved_values(template, session):
+    # Arrange
+    session.values = {"person": "O'Connor 'отдел' «Кадры» [1] <код> _текст_"}
+
+    # Act
+    reply = build_summary_reply("", template, session)
+
+    # Assert
+    assert r"**ФИО**: O'Connor 'отдел' «Кадры» \[1\] \<код\> \_текст\_" in reply
+
+
 def test_suggested_template_waits_for_confirmation(generator, template_repository, template_selector, request_json):
     # Arrange
     session = DialogSession()
@@ -127,7 +138,7 @@ def test_suggested_template_waits_for_confirmation(generator, template_repositor
     assert session.template_id == suggested.id
     assert session.initial_messages == ["Хочу заполнить анкету"]
     assert session.recent_messages == ["Хочу заполнить анкету", answer]
-    template_selector.select_template.assert_called_once_with("Хочу заполнить анкету", suggested)
+    template_selector.select_template.assert_called_once_with("Хочу заполнить анкету", suggested=suggested)
     template_repository.get.assert_not_called()
     request_json.assert_not_called()
 
@@ -183,7 +194,7 @@ def test_offers_bulk_fill_in_template_order_after_confirmation(generator, reques
 
 @pytest.mark.parametrize(("reply_state", "expected"), [
     (DialogState.AWAITING_TEMPLATE_CONFIRMATION, "Это анкета для заявителя."),
-    (DialogState.COLLECTING_DATA, "Заполнить документ «Анкета»?"),
+    (DialogState.COLLECTING_DATA, "Подтвердите, пожалуйста, что хотите заполнить документ «Анкета»."),
 ])
 def test_template_question_uses_reply_for_confirmation_state(generator, request_json, session, reply_state, expected):
     # Arrange

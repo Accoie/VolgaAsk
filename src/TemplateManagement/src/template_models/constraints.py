@@ -3,6 +3,9 @@ from typing import Self
 
 from pydantic import BaseModel, Field, model_validator
 
+INVALID_CONSTRAINT_RANGE = "Неверный диапазон"
+INVALID_CONSTRAINT_PATTERN = "Некорректное регулярное выражение"
+
 
 class FieldConstraints(BaseModel):
     min: int | None = None
@@ -13,10 +16,10 @@ class FieldConstraints(BaseModel):
     def check_range(self) -> Self:
         """Проверяет границы диапазона."""
         if self.min is not None and self.max is not None and self.min > self.max:
-            raise ValueError("Неверный диапазон")
+            raise ValueError(INVALID_CONSTRAINT_RANGE)
         if self.pattern:
             try:
                 re.compile(self.pattern)
             except re.error as error:
-                raise ValueError("Некорректное регулярное выражение") from error
+                raise ValueError(INVALID_CONSTRAINT_PATTERN) from error
         return self

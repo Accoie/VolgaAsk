@@ -8,6 +8,10 @@ from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 import requests
 from bs4 import BeautifulSoup
 
+PORTAL_FILE_TOO_LARGE = "Размер файла превышает допустимый."
+PORTAL_LINK_UNAVAILABLE = "Не удалось открыть ссылку МФЦ."
+PORTAL_FORMS_NOT_FOUND = "На странице МФЦ не найдены бланки."
+
 PAGE = "https://news.volgatech.net/mfc_vlgtch/"
 HOSTS = {"news.volgatech.net", "www.volgatech.net", "volgatech.net"}
 HTTPS_PORT = 443
@@ -46,9 +50,9 @@ def download(url, limit):
             for chunk in response.iter_content(DOWNLOAD_CHUNK_BYTES):
                 content.extend(chunk)
                 if len(content) > limit:
-                    raise ValueError("Размер файла превышает допустимый.")
+                    raise ValueError(PORTAL_FILE_TOO_LARGE)
             return bytes(content)
-    raise ValueError("Не удалось открыть ссылку МФЦ.")
+    raise ValueError(PORTAL_LINK_UNAVAILABLE)
 
 
 def caption(link):
@@ -93,7 +97,7 @@ def parse(html):
             key = hashlib.sha256(url.encode()).hexdigest()
             items[key] = dict(id=key, url=url, filename=filename, title=caption(link) or filename)
     if not items:
-        raise ValueError("На странице МФЦ не найдены бланки.")
+        raise ValueError(PORTAL_FORMS_NOT_FOUND)
     return items
 
 

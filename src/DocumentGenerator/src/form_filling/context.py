@@ -2,7 +2,7 @@ from datetime import date
 
 from pydantic import BaseModel
 
-from template_management.template_models import DocumentTemplate, FieldValue, TemplateField
+from template_management.template_models import DocumentTemplate, FieldValue, TemplateChoice, TemplateField
 from .models import DialogSession, DialogState
 
 
@@ -17,6 +17,13 @@ class FormFillingContext(BaseModel):
     recent_messages: list[str]
     initial_messages: list[str]
     changes: list[dict[str, FieldValue | None]]
+    message: str
+
+
+class TemplateSelectionContext(BaseModel):
+    """Кандидаты и исходная реплика для выбора шаблона."""
+
+    catalog: list[TemplateChoice]
     message: str
 
 

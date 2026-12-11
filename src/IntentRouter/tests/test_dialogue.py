@@ -59,7 +59,7 @@ def test_choice_after_model_failure_preserves_topic():
     def unavailable(*_):
         raise ModelUnavailable
 
-    router = IntentRouter(lambda: CATALOG, unavailable, unavailable)
+    router = IntentRouter(lambda _: CATALOG, unavailable, unavailable)
     pending = router.route(Message("Порядок перевода", Draft()))
     chosen = router.route(Message("Получить справочный ответ", Draft.load(pending.draft), choice=ChatChoice.QUESTION))
     assert chosen.rag_query == "Порядок перевода"
@@ -73,7 +73,7 @@ def test_request_for_a_different_document_replaces_previous_draft():
     answer = "Я нашёл документ «Заявление на отпуск». Заполнить его?"
     advance = Mock(return_value={"state": "TEMPLATE_SUGGESTED", "session": suggested, "answer": answer})
     predict = Mock(side_effect=[{"answer": "other"}, {"intent": "document", "template_id": "leave"}])
-    router = IntentRouter(lambda: CATALOG, advance, predict)
+    router = IntentRouter(lambda _: CATALOG, advance, predict)
     question = "Лучше оформи заявление на отпуск"
 
     # Act
@@ -96,7 +96,7 @@ def test_unsuccessful_switch_restores_previous_draft():
         "answer": answer,
     })
     predict = Mock(return_value={"intent": "document", "template_id": None})
-    router = IntentRouter(lambda: CATALOG, advance, predict)
+    router = IntentRouter(lambda _: CATALOG, advance, predict)
     question = "Хочу оформить другой документ"
 
     # Act
