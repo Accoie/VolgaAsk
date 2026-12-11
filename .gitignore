@@ -22,6 +22,9 @@ __pycache__/
 !/src/DocumentGenerator/.vscode/
 /src/DocumentGenerator/.vscode/*
 !/src/DocumentGenerator/.vscode/settings.json
+!/src/DocumentIndexer/.vscode/
+/src/DocumentIndexer/.vscode/*
+!/src/DocumentIndexer/.vscode/settings.json
 !/src/DocumentRecognizer/.vscode/
 /src/DocumentRecognizer/.vscode/*
 !/src/DocumentRecognizer/.vscode/settings.json
