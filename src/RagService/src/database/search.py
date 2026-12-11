@@ -1,11 +1,21 @@
 import re
+from datetime import date
 from typing import Protocol
 
-from sqlalchemy import select, text
+from sqlalchemy import String, cast, exists, func, literal_column, select
+from sqlalchemy.dialects.postgresql import REGCONFIG, aggregate_order_by
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
+from sqlalchemy.sql import Select
 
+from database.knowledge_models import DocumentAmendment, KnowledgeDocument
 from database.models import Chunk
+
+QUESTION_WORD = re.compile(r"[^\W_]+")
+RUSSIAN_SEARCH_CONFIG = literal_column("'russian'", type_=REGCONFIG())
+EXCERPT_OPTIONS = 'MaxFragments=2, MaxWords=24, MinWords=12, StartSel=" ", StopSel=" "'
+READY_DOCUMENT_STATUS = "ready"
+DELETING_DOCUMENT_STATUS = "deleting"
 
 
 class SearchStore(Protocol):
@@ -26,55 +36,94 @@ class PostgresSearch:
 
     def amendments(self, document_ids: list[str]) -> dict[str, list[str]]:
         """Загружает поправки к найденным документам."""
-        statement = text("""
-            SELECT r.target_document_id::text, array_agg(d.id::text) AS amendments
-            FROM kb_document_relations r JOIN kb_documents d ON d.id=r.document_id
-            WHERE d.status='ready' AND r.target_document_id::text=ANY(:ids)
-            GROUP BY r.target_document_id
-        """)
+        amended_id = cast(DocumentAmendment.target_document_id, String)
+        amendment_ids = func.array_agg(cast(KnowledgeDocument.id, String))
+        statement = (
+            select(amended_id, amendment_ids)
+            .join_from(DocumentAmendment, KnowledgeDocument, KnowledgeDocument.id == DocumentAmendment.document_id)
+            .where(KnowledgeDocument.status == READY_DOCUMENT_STATUS, amended_id.in_(document_ids))
+            .group_by(DocumentAmendment.target_document_id)
+        )
         with Session(self.engine) as session:
-            return dict(session.execute(statement, {"ids": document_ids}).all())
+            return {document_id: amendments for document_id, amendments in session.execute(statement)}
 
-    def sources(self, ids: list[str]) -> dict[str, str]:
+    def sources(self, document_ids: list[str]) -> dict[str, str]:
         """Подписывает источники и указывает даты и изменяемые документы."""
-        statement = text("""
-            SELECT d.id::text, d.title, d.document_date, d.effective_date,
-                   string_agg(t.title, ', ' ORDER BY t.title) AS targets
-            FROM kb_documents d LEFT JOIN kb_document_relations r ON r.document_id=d.id
-            LEFT JOIN kb_documents t ON t.id=r.target_document_id
-            WHERE d.id::text=ANY(:ids) GROUP BY d.id
-        """)
+        amended_document = aliased(KnowledgeDocument)
+        titles_in_order = aggregate_order_by(", ", amended_document.title)
+        amended_title_list = func.string_agg(amended_document.title, titles_in_order)
+        statement = (
+            select(KnowledgeDocument, amended_title_list)
+            .outerjoin(DocumentAmendment, DocumentAmendment.document_id == KnowledgeDocument.id)
+            .outerjoin(amended_document, amended_document.id == DocumentAmendment.target_document_id)
+            .where(cast(KnowledgeDocument.id, String).in_(document_ids))
+            .group_by(KnowledgeDocument.id)
+        )
         with Session(self.engine) as session:
-            rows = session.execute(statement, {"ids": ids})
-            return {r.id: f"{r.title}. Дата документа: {r.document_date or 'не указана'}. "
-                    f"Вступление в силу: {r.effective_date or 'не указано'}."
-                    + (f" Изменяет: {r.targets}." if r.targets else "") for r in rows}
+            return {
+                str(document.id): format_source_label(
+                    document.title, document.document_date, document.effective_date, amended_titles
+                )
+                for document, amended_titles in session.execute(statement)
+            }
 
     def recent_excerpts(self, question: str, found: set[int], limit: int) -> list[tuple[str, str, str]]:
         """Ищет совпадающие словоформы в датированных источниках."""
-        words = re.findall(r"[^\W_]+", question, re.UNICODE)
+        words = QUESTION_WORD.findall(question)
         if not words:
             return []
-        statement = text("""
-            WITH query AS (SELECT websearch_to_tsquery('russian', :words) AS terms),
-            matches AS (
-                SELECT id, document_id, document_date, text, terms FROM chunks, query
-                WHERE to_tsvector('russian', text) @@ terms AND document_date IS NOT NULL
-                ORDER BY document_date DESC, ts_rank(to_tsvector('russian', text), terms) DESC, id
-                LIMIT :count
-            )
-            SELECT id, document_id, document_date, ts_headline('russian', text, terms,
-                'MaxFragments=2, MaxWords=24, MinWords=12, StartSel=" ", StopSel=" "') AS excerpt FROM matches
-        """)
+        statement = select_recent_excerpts(words, limit)
         with Session(self.engine) as session:
-            rows = session.execute(statement, {"words": " OR ".join(words), "count": limit})
-            return [(row.document_id, row.excerpt, row.document_date) for row in rows if row.id not in found]
+            return [
+                (document_id, excerpt, document_date)
+                for chunk_id, document_id, document_date, excerpt in session.execute(statement)
+                if chunk_id not in found
+            ]
 
     def nearest(self, query_embedding: list[float], limit: int, documents: list[str] | None = None) -> list[Chunk]:
         """Ограничивает поиск указанными документами до выбора кандидатов."""
+        statement = select(Chunk).where(chunk_is_visible())
+        if documents is not None:
+            statement = statement.where(Chunk.document_id.in_(documents))
+        distance = Chunk.embedding.cosine_distance(query_embedding)
+        statement = statement.order_by(distance).limit(limit)
         with Session(self.engine) as session:
-            stmt = select(Chunk)
-            if documents is not None:
-                stmt = stmt.where(Chunk.document_id.in_(documents))
-            stmt = stmt.order_by(Chunk.embedding.cosine_distance(query_embedding)).limit(limit)
-            return list(session.scalars(stmt).all())
+            return list(session.scalars(statement))
+
+
+def format_source_label(
+    title: str, document_date: date | None, effective_date: date | None, amended_titles: str | None
+) -> str:
+    """Форматирует название, даты и связь источника с другими документами."""
+    label = (
+        f"{title}. Дата документа: {document_date or 'не указана'}. "
+        f"Вступление в силу: {effective_date or 'не указано'}."
+    )
+    if amended_titles:
+        label += f" Изменяет: {amended_titles}."
+    return label
+
+
+def select_recent_excerpts(words: list[str], limit: int) -> Select:
+    """Ограничивает выборку датированных совпадений перед созданием выдержек."""
+    search_terms = func.websearch_to_tsquery(RUSSIAN_SEARCH_CONFIG, " OR ".join(words))
+    searchable_text = func.to_tsvector(RUSSIAN_SEARCH_CONFIG, Chunk.text)
+    relevance = func.ts_rank(searchable_text, search_terms)
+    matching_chunks = (
+        select(Chunk.id, Chunk.document_id, Chunk.document_date, Chunk.text)
+        .where(Chunk.document_date.is_not(None), searchable_text.bool_op("@@")(search_terms), chunk_is_visible())
+        .order_by(Chunk.document_date.desc(), relevance.desc(), Chunk.id)
+        .limit(limit)
+        .subquery()
+    )
+    excerpt = func.ts_headline(RUSSIAN_SEARCH_CONFIG, matching_chunks.c.text, search_terms, EXCERPT_OPTIONS)
+    return select(matching_chunks.c.id, matching_chunks.c.document_id, matching_chunks.c.document_date, excerpt)
+
+
+def chunk_is_visible():
+    """Скрывает документы с запросом на удаление, включая ещё не очищенные чанки."""
+    deleting_document = exists().where(
+        cast(KnowledgeDocument.id, String) == Chunk.document_id,
+        KnowledgeDocument.status == DELETING_DOCUMENT_STATUS,
+    )
+    return ~deleting_document
