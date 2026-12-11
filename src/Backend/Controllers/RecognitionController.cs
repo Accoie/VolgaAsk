@@ -18,13 +18,17 @@ public sealed record CheckedFields(JsonElement Values, Dictionary<string, string
 [ApiController, Route("api/recognition"), Authorize(Roles = "Admin,Employee")]
 public sealed class RecognitionController(IHttpClientFactory clients, AppDb db) : ControllerBase
 {
+    private const string InvalidPhoto = "Выберите фотографию JPEG или PNG до 12 МБ.";
+    private const string RecognitionFailed = "Не удалось выполнить распознавание. Повторите попытку.";
+    private const string ApplicationAlreadySaved = "Эта запись уже сохранена с другими значениями.";
+
     private const int PhotoLimit = 12 * 1024 * 1024;
 
     [HttpPost, Consumes("image/jpeg", "image/png"), RequestSizeLimit(PhotoLimit)]
     public async Task<IActionResult> Recognize(CancellationToken ct)
     {
         if (Request.ContentLength is 0 or > PhotoLimit)
-            return BadRequest("Выберите фотографию JPEG или PNG до 12 МБ.");
+            return BadRequest(InvalidPhoto);
         using var content = new StreamContent(Request.Body);
         content.Headers.ContentType = MediaTypeHeaderValue.Parse(Request.ContentType!);
         return await Forward("recognize", content, ct);
@@ -68,7 +72,7 @@ public sealed class RecognitionController(IHttpClientFactory clients, AppDb db) 
             var alreadySaved = await db.RecognizedDocuments.AsNoTracking().AnyAsync(row =>
                 row.Id == id && row.CreatedBy == document.CreatedBy && row.TemplateId == document.TemplateId &&
                 row.Revision == document.Revision && row.Values == document.Values, ct);
-            if (!alreadySaved) return Conflict("Эта запись уже сохранена с другими значениями.");
+            if (!alreadySaved) return Conflict(ApplicationAlreadySaved);
         }
         return Ok(new { id });
     }
@@ -84,7 +88,7 @@ public sealed class RecognitionController(IHttpClientFactory clients, AppDb db) 
 
     private static async Task<IActionResult> ServiceError(HttpResponseMessage response, CancellationToken ct)
     {
-        var message = "Не удалось выполнить распознавание. Повторите попытку.";
+        var message = RecognitionFailed;
         if (response.Content.Headers.ContentType?.MediaType == "text/plain" &&
             response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity)
             message = await response.Content.ReadAsStringAsync(ct);

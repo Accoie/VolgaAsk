@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { api, post, type FieldType } from './api'
 import type { PendingApplication, TextBlock } from './DocumentRecognition'
 
+const CLIPBOARD_WRITE_FAILED = 'Браузер не разрешил копирование в буфер обмена.'
+const TEMPLATE_APPLICATION_FAILED = 'Не удалось применить шаблон'
+
 type Value = string | number | null
 type Field = { key: string; label?: string; type: FieldType; required: boolean; options: string[] }
 export type Extraction = {
@@ -45,7 +48,7 @@ export function ApplicationReview({ application, update, onSaved }: {
         })
         if (!signal.aborted) update(extracted)
       } catch (e) {
-        throw new Error('Не удалось применить шаблон «' + template.title + '». ' + (e as Error).message)
+        throw new Error(`${TEMPLATE_APPLICATION_FAILED} «${template.title}». ${(e as Error).message}`)
       } finally {
         if (!signal.aborted) setSwitchingTo('')
       }
@@ -230,7 +233,7 @@ function CopyFields({ fields, disabled = false }: { fields: DisplayField[]; disa
     try {
       await navigator.clipboard.writeText(fields.map(field => field.caption + ': ' + (display(field.value) || '—')).join('\n'))
       setNotice('Данные скопированы.')
-    } catch { setNotice('Браузер не разрешил копирование в буфер обмена.') }
+    } catch { setNotice(CLIPBOARD_WRITE_FAILED) }
   }
   return <div className="copy-fields"><button disabled={disabled} onClick={copy}
     title="Скопировать проверенные данные" aria-label="Скопировать проверенные данные">

@@ -6,6 +6,8 @@ namespace VolgaAsk;
 [ApiController, Route("api/chats/{chatId:guid}/files")]
 public sealed class FilesController(AppDb db, Documents documents) : ControllerBase
 {
+    private const string ReviewInProgress = "Проверка уже выполняется.";
+
     private IQueryable<Turn> Owned(Guid chatId, Guid fileId) => db.Turns.Where(t =>
         t.ChatId == chatId && t.FileId == fileId && db.Chats.Any(c => c.Id == chatId && c.OwnerId == User.AccountId()));
 
@@ -25,7 +27,7 @@ public sealed class FilesController(AppDb db, Documents documents) : ControllerB
     {
         var turn = await Owned(chatId, fileId).SingleOrDefaultAsync(ct);
         if (turn == null) return NotFound();
-        if (turn.Report == string.Empty) return Conflict("Проверка уже выполняется.");
+        if (turn.Report == string.Empty) return Conflict(ReviewInProgress);
         string report;
         try
         {

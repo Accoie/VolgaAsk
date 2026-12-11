@@ -7,6 +7,8 @@ from docling.datamodel.pipeline_options import PdfPipelineOptions
 from docling.document_converter import DocumentConverter, PdfFormatOption
 from docling_core.types.doc.document import DoclingDocument
 
+UNSUPPORTED_FILE_FORMAT = "Unsupported file format: '{filename}'. Allowed extensions: {extensions}"
+
 logger = logging.getLogger(__name__)
 
 
@@ -39,8 +41,9 @@ class Converter:
         """Конвертирует PDF-файл в формат DoclingDocument."""
         if file_path.suffix.casefold() not in self.SUPPORTED_EXTENSIONS:
             raise ValueError(
-                f"Unsupported file format: '{file_path.name}'. "
-                f"Allowed extensions: {list(self.SUPPORTED_EXTENSIONS)}"
+                UNSUPPORTED_FILE_FORMAT.format(
+                    filename=file_path.name, extensions=list(self.SUPPORTED_EXTENSIONS)
+                )
             )
 
         logger.info("Converting %s", file_path.name)

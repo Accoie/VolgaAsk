@@ -6,6 +6,8 @@ namespace VolgaAsk;
 
 public static class Auth
 {
+    private const string AdminConfigurationMissing = "Проверьте ADMIN_LOGIN, ADMIN_NAME и ADMIN_PASSWORD в .env.";
+
     public static void Configure(CookieAuthenticationOptions options)
     {
         options.Cookie.Name = "volgaask.session";
@@ -44,7 +46,7 @@ public static class Auth
         var credentials = new Registration(config["ADMIN_LOGIN"] ?? "admin",
             config["ADMIN_NAME"] ?? "Администратор", config["ADMIN_PASSWORD"] ?? "");
         if (!new CredentialRules().Validate(credentials).IsValid)
-            throw new InvalidOperationException("Проверьте ADMIN_LOGIN, ADMIN_NAME и ADMIN_PASSWORD в .env.");
+            throw new InvalidOperationException(AdminConfigurationMissing);
         var hasher = scope.ServiceProvider.GetRequiredService<PasswordHasher<Account>>();
         db.Accounts.Add(Account.Create(credentials.Login, credentials.Name, credentials.Password, Role.Admin, hasher));
         await db.SaveChangesAsync();

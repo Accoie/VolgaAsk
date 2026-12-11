@@ -4,6 +4,8 @@ namespace VolgaAsk;
 
 public sealed class ReviewWorker(IServiceScopeFactory scopes, ILogger<ReviewWorker> logger) : BackgroundService
 {
+    private const string ReviewIncomplete = "Проверка не завершена. Документ доступен для скачивания.";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -43,7 +45,7 @@ public sealed class ReviewWorker(IServiceScopeFactory scopes, ILogger<ReviewWork
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Не завершена проверка документа {FileId}", turn.FileId);
-            turn.SetReport("Проверка не завершена. Документ доступен для скачивания.");
+            turn.SetReport(ReviewIncomplete);
         }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

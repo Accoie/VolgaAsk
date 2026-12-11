@@ -23,14 +23,18 @@ public record RagEvent(string Type, string Text = "");
 
 public sealed class CredentialRules : AbstractValidator<Registration>
 {
+    private const string InvalidLogin = "Логин должен содержать от 3 до 64 латинских букв, цифр или символов . _ -";
+    private const string InvalidName = "Введите имя длиной до 80 символов.";
+    private const string InvalidPassword = "Длина пароля должна быть от 10 до 128 символов.";
+
     public CredentialRules()
     {
         RuleFor(x => x.Login).NotEmpty().Matches("^[a-zA-Z0-9_.-]{3,64}\\z")
-            .WithMessage("Логин должен содержать от 3 до 64 латинских букв, цифр или символов . _ -");
+            .WithMessage(InvalidLogin);
         RuleFor(x => x.Name).NotEmpty().MaximumLength(80)
-            .WithMessage("Введите имя длиной до 80 символов.");
+            .WithMessage(InvalidName);
         RuleFor(x => x.Password).NotEmpty().Length(10, 128)
-            .WithMessage("Длина пароля должна быть от 10 до 128 символов.");
+            .WithMessage(InvalidPassword);
     }
 }
 

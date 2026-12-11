@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
+const DOCX_RENDER_FAILED = 'Не удалось показать макет DOCX.'
+
 const frameDocument = `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline'">
   <style>body{margin:0;background:#e2e8f0;color:#191e28}.word-component{background:#e7e7f2;color:#404080;border-radius:3px}
@@ -29,7 +31,7 @@ export function DocxViewer({ file, title, className, onRender }: {
     return () => { active = false; body.remove(); styles.remove() }
   }, [file, ready])
 
-  return <>{failed && <p role="alert">Не удалось показать макет DOCX.</p>}
+  return <>{failed && <p role="alert">{DOCX_RENDER_FAILED}</p>}
     <iframe className={className} title={title} ref={frame} sandbox="allow-same-origin"
       onLoad={() => setReady(true)} srcDoc={frameDocument} /></>
 }

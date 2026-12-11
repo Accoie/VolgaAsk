@@ -10,6 +10,8 @@ namespace VolgaAsk;
 [ApiController, Route("api/auth")]
 public sealed class AuthController(AppDb db, PasswordHasher<Account> hasher, CredentialRules rules) : ControllerBase
 {
+    private const string LoginAlreadyTaken = "Этот логин уже занят.";
+
     [AllowAnonymous, EnableRateLimiting("login"), HttpPost("login")]
     public async Task<ActionResult<AccountInfo>> Login(Credentials input, CancellationToken ct)
     {
@@ -29,7 +31,7 @@ public sealed class AuthController(AppDb db, PasswordHasher<Account> hasher, Cre
 
         var account = Account.Create(input.Login, input.Name, input.Password, Role.User, hasher);
         if (!await db.TryCreate(account, ct))
-            return Conflict("Этот логин уже занят.");
+            return Conflict(LoginAlreadyTaken);
         return StatusCode(201, await SignInAccount(account));
     }
 

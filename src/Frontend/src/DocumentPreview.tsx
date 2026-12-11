@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { request } from './api'
 import { DocxViewer } from './DocxViewer'
 
+const DOCUMENT_PREVIEW_LOAD_FAILED = 'Не удалось загрузить документ для предпросмотра.'
+
 type Props = { title: string; close: () => void } & (
   { file: Blob | ArrayBuffer; path?: never } | { path: string; file?: never }
 )
@@ -26,6 +28,6 @@ export function DocumentPreview({ file, path, title, close }: Props) {
     <div className="preview-heading"><strong>{title}</strong><button onClick={close}>Закрыть</button></div>
     {docx && <DocxViewer file={docx} title={title} />}
     {!docx && !failed && <div className="loading" role="status"><span className="spinner" aria-hidden="true" />Готовлю предпросмотр…</div>}
-    {failed && <p role="alert">Не удалось загрузить документ для предпросмотра.</p>}
+    {failed && <p role="alert">{DOCUMENT_PREVIEW_LOAD_FAILED}</p>}
   </dialog>
 }

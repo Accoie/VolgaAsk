@@ -7,6 +7,9 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using VolgaAsk;
 
+const string MissingKbPassword = "Set KB_PASSWORD.";
+const string ServiceRequestFailed = "Не удалось выполнить запрос к сервису.";
+
 var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
 var config = builder.Configuration;
@@ -19,7 +22,7 @@ services.AddDbContext<AppDb>(options => options.UseNpgsql(connection));
 var kbConnection = config["KB_CONNECTION"] ?? new NpgsqlConnectionStringBuilder
 {
     Host = "pgvector", Database = "rag_service", Username = "rag_service",
-    Password = config["KB_PASSWORD"] ?? throw new InvalidOperationException("Set KB_PASSWORD.")
+    Password = config["KB_PASSWORD"] ?? throw new InvalidOperationException(MissingKbPassword)
 }.ConnectionString;
 services.AddDbContext<KbStore>(options => options.UseNpgsql(kbConnection));
 services.AddSingleton<PasswordHasher<Account>>();
@@ -61,7 +64,7 @@ await Auth.Initialize(app.Services, config);
 app.UseExceptionHandler(handler => handler.Run(async ctx =>
 {
     ctx.Response.StatusCode = StatusCodes.Status502BadGateway;
-    await ctx.Response.WriteAsJsonAsync(new { detail = "Не удалось выполнить запрос к сервису." });
+    await ctx.Response.WriteAsJsonAsync(new { detail = ServiceRequestFailed });
 }));
 app.UseSwagger();
 app.UseSwaggerUI();

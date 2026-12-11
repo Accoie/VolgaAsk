@@ -10,6 +10,12 @@ namespace VolgaAsk;
 [ApiController, Route("api/chats")]
 public sealed class ChatsController(AppDb db, RagClient rag, Documents documents, ILogger<ChatsController> logger) : ControllerBase
 {
+    private const string AnswerFailed = "Не удалось завершить ответ. Попробуйте ещё раз.";
+    private const string RevisionDocumentRequired = "Укажите документ, который хотите исправить.";
+    private const string ChatAnswerInProgress = "Дождитесь завершения ответа в этом чате.";
+    private const string EmptyRagAnswer = "RAG вернул пустой ответ.";
+    private const string RoutingQuestionAlreadyResolved = "Уточнение уже завершено.";
+
     private IQueryable<Chat> Owned => db.Chats.Where(x => x.OwnerId == User.AccountId());
 
     [AllowAnonymous, EnableRateLimiting("guest-chat"), HttpPost("guest/messages")]
@@ -27,7 +33,7 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Ошибка справочного ответа для гостя");
-            await Emit("error", ex is RagException ? ex.Message : "Не удалось завершить ответ. Попробуйте ещё раз.", ct);
+            await Emit("error", ex is RagException ? ex.Message : AnswerFailed, ct);
         }
         return new EmptyResult();
     }
@@ -71,7 +77,7 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
     public async Task<IActionResult> Send(Guid id, Ask input, CancellationToken ct)
     {
         if (input.Mode == ChatMode.Revise && !input.ReviseFile.HasValue)
-            return BadRequest("Укажи документ для правки.");
+            return BadRequest(RevisionDocumentRequired);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (!await TryLockChat(id, ct))
             return Conflict();
@@ -85,7 +91,7 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
         var awaitingIntent = AwaitingIntent(draft);
         if (input.Choice != null && (!awaitingIntent || input.ReviseFile.HasValue))
             return new ContentResult { StatusCode = StatusCodes.Status409Conflict, ContentType = "text/plain; charset=utf-8",
-                Content = "Уточнение уже завершено." };
+                Content = RoutingQuestionAlreadyResolved };
         if (input.ReviseFile.HasValue)
         {
             var saved = await db.Turns.Where(t => t.ChatId == id && t.FileId == input.ReviseFile)
@@ -125,7 +131,7 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Ошибка ответа в чате {Id}", id);
-            await Emit("error", ex is RagException ? ex.Message : "Не удалось завершить ответ. Попробуйте ещё раз.", ct);
+            await Emit("error", ex is RagException ? ex.Message : AnswerFailed, ct);
         }
         finally
         {
@@ -142,7 +148,7 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
         if (!await chat.AnyAsync(ct))
             return NotFound();
         if (!await TryLockChat(id, ct))
-            return Conflict("Дождитесь завершения ответа в этом чате.");
+            return Conflict(ChatAnswerInProgress);
         var deleted = await chat.ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);
         if (deleted > 0 && Directory.Exists(Documents.Folder(id)))
@@ -169,7 +175,7 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
             await Emit("token", item.Text, ct);
         }
         if (answer.Length == 0)
-            throw new InvalidDataException("RAG вернул пустой ответ.");
+            throw new InvalidDataException(EmptyRagAnswer);
         return answer.ToString();
     }
 

@@ -5,6 +5,8 @@ import { DocumentAction } from './DocumentList'
 import { readSession, writeSession } from './sessionState'
 import { WordLayout, type WordEdit, type WordSelection } from './WordLayout'
 
+const DRAFT_COMPONENT_DELETED = 'Эта версия черновика содержит удалённый компонент.'
+
 type Constraints = { min?: number; max?: number; pattern?: string }
 type Component = { key: string; label: string; required: boolean; question?: string
   type: FieldType; constraints?: Constraints; options?: string[] }
@@ -142,7 +144,7 @@ export function TemplateEditor({ initial, storageKey, close }: { initial: Editor
   function move(next: number) {
     const nextEdits = history.slice(0, next)
     if (Array.from(fieldKeys(paragraphs(initial.blocks, nextEdits))).some(key => !components.has(key))) {
-      setError('Эта версия черновика содержит удалённый компонент.')
+      setError(DRAFT_COMPONENT_DELETED)
       return
     }
     setHistory({ history, cursor: next }); setSelection(undefined)

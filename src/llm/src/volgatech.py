@@ -7,6 +7,16 @@ import httpx
 
 from .base import BaseLLMProvider
 
+VOLGATECH_TIMEOUT = "Модель Волгатеха не успела ответить."
+VOLGATECH_UNAVAILABLE = "API Волгатеха недоступен."
+VOLGATECH_INVALID_JSON = "Модель Волгатеха вернула некорректный JSON."
+VOLGATECH_INCOMPLETE_STREAM = "Поток Волгатеха завершился без подтверждения."
+VOLGATECH_INVALID_STREAM = "API Волгатеха вернул некорректный поток."
+MISSING_VOLGATECH_API_KEY = "Не задан ключ API Волгатеха."
+VOLGATECH_AUTH_FAILED = "Волгатех отклонил авторизацию (HTTP {status})."
+VOLGATECH_HTTP_ERROR = "API Волгатеха вернул HTTP {status}."
+VOLGATECH_GENERATION_INTERRUPTED = "Волгатех прервал генерацию."
+
 
 class VolgatechError(ValueError):
     """Ошибка обращения к модели Волгатеха."""
@@ -64,13 +74,13 @@ class VolgatechProvider(BaseLLMProvider):
                 raise ValueError
             return result
         except httpx.TimeoutException as error:
-            raise VolgatechTimeout("Модель Волгатеха не успела ответить.") from error
+            raise VolgatechTimeout(VOLGATECH_TIMEOUT) from error
         except httpx.RequestError as error:
-            raise VolgatechError("API Волгатеха недоступен.") from error
+            raise VolgatechError(VOLGATECH_UNAVAILABLE) from error
         except VolgatechError:
             raise
         except (ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
-            raise VolgatechInvalidResponse("Модель Волгатеха вернула некорректный JSON.") from error
+            raise VolgatechInvalidResponse(VOLGATECH_INVALID_JSON) from error
 
     def _collect_completion(self, payload: dict) -> str:
         """Собирает фрагменты завершённого ответа Chat Completions."""
@@ -87,7 +97,7 @@ class VolgatechProvider(BaseLLMProvider):
                 if data == "[DONE]":
                     return "".join(parts)
                 parts.extend(completion_deltas(data))
-        raise VolgatechInvalidResponse("Поток Волгатеха завершился без подтверждения.")
+        raise VolgatechInvalidResponse(VOLGATECH_INCOMPLETE_STREAM)
 
     async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:
         """Читает текст ответа из событий Chat Completions."""
@@ -105,35 +115,35 @@ class VolgatechProvider(BaseLLMProvider):
                             return
                         for text in completion_deltas(data):
                             yield text
-            raise VolgatechError("Поток Волгатеха завершился без подтверждения.")
+            raise VolgatechError(VOLGATECH_INCOMPLETE_STREAM)
         except httpx.RequestError as error:
-            raise VolgatechError("API Волгатеха недоступен.") from error
+            raise VolgatechError(VOLGATECH_UNAVAILABLE) from error
         except VolgatechError:
             raise
         except (ValueError, TypeError, AttributeError) as error:
-            raise VolgatechError("API Волгатеха вернул некорректный поток.") from error
+            raise VolgatechError(VOLGATECH_INVALID_STREAM) from error
 
     def _headers(self) -> dict[str, str]:
         """Добавляет ключ к запросу."""
         key = os.getenv("VOLGATECH_API_KEY", "").strip()
         if not key:
-            raise VolgatechError("Не задан ключ API Волгатеха.")
+            raise VolgatechError(MISSING_VOLGATECH_API_KEY)
         return {"Authorization": f"Bearer {key}"}
 
     @staticmethod
     def _check(response: httpx.Response) -> None:
         """Сообщает о статусе без содержимого запроса."""
         if response.status_code in {401, 403}:
-            raise VolgatechError(f"Волгатех отклонил авторизацию (HTTP {response.status_code}).")
+            raise VolgatechError(VOLGATECH_AUTH_FAILED.format(status=response.status_code))
         if not response.is_success:
-            raise VolgatechError(f"API Волгатеха вернул HTTP {response.status_code}.")
+            raise VolgatechError(VOLGATECH_HTTP_ERROR.format(status=response.status_code))
 
 
 def completion_deltas(data: str) -> Iterator[str]:
     """Читает фрагменты ответа из одного SSE-события."""
     event = json.loads(data)
     if event.get("error"):
-        raise VolgatechError("Волгатех прервал генерацию.")
+        raise VolgatechError(VOLGATECH_GENERATION_INTERRUPTED)
     for choice in event.get("choices", []):
         text = choice.get("delta", {}).get("content")
         if text:

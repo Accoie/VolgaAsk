@@ -13,6 +13,14 @@ public sealed record PortalImport(Guid CatalogId, [Required] string Checksum,
 [ApiController, Route("api/kb"), Authorize(Roles = "Admin,Employee")]
 public sealed class KbController(KbStore store, IConfiguration config) : ControllerBase
 {
+    private const string CatalogDocumentRequired = "Укажите документ из каталога.";
+    private const string TitleAndDateRequired = "Укажите официальное название и дату документа.";
+    private const string PdfUploadRequired = "Выберите PDF размером до 48 МБ.";
+    private const string InvalidPdf = "Файл не является PDF.";
+    private const string CatalogImportConflict = "Документ уже добавлен или список доступных документов изменился.";
+    private const string PdfUploadConflict = "Этот PDF уже добавлен или выбранный документ больше недоступен.";
+    private const string DocumentDeletionConflict = "Документ уже удалён или обрабатывается.";
+
     private const int Limit = 48 * 1024 * 1024;
 
     [HttpGet("documents")]
@@ -25,10 +33,10 @@ public sealed class KbController(KbStore store, IConfiguration config) : Control
     [HttpPost("import")]
     public async Task<IActionResult> Import(PortalImport input, CancellationToken ct)
     {
-        if (input.CatalogId == Guid.Empty) return BadRequest("Укажите документ из каталога.");
+        if (input.CatalogId == Guid.Empty) return BadRequest(CatalogDocumentRequired);
         var id = Guid.NewGuid();
         return await store.Enqueue(id, input.TargetIds, () => store.Import(id, input, ct), ct)
-            ? Accepted(new { id }) : Conflict("Документ уже добавлен или список доступных документов изменился.");
+            ? Accepted(new { id }) : Conflict(CatalogImportConflict);
     }
 
     [HttpPost("upload"), Consumes("multipart/form-data"), RequestSizeLimit(Limit + 65536)]
@@ -36,19 +44,19 @@ public sealed class KbController(KbStore store, IConfiguration config) : Control
         [FromForm] DateOnly date, [FromForm] DateOnly? effectiveDate, [FromForm] Guid[]? targetIds, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(title) || date == default)
-            return BadRequest("Укажите официальное название и дату документа.");
+            return BadRequest(TitleAndDateRequired);
         if (file.Length < 5 || file.Length > Limit || !file.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
-            return BadRequest("Выберите PDF размером до 48 МБ.");
+            return BadRequest(PdfUploadRequired);
         using var stream = new MemoryStream((int)file.Length);
         await file.CopyToAsync(stream, ct);
         var pdf = stream.ToArray();
-        if (!pdf.AsSpan().StartsWith("%PDF-"u8)) return BadRequest("Файл не является PDF.");
+        if (!pdf.AsSpan().StartsWith("%PDF-"u8)) return BadRequest(InvalidPdf);
         var id = Guid.NewGuid();
         var hash = Convert.ToHexString(SHA256.HashData(pdf)).ToLowerInvariant();
         var filename = Path.GetFileName(file.FileName.Replace('\\', '/'));
         return await store.Enqueue(id, targetIds, () =>
             store.Upload(id, title.Trim(), filename, date, effectiveDate, hash, pdf, ct), ct)
-            ? Accepted(new { id }) : Conflict("Этот PDF уже добавлен или выбранный документ больше недоступен.");
+            ? Accepted(new { id }) : Conflict(PdfUploadConflict);
     }
 
     [HttpGet("documents/{id:guid}/file")]
@@ -71,7 +79,7 @@ public sealed class KbController(KbStore store, IConfiguration config) : Control
 
     [HttpDelete("documents/{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct) =>
-        await store.Delete(id, ct) == 1 ? Accepted() : Conflict("Документ уже удалён или обрабатывается.");
+        await store.Delete(id, ct) == 1 ? Accepted() : Conflict(DocumentDeletionConflict);
 
     [HttpGet("changes")]
     public async Task<IActionResult> Changes(CancellationToken ct)

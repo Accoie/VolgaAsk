@@ -3,6 +3,9 @@ import { api, post } from './api'
 import { DocumentAction, DocumentListSkeleton, DocumentRow } from './DocumentList'
 import { useSessionState } from './sessionState'
 
+const EDITABLE_DOCUMENT_REQUIRED = 'Выберите хотя бы один изменяемый документ.'
+const DOCUMENT_PROCESSING_FAILED = 'Не удалось обработать документ.'
+
 type Entry = { id: string; title: string; filename: string; date?: string; effectiveDate?: string; targetIds: string[]; status: string; errorCode?: string }
 type Candidate = { id: string; title: string; filename: string; url: string; checksum?: string; inLibrary: boolean; otherCopy: boolean }
 type Catalog = { documents: Candidate[]; sync?: { refreshed?: string; error?: string } }
@@ -87,7 +90,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
     const date = data.get('date') || null
     const targetIds = data.getAll('targetIds')
     if (amends && !targetIds.length) {
-      setError('Выберите хотя бы один изменяемый документ.')
+      setError(EDITABLE_DOCUMENT_REQUIRED)
       return
     }
     void change(async () => {
@@ -118,7 +121,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
     return <DocumentRow key={'library:' + doc.id} title={doc.title} href={href} details={<>
       <small>{doc.filename} · {doc.date || doc.effectiveDate || 'Дата не указана'} · <span className={href ? 'document-list-status' : undefined}>
         {states[doc.status]}</span></small>
-      {doc.errorCode && <p role="alert">{errors[doc.errorCode] || 'Не удалось обработать документ.'}</p>}
+      {doc.errorCode && <p role="alert">{errors[doc.errorCode] || DOCUMENT_PROCESSING_FAILED}</p>}
       {doc.date && doc.effectiveDate && doc.date !== doc.effectiveDate && <small>Вступает в силу {doc.effectiveDate}</small>}
       {doc.targetIds?.length > 0 && <small>Изменяет: {entries.filter(item => doc.targetIds.includes(item.id)).map(item => item.title).join(', ')}</small>}
     </>} titleActions={['ready', 'failed'].includes(doc.status) && <>

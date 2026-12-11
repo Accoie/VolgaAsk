@@ -23,6 +23,9 @@ public record ReviewPermission(bool AllowExternal);
 
 public sealed class Documents(IHttpClientFactory clients)
 {
+    private const string RoutingResultMissing = "Модуль маршрутизации не вернул результат.";
+    private const string ReviewInterrupted = "Проверка прервана.";
+
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         Converters =
@@ -42,7 +45,7 @@ public sealed class Documents(IHttpClientFactory clients)
             new { question, draft = state, mode, previous = last, history, choice }, JsonOptions, ct);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ChatRoute>(JsonOptions, ct)
-            ?? throw new InvalidOperationException("Модуль маршрутизации не вернул результат.");
+            ?? throw new InvalidOperationException(RoutingResultMissing);
     }
 
     public async Task<string> Review(Guid chatId, Guid fileId, bool external, CancellationToken ct)
@@ -52,7 +55,7 @@ public sealed class Documents(IHttpClientFactory clients)
         if (response.StatusCode == System.Net.HttpStatusCode.UnprocessableEntity)
         {
             var failure = await response.Content.ReadFromJsonAsync<ReviewFailure>(ct);
-            throw new ReviewException(failure?.Detail ?? "Проверка прервана.");
+            throw new ReviewException(failure?.Detail ?? ReviewInterrupted);
         }
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<ReviewReport>(ct))!.Report;

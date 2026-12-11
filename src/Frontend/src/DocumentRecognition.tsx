@@ -3,6 +3,8 @@ import { api } from './api'
 import { ApplicationReview, SavedApplication, type Extraction, type SavedDetails } from './ApplicationReview'
 import './recognition.css'
 
+const INVALID_PHOTO_UPLOAD = 'Выберите одну фотографию JPG или PNG размером до 12 МБ.'
+
 export type Template = { id: string; revision: number; title: string }
 export type TextBlock = { text: string; corners: [number, number][] }
 type Recognition = { templates: Template[]; blocks: TextBlock[]; extracted: Extraction | null; notice: string }
@@ -67,7 +69,7 @@ export function DocumentRecognition({ pending, setPending, onWorkspaceClick }: {
     setScreen('upload')
     if (files.length !== 1 || !['image/png', 'image/jpeg'].includes(file.type) || !file.size || file.size > 12 * 1024 * 1024) {
       setPhoto(undefined)
-      setUploadError('Выберите одну фотографию JPG или PNG размером до 12 МБ.')
+      setUploadError(INVALID_PHOTO_UPLOAD)
       return
     }
     setUploadError('')

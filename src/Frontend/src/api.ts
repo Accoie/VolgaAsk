@@ -1,3 +1,12 @@
+const SERVICE_UNAVAILABLE = 'Сервис временно недоступен.'
+const RESPONSE_STREAM_INTERRUPTED = 'Соединение прервано до завершения ответа.'
+const TOO_MANY_LOGIN_ATTEMPTS = 'Слишком много попыток входа.'
+const SERVICE_BUSY = 'Сервис занят. Попробуйте чуть позже.'
+const HTTP_ERROR_MESSAGES: Partial<Record<number, string>> = {
+  400: 'Проверьте введённые данные.', 401: 'Проверьте логин и пароль.', 403: 'Недостаточно прав.',
+  404: 'Запись не найдена.', 409: 'Действие уже выполняется.',
+}
+
 export type Role = 'User' | 'Employee' | 'Admin'
 export type Account = { id: string; login: string; name: string; role: Role }
 export type Chat = { id: string; title: string; updatedAt: string }
@@ -17,13 +26,11 @@ export async function request(path: string, options?: RequestInit) {
   const response = await fetch('/api/' + path, options)
   if (response.ok) return response
   if (response.status === 401 && path !== 'auth/login') window.dispatchEvent(new Event('session-expired'))
-  const fallback: Record<number, string> = {
-    400: 'Проверьте введённые данные.', 401: 'Проверьте логин и пароль.', 403: 'Недостаточно прав.',
-    404: 'Запись не найдена.', 409: 'Действие уже выполняется.',
-    429: path.startsWith('auth/') ? 'Слишком много попыток входа.' : 'Сервис занят. Попробуйте чуть позже.'
-  }
+  const fallback = response.status === 429
+    ? (path.startsWith('auth/') ? TOO_MANY_LOGIN_ATTEMPTS : SERVICE_BUSY)
+    : HTTP_ERROR_MESSAGES[response.status]
   const message = response.headers.get('content-type')?.startsWith('text/plain') && await response.text()
-  throw new Error(message || fallback[response.status] || 'Сервис временно недоступен.')
+  throw new Error(message || fallback || SERVICE_UNAVAILABLE)
 }
 
 export function api<T = void>(path: string, options?: RequestInit): Promise<T>
@@ -41,7 +48,7 @@ export async function stream(id: string | null, input: { question: string; mode?
   try {
     while (true) {
       const chunk = await reader.read()
-      if (chunk.done) throw new Error('Соединение прервано до завершения ответа.')
+      if (chunk.done) throw new Error(RESPONSE_STREAM_INTERRUPTED)
       pending += chunk.value
       let end: number
       while ((end = pending.indexOf('\n')) >= 0) {

@@ -22,6 +22,9 @@ public sealed record TemplateChanges([Required, MaxLength(500)] string Title, in
 [ApiController, Route("api/templates"), Authorize(Roles = "Admin,Employee")]
 public sealed class TemplatesController(IHttpClientFactory clients) : ControllerBase
 {
+    private const string InvalidFormUpload = "Укажите название и выберите DOCX или PDF до 12 МБ.";
+    private const string CatalogRequestFailed = "Не удалось обработать запрос к каталогу шаблонов.";
+
     private const int UploadLimit = 12 * 1024 * 1024;
 
     [HttpGet]
@@ -36,7 +39,7 @@ public sealed class TemplatesController(IHttpClientFactory clients) : Controller
         var filename = Path.GetFileName(file.FileName.Replace('\\', '/'));
         if (string.IsNullOrWhiteSpace(title) || filename.Length > 255 || file.Length == 0 || file.Length > UploadLimit ||
             !new[] { ".docx", ".pdf" }.Contains(Path.GetExtension(filename), StringComparer.OrdinalIgnoreCase))
-            return BadRequest("Укажите название и выберите DOCX или PDF до 12 МБ.");
+            return BadRequest(InvalidFormUpload);
         using var content = new StreamContent(file.OpenReadStream());
         var path = $"templates/upload?title={Uri.EscapeDataString(title.Trim())}&filename={Uri.EscapeDataString(filename)}";
         return await Forward(path, ct, HttpMethod.Post, content);
@@ -89,7 +92,7 @@ public sealed class TemplatesController(IHttpClientFactory clients) : Controller
         using var response = await client.SendAsync(request, ct);
         if (!response.IsSuccessStatusCode)
         {
-            var message = "Не удалось обработать запрос к каталогу шаблонов.";
+            var message = CatalogRequestFailed;
             if (response.Content.Headers.ContentType?.MediaType == "application/json")
             {
                 using var json = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(ct));
