@@ -1,6 +1,7 @@
 name: volgaask
 
 include:
+  - infra/rabbitmq/docker-compose.yml
   - src/RagService/docker-compose.yml
   - src/DocumentIndexer/docker-compose.yml
   - src/DocumentActualizer/docker-compose.yml

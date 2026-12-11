@@ -7,7 +7,6 @@ services:
     image: volgaask-document-indexer
     environment: &kb_environment
       KB_ROOT: /storage/kb
-      KB_DSN: postgresql://rag_service@pgvector/rag_service
       DATABASE_URL: postgresql+psycopg://rag_service@pgvector/rag_service
       PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
     volumes:
@@ -22,19 +21,17 @@ services:
     pull_policy: never
     environment:
       <<: *kb_environment
+      INDEXER_MODELS_DIR: /models
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in .env}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
       VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:?Set VOLGATECH_BASE_URL in .env}
       VOLGATECH_DOCUMENT_MODEL: ${VOLGATECH_DOCUMENT_MODEL:?Set VOLGATECH_DOCUMENT_MODEL in .env}
       VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:?Set VOLGATECH_API_KEY in .env}
     volumes:
       - ../../storage/kb:/storage/kb
       - model_cache:/root/.cache
-      - kb_models:/app/data/models
+      - ../../storage/models:/models
     depends_on:
       kb-init:
         condition: service_completed_successfully
     restart: unless-stopped
-
-volumes:
-  kb_models:
-    name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_kb_models
-    external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}

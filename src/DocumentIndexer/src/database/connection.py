@@ -4,7 +4,6 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
 DEFAULT_DATABASE_URL = "postgresql+psycopg://rag_service@localhost:5432/rag_service"
-DEFAULT_KB_DSN = "postgresql://rag_service@localhost:5432/rag_service"
 
 CONNECT_TIMEOUT_SECONDS = 5
 

@@ -11,9 +11,20 @@ from llm.volgatech import VolgatechProvider, VolgatechTimeout
 
 from settings import ModelsConfig
 
+PDF_SIGNATURE = b"%PDF-"
+
 
 class DocumentFailure(Exception):
     """Указывает причину отказа в публикации."""
+
+
+def process_pdf(path: Path) -> tuple[list[dict], bool]:
+    """Проверяет локальный PDF и возвращает фрагменты с эмбеддингами."""
+    with path.open("rb") as pdf:
+        if pdf.read(len(PDF_SIGNATURE)) != PDF_SIGNATURE:
+            raise DocumentFailure("invalid_pdf")
+    with prepare_pdf(path) as (searchable_pdf, ocr_applied):
+        return list(index_chunks(searchable_pdf)), ocr_applied
 
 
 @contextmanager
@@ -42,23 +53,25 @@ def prepare_pdf(path):
         yield searchable, True
 
 
-def index_chunks(path, key, date):
+def index_chunks(path: Path):
     """Конвертирует проверенный PDF и кодирует фрагменты."""
     converter, chunker, embedder = models()
     try:
         document = converter.convert(path)
+    except OSError:
+        raise
     except Exception as exc:
         raise DocumentFailure("conversion_failed") from exc
     if not readable(document.export_to_text()):
         raise DocumentFailure("unreadable_text")
-    chunks = chunker.chunk(document, str(key))
+    chunks = chunker.chunk(document)
     if not chunks:
         raise DocumentFailure("unreadable_text")
     for offset in range(0, len(chunks), 32):
         batch = chunks[offset:offset + 32]
         vectors = embedder.embed_batch([item["text"] for item in batch])
         for item, vector in zip(batch, vectors, strict=True):
-            yield {**item, "document_date": str(date) if date else None, "embedding": vector}
+            yield {**item, "embedding": vector}
 
 
 def check_pdf(path: Path) -> None:

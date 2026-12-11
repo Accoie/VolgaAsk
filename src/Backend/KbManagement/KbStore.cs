@@ -8,8 +8,22 @@ public sealed record PortalDocument(Guid Id, string Url, string Title, string Fi
     bool OtherCopy);
 public sealed record PortalSync(DateTime? Refreshed, string? Error);
 
-public sealed class KbStore(DbContextOptions<KbStore> options) : DbContext(options)
+public sealed class KbStore(DbContextOptions<KbStore> options, KbFiles files) : DbContext(options)
 {
+    private const string StoredPdfMissing = "Сохранённый PDF недоступен для регистрации.";
+    public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        var outbox = model.Entity<OutboxMessage>().ToTable("kb_outbox");
+        outbox.HasKey(message => message.MessageId);
+        outbox.Property(message => message.MessageId).HasColumnName("message_id").ValueGeneratedNever();
+        outbox.Property(message => message.MessageType).HasColumnName("message_type");
+        outbox.Property(message => message.DocumentId).HasColumnName("document_id");
+        outbox.Property(message => message.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+        outbox.Property(message => message.PublishedAt).HasColumnName("published_at");
+    }
+
     public Task<List<KbDocument>> Documents(CancellationToken ct) => Database.SqlQuery<KbDocument>($"""
         SELECT id AS "Id", title AS "Title", filename AS "Filename", document_date AS "Date",
                status AS "Status", error_code AS "ErrorCode", ocr_applied AS "OcrApplied",
@@ -36,23 +50,30 @@ public sealed class KbStore(DbContextOptions<KbStore> options) : DbContext(optio
         SELECT refreshed AS "Refreshed", error AS "Error" FROM kb_sync
         """).FirstOrDefaultAsync(ct);
 
-    public Task<int> Import(Guid id, PortalImport input, CancellationToken ct) =>
-        Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO kb_documents(id,title,filename,checksum,source,status,document_date,effective_date,catalog_id)
-            SELECT {id},title,filename,checksum,url,'queued',{input.Date},{input.EffectiveDate},kb_catalog.id FROM kb_catalog
-            WHERE kb_catalog.id={input.CatalogId} AND available AND checksum={input.Checksum} ON CONFLICT DO NOTHING
-            """, ct);
+    public Task<PortalDocument?> FindAvailableCatalogDocument(Guid catalogId, CancellationToken ct) =>
+        Database.SqlQuery<PortalDocument>($"""
+            SELECT id AS "Id", url AS "Url", title AS "Title", filename AS "Filename", checksum AS "Checksum",
+                   false AS "InLibrary", false AS "OtherCopy"
+            FROM kb_catalog WHERE id={catalogId} AND available
+            """).SingleOrDefaultAsync(ct);
 
-    public Task<int> Upload(Guid id, string title, string filename, DateOnly date, DateOnly? effectiveDate, string hash, byte[] pdf, CancellationToken ct) =>
-        Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO kb_documents(id,title,filename,document_date,effective_date,checksum,status,payload)
-            VALUES ({id},{title},{filename},{date},{effectiveDate},{hash},'queued',{pdf}) ON CONFLICT DO NOTHING
-            """, ct);
-
-    public async Task<bool> Enqueue(Guid id, Guid[]? targets, Func<Task<int>> insert, CancellationToken ct)
+    public async Task<bool> Register(Guid id, string title, string filename, string checksum, DateOnly? date,
+        DateOnly? effectiveDate, Guid[]? targets, PortalDocument? catalog, CancellationToken ct)
     {
         await using var transaction = await Database.BeginTransactionAsync(ct);
-        if (await insert() != 1) return false;
+        await LockDocumentFiles(id, ct);
+        if (!File.Exists(files.Original(id))) throw new FileNotFoundException(StoredPdfMissing);
+        var catalogId = catalog?.Id;
+        var source = catalog?.Url;
+        var inserted = await Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO kb_documents(id,title,filename,checksum,source,status,document_date,effective_date,catalog_id)
+            SELECT {id},{title},{filename},{checksum},{source},'queued',{date},{effectiveDate},{catalogId}
+            WHERE NOT {catalogId.HasValue} OR EXISTS (
+                SELECT 1 FROM kb_catalog WHERE id={catalogId} AND available AND url={source}
+            )
+            ON CONFLICT DO NOTHING
+            """, ct);
+        if (inserted != 1) return false;
         var ids = targets?.Distinct().ToArray() ?? [];
         if (ids.Length > 0)
         {
@@ -63,18 +84,38 @@ public sealed class KbStore(DbContextOptions<KbStore> options) : DbContext(optio
                 """, ct);
             if (linked != ids.Length) return false;
         }
+        Outbox.Add(new OutboxMessage { MessageType = OutboxMessage.IndexDocument, DocumentId = id });
+        await SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return true;
     }
 
     public async Task<int> Delete(Guid id, CancellationToken ct)
     {
-        var removed = await Database.ExecuteSqlInterpolatedAsync($"DELETE FROM kb_documents WHERE id={id} AND status='failed' AND error_code IS DISTINCT FROM 'index_cleared'", ct);
-        if (removed == 1) return removed;
-        return await Database.ExecuteSqlInterpolatedAsync($"""
+        await using var transaction = await Database.BeginTransactionAsync(ct);
+        var changed = await Database.ExecuteSqlInterpolatedAsync($"""
         UPDATE kb_documents SET status='deleting',
             checksum=CASE WHEN status='failed' THEN id::text ELSE checksum END
-        WHERE id={id} AND (status='ready' OR (status='failed' AND error_code='index_cleared'))
+        WHERE id={id} AND status IN ('queued', 'indexing', 'ready', 'failed')
         """, ct);
+        if (changed != 1) return changed;
+        Outbox.Add(new OutboxMessage { MessageType = OutboxMessage.DeleteDocument, DocumentId = id });
+        await SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return changed;
+    }
+
+    private Task LockDocumentFiles(Guid id, CancellationToken ct) =>
+        Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({id.ToString("D")}, 0))", ct);
+
+    public Task<bool> DocumentExists(Guid id, CancellationToken ct) =>
+        Database.SqlQuery<bool>($"SELECT EXISTS(SELECT 1 FROM kb_documents WHERE id={id}) AS \"Value\"").SingleAsync(ct);
+
+    public async Task RemoveUnregisteredFile(Guid id, CancellationToken ct)
+    {
+        await using var transaction = await Database.BeginTransactionAsync(ct);
+        await LockDocumentFiles(id, ct);
+        if (!await DocumentExists(id, ct)) File.Delete(files.Original(id));
+        await transaction.CommitAsync(ct);
     }
 }

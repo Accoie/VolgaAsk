@@ -99,7 +99,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
         await api('kb/upload', { method: 'POST', body: data })
       }
       else if (adding) await api('kb/import', post({
-        catalogId: adding.id, checksum: adding.checksum, date, effectiveDate: date, targetIds
+        catalogId: adding.id, date, effectiveDate: date, targetIds
       }))
       dialog.current?.close()
       setTab('library')

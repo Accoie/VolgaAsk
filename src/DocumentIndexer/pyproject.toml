@@ -11,15 +11,22 @@ dependencies = [
     "docling-core>=2.0",
     "httpx>=0.27,<1",
     "pgvector>=0.2",
+    "pika>=1.3,<2",
     "psycopg[binary]>=3.2",
     "pypdfium2>=4.30",
-    "requests>=2.32",
+    "pydantic>=2,<3",
     "sentence-transformers>=3.0",
     "sqlalchemy>=2.0",
     "transformers>=4.40",
 ]
 
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
 [tool.setuptools]
-packages = ["offline"]
-py-modules = ["chunk_model", "chunker", "converter", "date_parser", "db", "encoder", "indexer", "pipeline", "portal", "queue_models", "settings"]
+packages = ["database"]
+py-modules = ["chunker", "consumer", "converter", "encoder", "pipeline", "settings", "storage", "worker"]
 package-dir = { "" = "src" }
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

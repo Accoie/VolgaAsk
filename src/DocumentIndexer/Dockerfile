@@ -1,5 +1,5 @@
 FROM python:3.12-slim
-ENV PYTHONUNBUFFERED=1 PYTHONPATH=/worker/src PIP_NO_CACHE_DIR=1 INDEXER_MODELS_DIR=/app/data/models
+ENV PYTHONUNBUFFERED=1 PYTHONPATH=/worker/src PIP_NO_CACHE_DIR=1
 WORKDIR /worker
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libgomp1 libglib2.0-0 libgl1 ocrmypdf tesseract-ocr-rus && rm -rf /var/lib/apt/lists/*

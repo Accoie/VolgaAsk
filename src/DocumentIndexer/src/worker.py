@@ -1,147 +1,98 @@
 import logging
-import os
 import sys
-from pathlib import Path
 from uuid import UUID
 
-import psycopg
-from sqlalchemy import delete, select
-from sqlalchemy.orm import Session, load_only, sessionmaker
+from sqlalchemy import delete, exists, insert, select
+from sqlalchemy.orm import Session, sessionmaker
 
-from chunk_model import Chunk
-from db import DEFAULT_KB_DSN, create_db_engine
-from indexer import Indexer
-from pipeline import DocumentFailure, index_chunks, prepare_pdf
-from portal import fetch_pdf
-from queue_models import CatalogEntry, Document
-from settings import ROOT as PROJECT_ROOT
+from consumer import ProcessingCommand, consume
+from database.connection import create_db_engine
+from database.models import Chunk, Document, DocumentAmendment
+from database.schema import initialize_schema
+from pipeline import DocumentFailure, process_pdf
+from storage import original_path, resolve_pdf_path
 
-ROOT = Path(os.getenv("KB_ROOT", PROJECT_ROOT.parent / "storage" / "kb"))
-KB_DSN = os.getenv("KB_DSN", DEFAULT_KB_DSN)
-ENGINE = create_db_engine()
-SESSIONS = sessionmaker(ENGINE)
+INDEXABLE_STATUSES = {"queued", "indexing"}
+INDEX_FAILED = "index_failed"
+logger = logging.getLogger(__name__)
 
 
-def initialize() -> None:
-    """Готовит хранилище, индекс и очередь."""
-    for name in ("staging", "raw"):
-        (ROOT / name).mkdir(parents=True, exist_ok=True)
-    Indexer(ENGINE).ensure_schema()
-    schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
-    with ENGINE.begin() as connection:
-        connection.exec_driver_sql(schema)
+class DocumentIndexer:
+    def __init__(self, sessions: sessionmaker[Session]):
+        self.sessions = sessions
 
+    def process_command(self, command: ProcessingCommand) -> None:
+        if command.message_type == "delete_document":
+            self.delete_document(command.document_id)
+            return
+        self.index_document(command.document_id, command.file_path)
 
-def listen() -> None:
-    """Получает уведомления и подбирает задания после перезапуска."""
-    with psycopg.connect(KB_DSN, autocommit=True) as listener:
-        listener.execute("LISTEN kb_changes")
-        while True:
-            if not process_one():
-                for _ in listener.notifies(timeout=5, stop_after=1):
-                    break
+    def index_document(self, document_id: UUID, file_path: str | None) -> None:
+        """Обрабатывает PDF вне транзакции и сохраняет итог под блокировкой строки."""
+        with self.sessions.begin() as db:
+            document = db.get(Document, document_id, with_for_update=True)
+            if document is None or document.status not in INDEXABLE_STATUSES:
+                return
+            document.status = "indexing"
 
-
-def process_one() -> bool:
-    """Выполняет одно задание под блокировкой строки."""
-    document_id = claim_job()
-    if document_id is None:
-        return False
-
-    with SESSIONS.begin() as db:
-        query = select(Document).where(
-            Document.id == document_id, Document.status.in_(("indexing", "deleting"))
-        ).with_for_update(skip_locked=True)
-        document = db.scalar(query)
-        if document is None:
-            return False
-
-        raw_path = ROOT / "raw" / f"{document_id}.pdf"
-        if document.status == "deleting":
-            db.execute(delete(Chunk).where(Chunk.document_id == str(document_id)))
-            raw_path.unlink(missing_ok=True)
-            db.delete(document)
-        else:
-            stage_path = ROOT / "staging" / f"{document_id}.pdf"
-            publish_job(db, document, stage_path, raw_path)
-    return True
-
-
-def publish_job(db: Session, document: Document, stage_path: Path, raw_path: Path) -> None:
-    """Публикует документ или отмечает ошибку индексирования."""
-    try:
-        with db.begin_nested():
-            publish(db, document, stage_path, raw_path)
-    except Exception as error:
-        logging.exception("Не удалось опубликовать %s", document.id)
-        raw_path.unlink(missing_ok=True)
-        document.status = "failed"
-        document.error_code = str(error) if isinstance(error, DocumentFailure) else "index_failed"
-        document.payload = None
-    finally:
-        stage_path.unlink(missing_ok=True)
-
-
-def claim_job() -> UUID | None:
-    """Выбирает свободное задание и отмечает начало обработки."""
-    with SESSIONS.begin() as db:
-        job = db.scalar(select(Document).where(
-            Document.status.in_(("queued", "indexing", "deleting"))
-        ).order_by(Document.created_at, Document.id).limit(1).with_for_update(skip_locked=True)
-          .options(load_only(Document.id, Document.status)))
-        if job is None:
-            return None
-        if job.status == "queued":
-            job.status = "indexing"
-        return job.id
-
-
-def publish(db: Session, row: Document, stage: Path, raw: Path) -> None:
-    """Публикует фрагменты и исходный файл."""
-    stage_pdf(db, row, stage)
-    with prepare_pdf(stage) as (searchable, ocr_applied):
-        for chunk in index_chunks(searchable, row.id, row.document_date):
-            db.add(Chunk(**chunk))
-            db.flush()
-    stage.replace(raw)
-    row.status = "ready"
-    row.payload = None
-    row.ocr_applied = ocr_applied
-
-
-def stage_pdf(db: Session, row: Document, stage: Path) -> None:
-    """Записывает и проверяет исходный PDF."""
-    if row.payload is None:
-        source = download_source(db, row)
         try:
-            with stage.open("wb") as stream:
-                checksum = fetch_pdf(source, stream)
-        except Exception as exc:
-            raise DocumentFailure("download_failed") from exc
-        if checksum != row.checksum:
-            raise DocumentFailure("portal_changed")
-    else:
-        stage.write_bytes(row.payload)
-    with stage.open("rb") as stream:
-        if stream.read(5) != b"%PDF-":
-            raise DocumentFailure("invalid_pdf")
+            path = resolve_pdf_path(document_id, file_path)
+            chunks, ocr_applied = process_pdf(path)
+        except DocumentFailure as error:
+            self._mark_failed(document_id, str(error))
+            return
+        except Exception:
+            logger.exception("Не удалось обработать PDF документа %s", document_id)
+            self._mark_failed(document_id, INDEX_FAILED)
+            return
 
+        with self.sessions.begin() as db:
+            document = db.get(Document, document_id, with_for_update=True)
+            if document is None or document.status not in INDEXABLE_STATUSES:
+                return
+            self._save_chunks(db, document, chunks)
+            document.status = "ready"
+            document.ocr_applied = ocr_applied
+            document.error_code = None
 
-def download_source(db: Session, row: Document) -> str:
-    """Находит текущий адрес PDF по контрольной сумме задания."""
-    if row.catalog_id is None and row.source:
-        return row.source
-    same_id = CatalogEntry.id == row.catalog_id
-    url = db.scalar(select(CatalogEntry.url).where(
-        CatalogEntry.checksum == row.checksum, CatalogEntry.available | same_id
-    ).order_by(CatalogEntry.available.desc(), same_id.desc(), CatalogEntry.id).limit(1))
-    if not url or row.catalog_id is None:
-        raise DocumentFailure("portal_changed")
-    return url
+    def delete_document(self, document_id: UUID) -> None:
+        """Удаляет документ и его индекс, затем удаляет PDF после коммита."""
+        with self.sessions.begin() as db:
+            document = db.get(Document, document_id, with_for_update=True)
+            if document is not None and document.status != "deleting":
+                return
+            db.execute(delete(Chunk).where(Chunk.document_id == str(document_id)))
+            if document is not None:
+                db.delete(document)
+        original_path(document_id).unlink(missing_ok=True)
+
+    @staticmethod
+    def _save_chunks(db: Session, document: Document, chunks: list[dict]) -> None:
+        document_id = str(document.id)
+        document_date = document.document_date.isoformat() if document.document_date else None
+        amendment_exists = exists().where(DocumentAmendment.document_id == document.id)
+        is_amendment = bool(db.scalar(select(amendment_exists)))
+        db.execute(delete(Chunk).where(Chunk.document_id == document_id))
+        db.execute(insert(Chunk), [
+            dict(chunk, document_id=document_id, document_date=document_date, amendant=is_amendment)
+            for chunk in chunks
+        ])
+
+    def _mark_failed(self, document_id: UUID, error_code: str) -> None:
+        with self.sessions.begin() as db:
+            document = db.get(Document, document_id, with_for_update=True)
+            if document is None or document.status not in INDEXABLE_STATUSES:
+                return
+            document.status = "failed"
+            document.error_code = error_code
+        logger.warning("Документ %s не прошёл обработку: %s", document_id, error_code)
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    engine = create_db_engine()
     if sys.argv[1:] == ["init"]:
-        initialize()
+        initialize_schema(engine)
     else:
-        listen()
+        indexer = DocumentIndexer(sessionmaker(engine))
+        consume(indexer.process_command)

@@ -6,12 +6,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PathsConfig:
-    """Пути к моделям и корпусу индексатора."""
+    """Пути к локальным моделям индексатора."""
 
-    RAW = Path(os.getenv("KB_ROOT", ROOT.parent / "storage" / "kb")) / "bootstrap"
-    CHUNKS = ROOT / "data" / "chunks"
-    EMBEDDINGS = ROOT / "data" / "embeddings"
-    MODELS = Path(os.getenv("INDEXER_MODELS_DIR", ROOT / "data" / "models"))
+    MODELS = Path(os.getenv("INDEXER_MODELS_DIR", ROOT.parent.parent / "storage" / "models"))
 
 
 class ModelsConfig:

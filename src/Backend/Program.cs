@@ -25,6 +25,7 @@ var kbConnection = config["KB_CONNECTION"] ?? new NpgsqlConnectionStringBuilder
     Password = config["KB_PASSWORD"] ?? throw new InvalidOperationException(MissingKbPassword)
 }.ConnectionString;
 services.AddDbContext<KbStore>(options => options.UseNpgsql(kbConnection));
+services.AddSingleton<KbFiles>();
 services.AddSingleton<PasswordHasher<Account>>();
 services.AddSingleton<CredentialRules>();
 services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(Auth.Configure);
@@ -54,7 +55,13 @@ foreach (var service in new[] { "intent-router", "reviewer", "template-managemen
         client.Timeout = TimeSpan.FromMinutes(10);
     });
 services.AddScoped<Documents>();
+services.AddHttpClient(KbController.PortalClient).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false,
+});
 services.AddHostedService<ReviewWorker>();
+services.AddHostedService<OutboxPublisher>();
 services.AddControllers().AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(
     new JsonStringEnumConverter(allowIntegerValues: false)));
 services.AddSwaggerGen();

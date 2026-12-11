@@ -1,5 +1,5 @@
 import logging
-import re
+from typing import TypedDict
 
 from docling_core.transforms.chunker.doc_chunk import DocChunk
 from docling_core.transforms.chunker.hybrid_chunker import HybridChunker
@@ -13,16 +13,16 @@ UNEXPECTED_CHUNK_TYPE = "Unexpected chunk type: {chunk_type}"
 
 logger = logging.getLogger(__name__)
 
-AMEDMENT_MARKERS: list[re.Pattern[str]] = [
-    re.compile(r"о\s+внесени\w*\s+изменени\w*", re.IGNORECASE),
-    re.compile(r"внесени\w*\s+изменени\w*", re.IGNORECASE),
-]
+
+class DocumentChunk(TypedDict):
+    text: str
+    chunk_index: int
+    headings: list[str]
+    page_numbers: list[int]
+
 
 class Chunker:
     """Разбивает DoclingDocument на чанки."""
-
-    HEAD_LENGTH: int = 2000
-
 
     def __init__(
         self,
@@ -33,44 +33,27 @@ class Chunker:
         self.chunker = HybridChunker(
             tokenizer=HuggingFaceTokenizer(tokenizer=tokenizer, max_tokens=max_tokens), merge_peers=True)
 
-
-    def chunk(
-        self,
-        doc: DoclingDocument,
-        document_id: str,
-    ) -> list[dict[str, object]]:
-        """Разбивает документ на чанки и возвращает их с метаданными."""
-        amendant = self._is_amendment(doc)
-        chunks = list(self.chunker.chunk(dl_doc=doc))
-
-        result: list[dict[str, object]] = []
-        for chunk_index, chunk in enumerate(chunks):
+    def chunk(self, document: DoclingDocument) -> list[DocumentChunk]:
+        """Возвращает текст, заголовки и страницы каждого фрагмента."""
+        chunks: list[DocumentChunk] = []
+        for chunk_index, chunk in enumerate(self.chunker.chunk(dl_doc=document)):
             if not isinstance(chunk, DocChunk):
                 raise TypeError(UNEXPECTED_CHUNK_TYPE.format(chunk_type=type(chunk).__name__))
 
-            result.append(
+            chunks.append(
                 {
                     "text": self.chunker.contextualize(chunk=chunk),
-                    "document_id": document_id,
                     "chunk_index": chunk_index,
-                    "amendant": amendant,
                     "headings": chunk.meta.headings or [],
                     "page_numbers": self._extract_page_numbers(chunk),
                 }
             )
 
-        logger.info("Document %s chunked into %d chunks, amendant=%s", document_id, len(result), amendant)
-        return result
+        logger.info("Document chunked into %d chunks", len(chunks))
+        return chunks
 
-
-    def _is_amendment(self, doc: DoclingDocument) -> bool:
-        """Определяет, является ли документ поправкой, по заголовку."""
-        raw_head = doc.export_to_text()[:self.HEAD_LENGTH]
-
-        return any(marker.search(raw_head) for marker in AMEDMENT_MARKERS)
-
-
-    def _extract_page_numbers(self, chunk: DocChunk) -> list[int]:
+    @staticmethod
+    def _extract_page_numbers(chunk: DocChunk) -> list[int]:
         """Собирает и сортирует уникальные номера страниц, к которым относится чанк."""
         page_numbers = {
             provenance.page_no
