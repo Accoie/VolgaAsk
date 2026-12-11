@@ -25,7 +25,10 @@ test = ["pytest>=8,<10"]
 
 [tool.setuptools]
 packages = ["database"]
-py-modules = ["chunker", "consumer", "converter", "encoder", "pipeline", "settings", "storage", "worker"]
+py-modules = [
+    "chunker", "consumer", "converter", "encoder", "instructions", "pipeline",
+    "schemas", "settings", "storage", "worker",
+]
 package-dir = { "" = "src" }
 
 [tool.pytest.ini_options]
