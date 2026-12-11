@@ -7,7 +7,7 @@ services:
       PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
     volumes:
       - ../../storage/templates:/storage/templates
-      - ../RagService/data/models:/models:ro
+      - ../../storage/models:/models:ro
       - model_cache:/root/.cache
     depends_on:
       kb-init:

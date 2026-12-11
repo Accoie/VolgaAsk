@@ -57,8 +57,9 @@ services:
       VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:?Set VOLGATECH_BASE_URL in .env}
       VOLGATECH_MODEL: ${VOLGATECH_MODEL:?Set VOLGATECH_MODEL in .env}
       VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:?Set VOLGATECH_API_KEY in .env}
+      LOCAL_MODELS_DIR: /models
     volumes:
-      - ./data/models:/app/data/models
+      - ../../storage/models:/models
       - model_cache:/root/.cache
     depends_on:
       pgvector:
@@ -71,7 +72,4 @@ volumes:
     external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}
   ollama_data:
     name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_ollama_data
-    external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}
-  model_cache:
-    name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_model_cache
     external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}

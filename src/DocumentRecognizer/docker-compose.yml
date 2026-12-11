@@ -13,7 +13,7 @@ services:
       VOLGATECH_RECOGNITION_MODEL: ${VOLGATECH_RECOGNITION_MODEL:?Set VOLGATECH_RECOGNITION_MODEL in .env}
       VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:?Set VOLGATECH_API_KEY in .env}
     volumes:
-      - ../RagService/data/models:/models:ro
+      - ../../storage/models:/models:ro
       - model_cache:/root/.cache
     depends_on:
       template-management:

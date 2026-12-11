@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 
@@ -6,7 +7,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 class PathsConfig:
     """Все пути к данным проекта."""
-    MODELS = PROJECT_ROOT / "data" / "models"
+    MODELS = Path(os.getenv("LOCAL_MODELS_DIR", PROJECT_ROOT.parent.parent / "storage" / "models"))
 
 
 class ModelsConfig:

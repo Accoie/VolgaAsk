@@ -11,3 +11,8 @@ include:
   - src/DocumentReview/docker-compose.yml
   - src/Backend/docker-compose.yml
   - src/Frontend/docker-compose.yml
+
+volumes:
+  model_cache:
+    name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_model_cache
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}

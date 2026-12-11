@@ -4,7 +4,7 @@
 
 Backend направляет запросы `/api/templates` в TemplateManagement. IntentRouter получает кандидатов через `POST /templates/search`. DocumentGenerator и DocumentRecognizer используют `TemplateSearch` из общего пакета. Поиск ранжирует опубликованные названия по косинусному расстоянию в pgvector и возвращает до пяти кандидатов. Полный опубликованный каталог доступен отдельно.
 
-При запуске TemplateManagement подготавливает схему каталога. Вектор создаётся в транзакции публикации и обновляется при изменении названия. Для запуска вне Docker задайте `TEMPLATE_DSN` и `TEMPLATE_STORAGE_ROOT`. Можно указать `TEMPLATE_EMBEDDING_MODEL_PATH` с локальной копией `deepvk/USER2-base`. При её отсутствии модель загружается через Hugging Face. DocumentGenerator должен использовать ту же БД и каталог файлов.
+При запуске TemplateManagement подготавливает схему каталога. Вектор создаётся в транзакции публикации и обновляется при изменении названия. В Docker модель `deepvk/USER2-base` доступна из общего каталога `storage/models/` в корне VolgaAsk. Для запуска вне Docker задайте `TEMPLATE_DSN`, `TEMPLATE_STORAGE_ROOT` и при необходимости `TEMPLATE_EMBEDDING_MODEL_PATH` с путём к `storage/models/deepvk--USER2-base`. При отсутствии локальной копии модель загружается через Hugging Face. DocumentGenerator должен использовать ту же БД и каталог файлов.
 
 Из корня репозитория запустите сервис командой `docker compose up -d --build template-management`. Для локальной проверки установите пакет и запустите тесты.
 

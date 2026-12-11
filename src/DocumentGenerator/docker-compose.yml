@@ -14,7 +14,7 @@ services:
       VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:?Set VOLGATECH_API_KEY in .env}
     volumes:
       - ../../storage/templates:/storage/templates:ro
-      - ../RagService/data/models:/models:ro
+      - ../../storage/models:/models:ro
       - model_cache:/root/.cache
     depends_on:
       template-management:
