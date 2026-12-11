@@ -17,6 +17,8 @@ from processing.retriever import Retriever
 
 logger = logging.getLogger(__name__)
 
+RAG_ANSWER_FAILED = "Не удалось получить ответ RAG. Проверьте доступность модели."
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -61,7 +63,7 @@ async def answer(request: Question):
         yield event("error", str(error))
     except Exception:
         logger.exception("Ошибка генерации ответа")
-        yield event("error", "Не удалось получить ответ RAG. Проверьте доступность модели.")
+        yield event("error", RAG_ANSWER_FAILED)
 
 
 @app.post("/chat")

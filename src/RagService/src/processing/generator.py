@@ -4,13 +4,15 @@ from typing import AsyncGenerator
 from pathlib import Path
 from llm.volgatech import VolgatechProvider
 
+PROMPT_NOT_FOUND = "Файл промпта не найден: {prompt_path}"
+
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 WORD_END = re.compile(r"\s+")
 LANGUAGE_ARTIFACT = re.compile(
     r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff\U00020000-\U000323af]"
     r"|[А-Яа-яЁё][A-Za-z]|[A-Za-z][А-Яа-яЁё]"
 )
-EMPTY_ANSWER = "Не удалось сформировать ответ. Попробуй уточнить вопрос."
+EMPTY_ANSWER = "Не удалось сформировать ответ. Пожалуйста, уточните вопрос."
 
 class Generator:
     def __init__(self, client: VolgatechProvider):
@@ -18,7 +20,7 @@ class Generator:
 
         prompt_path = PROMPTS_DIR / "prompt.txt"
         if not prompt_path.exists():
-            raise FileNotFoundError(f"Файл промпта не найден: {prompt_path}")
+            raise FileNotFoundError(PROMPT_NOT_FOUND.format(prompt_path=prompt_path))
         
         self.system_prompt_template = prompt_path.read_text(encoding="utf-8")
 
