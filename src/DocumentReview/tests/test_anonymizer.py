@@ -4,9 +4,10 @@ from unittest.mock import Mock
 import pytest
 from docx import Document
 
-from document_review.anonymizer import Anonymizer, validate_replacements
-from document_review.document_utils import extract_text
-from document_review.prompts import ANONYMIZATION_PROMPT
+from document_review.anonymization.anonymizer import Anonymizer
+from document_review.anonymization.replacements import validate_replacements
+from document_review.docx_input.text_extraction import extract_text
+from document_review.instructions.personal_data import PERSONAL_DATA_INSTRUCTION
 from document_review.schemas import AnonymizationError
 
 
@@ -101,7 +102,7 @@ def test_anonymize_replaces_free_text_and_preserves_surrounding_text(tmp_path, n
     assert extract_text(BytesIO(source.read_bytes())).paragraphs[0] == "Заявитель: Петров Пётр"
     assert Document(source).paragraphs[0].runs[1].bold
     model.request_json.assert_called_once()
-    assert model.request_json.call_args.args[0] == ANONYMIZATION_PROMPT
+    assert model.request_json.call_args.args[0] == PERSONAL_DATA_INSTRUCTION
 
 
 def test_anonymizer_explains_rejected_replacement_on_retry(applicant_docx, name_replacement):

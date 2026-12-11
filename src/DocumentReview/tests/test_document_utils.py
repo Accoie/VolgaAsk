@@ -1,7 +1,8 @@
 import pytest
 from docx import Document
 
-from document_review.document_utils import extract_text, load_document
+from document_review.docx_input.loading import load_document
+from document_review.docx_input.text_extraction import extract_text
 
 
 def test_load_document_reads_local_path_and_file_url(applicant_docx):

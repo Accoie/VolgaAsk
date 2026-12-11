@@ -2,8 +2,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from document_review.anonymization_checker import AnonymizationChecker
-from document_review.prompts import ANONYMIZATION_CHECK_PROMPT
+from document_review.anonymization.anonymization_checker import AnonymizationChecker
+from document_review.instructions.anonymization_check import ANONYMIZATION_CHECK_INSTRUCTION
 from llm.volgatech import VolgatechInvalidResponse
 
 
@@ -25,7 +25,7 @@ def test_checker_uses_model_verdict_for_paragraph_pairs(verdict):
     assert result.safe is (verdict == "safe")
     model.request_json.assert_called_once()
     prompt, pairs, _ = model.request_json.call_args.args
-    assert prompt == ANONYMIZATION_CHECK_PROMPT
+    assert prompt == ANONYMIZATION_CHECK_INSTRUCTION
     assert pairs == [{"original": original, "anonymized": copy}
                      for original, copy in zip(before, after, strict=True)]
 

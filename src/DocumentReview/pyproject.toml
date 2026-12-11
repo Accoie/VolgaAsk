@@ -16,5 +16,10 @@ test = ["pytest>=8,<10"]
 volgaask-review = "document_review.cli:main"
 
 [tool.setuptools]
-packages = ["document_review"]
+packages = [
+    "document_review",
+    "document_review.anonymization",
+    "document_review.docx_input",
+    "document_review.instructions",
+]
 package-dir = { document_review = "src" }

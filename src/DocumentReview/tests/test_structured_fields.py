@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from document_review.structured_fields import FIELD, field_replacement
+from document_review.anonymization.structured_fields import FIELD, field_replacement
 
 
 @pytest.mark.parametrize(("text", "expected_format"), [

@@ -3,7 +3,7 @@ from unittest.mock import Mock
 import pytest
 
 from document_review import DocumentReviewService
-from document_review.prompts import REVIEW_REQUEST
+from document_review.instructions.legal_and_accounting_review import REVIEW_REQUEST
 from document_review.schemas import ReviewError
 from llm.volgatech import VolgatechError
 

@@ -5,9 +5,9 @@ import pytest
 from docx import Document
 
 from document_review import DocumentReviewService
-from document_review.anonymization_checker import AnonymizationChecker
-from document_review.anonymizer import Anonymizer
-from document_review.document_utils import extract_text
+from document_review.anonymization.anonymization_checker import AnonymizationChecker
+from document_review.anonymization.anonymizer import Anonymizer
+from document_review.docx_input.text_extraction import extract_text
 from llm.volgatech import VolgatechProvider
 
 pytestmark = pytest.mark.skipif(

@@ -1,10 +1,6 @@
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from io import BytesIO
-from pathlib import Path
-from urllib.parse import urlsplit
-from urllib.request import url2pathname, urlopen
-from zipfile import BadZipFile, ZipFile
 
 from docx import Document
 from docx.document import Document as WordDocument
@@ -12,7 +8,6 @@ from docx.oxml.ns import qn
 from docx.oxml.xmlchemy import BaseOxmlElement
 from docx.parts.hdrftr import FooterPart, HeaderPart
 
-MAX_BYTES = 16 * 1024 * 1024
 COMPONENT_LABEL = "{urn:volgaask:component:v1}label"
 
 
@@ -24,18 +19,6 @@ class DocumentText:
 
     def format(self, paragraphs: list[str]) -> str:
         return "".join(separator + text for separator, text in zip(self.separators, paragraphs, strict=True))
-
-
-def load_document(source: str | Path) -> BytesIO:
-    """Читает и проверяет DOCX по ссылке или локальному пути."""
-    document_bytes = read_document_bytes(source)
-    if len(document_bytes) > MAX_BYTES:
-        raise ValueError("Размер документа превышает 16 МиБ.")
-
-    stream = BytesIO(document_bytes)
-    validate_archive_size(stream)
-    stream.seek(0)
-    return stream
 
 
 def extract_text(stream: BytesIO) -> DocumentText:
@@ -103,28 +86,3 @@ def paragraph_fragments(paragraph: BaseOxmlElement):
         else:
             text = "\n"
         yield text, node.get(COMPONENT_LABEL)
-
-
-def read_document_bytes(source: str | Path) -> bytes:
-    """Читает содержимое с ограничением на размер входных данных."""
-    url = urlsplit(str(source))
-    if url.scheme in {"http", "https"}:
-        with urlopen(str(source), timeout=30) as response:
-            return response.read(MAX_BYTES + 1)
-
-    if url.scheme == "file" and url.netloc not in {"", "localhost"}:
-        raise ValueError("Ожидается локальная ссылка file.")
-    path = Path(url2pathname(url.path)) if url.scheme == "file" else Path(source)
-    with path.open("rb") as stream:
-        return stream.read(MAX_BYTES + 1)
-
-
-def validate_archive_size(stream: BytesIO) -> None:
-    """Проверяет формат архива и размер распакованного DOCX."""
-    try:
-        with ZipFile(stream) as archive:
-            uncompressed_size = sum(entry.file_size for entry in archive.infolist())
-            if uncompressed_size > 4 * MAX_BYTES:
-                raise ValueError("Слишком большой распакованный документ.")
-    except BadZipFile:
-        raise ValueError("Файл не является DOCX.") from None

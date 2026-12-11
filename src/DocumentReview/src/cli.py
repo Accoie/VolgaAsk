@@ -1,7 +1,7 @@
 import argparse
 
 from .schemas import ReviewError
-from .service import DocumentReviewService
+from .document_review_service import DocumentReviewService
 
 
 def main() -> None:
