@@ -15,7 +15,7 @@ import logoutIcon from './assets/quit.png'
 const modes = [
   { value: 'auto', label: 'Автоматически', icon: '✦' },
   { value: 'question', label: 'Вопрос об университете', icon: '?' },
-  { value: 'document', label: 'Оформление документа', icon: '▤' },
+  { value: 'document', label: 'Оформление документа', icon: <span className="compose-document-icon" aria-hidden="true" /> },
 ]
 
 export function Workspace({ account, signedOut, signIn, themeToggle }: {

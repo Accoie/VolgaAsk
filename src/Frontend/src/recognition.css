@@ -119,8 +119,14 @@
 .review-fields { display: grid; gap: 10px; border: 0; margin: 0; padding: 0; min-width: 0; }
 .review-panel :is(input, select)[aria-invalid=true] { background: color-mix(in srgb, var(--inset), var(--document-delete) 9%); }
 .review-warnings { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: .86rem; }
-.staff-check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
-.staff-check input { width: 18px; height: 18px; accent-color: var(--action); }
+.staff-check {
+  display: flex;
+  justify-self: start;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.4;
+  cursor: pointer;
+}
 .review-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; align-items: start; }
 .copy-fields { display: grid; justify-items: start; gap: 4px; }
 .copy-fields button, .delete-application { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }

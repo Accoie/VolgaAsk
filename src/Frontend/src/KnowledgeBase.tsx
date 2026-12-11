@@ -184,7 +184,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
         </fieldset>}
         {error && <p role="alert">{error}</p>}
         <div className="actions"><button type="button" disabled={busy} onClick={() => dialog.current?.close()}>Отмена</button>
-          <button className="primary" disabled={busy}>Добавить в очередь</button></div>
+          <button className="primary" disabled={busy}>Добавить</button></div>
       </form>}
     </dialog>
     {tab === 'library' && libraryList}

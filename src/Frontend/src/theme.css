@@ -59,9 +59,7 @@
   --primary-action: #694f86;
   --primary-action-hover: #765a95;
   --user-message: var(--hover);
-  --user-message-border: var(--blue-border);
-  --assistant-message: var(--blue-soft);
-  --assistant-message-border: var(--line);
+  --checkbox-accent: var(--primary-action);
   --chat-scroll-thumb: #766389;
   --chat-scroll-hover: #a48fba;
   --document-row-hover: #cbb8eb19;
@@ -76,7 +74,7 @@
 
 [data-theme="dark"] header { background: var(--blue-soft) }
 [data-theme="dark"] .brand { color: inherit }
-[data-theme="dark"] .question { background: var(--user-message); color: #f5f5fb }
+[data-theme="dark"] .question { color: #f5f5fb }
 [data-theme="dark"] :is(button, .card, .management form, .document-card, dialog,
   .editor-toolbar, .component-panel) { background: var(--surface) }
 [data-theme="dark"] :is(nav button, .tools button, .mode-buttons button, .management-tabs button) {
@@ -98,7 +96,6 @@
 }
 [data-theme="dark"] .tools .management-link:hover:enabled { color: var(--blue) }
 [data-theme="dark"] .compose form { background: var(--surface); border-color: var(--line); box-shadow: 0 10px 28px #0006 }
-[data-theme="dark"] .compose form:focus-within { border-color: var(--blue) }
 [data-theme="dark"] .compose textarea { color: inherit }
 [data-theme="dark"] .compose textarea::placeholder,
 [data-theme="dark"] input::placeholder { color: var(--muted) }
@@ -106,7 +103,7 @@
 [data-theme="dark"] :is(.send, .primary):hover:enabled { background: var(--primary-action-hover) }
 [data-theme="dark"] :is(small, aside h2, .loading, .mode-buttons button, .component-panel p, .configure-field,
   .management-tabs button:not([aria-pressed="true"])) { color: var(--muted) }
-[data-theme="dark"] :is(label input, select, .kb-search, .template-editor input:not([type=checkbox])) {
+[data-theme="dark"] :is(label input:not([type=checkbox]), select, .kb-search, .template-editor input:not([type=checkbox])) {
   color: inherit;
   background: var(--surface);
   border-color: var(--line);
@@ -125,10 +122,6 @@
   border-bottom-color: var(--line);
   box-shadow: 0 4px 18px #0003;
 }
-[data-theme="dark"] .menu {
-  background: var(--blue-light);
-  color: var(--blue-hover);
-}
-[data-theme="dark"] .menu:is(:hover:enabled, [aria-expanded="true"]) { background: var(--history-selected); box-shadow: none }
-[data-theme="dark"] .profile-user, [data-theme="dark"] .theme-toggle { background: var(--surface) }
+[data-theme="dark"] .menu { background: transparent; color: var(--blue-hover) }
+[data-theme="dark"] .theme-toggle { background: var(--surface) }
 [data-theme="dark"] .avatar { box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--line) }

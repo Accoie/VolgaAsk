@@ -26,9 +26,7 @@
   --history-selected-text: #494078;
   --blue-border: #cecee6;
   --user-message: #e5e5f6;
-  --user-message-border: #cfcfe7;
-  --assistant-message: #fff;
-  --assistant-message-border: #d9d9e8;
+  --checkbox-accent: var(--blue);
   --chat-scroll-thumb: #a4a4c3;
   --chat-scroll-hover: #73739f;
   --line: #dce2e9;
@@ -72,11 +70,11 @@ header { height: 70px; flex-shrink: 0; display: flex; align-items: center; gap: 
 }
 .brand b { color: var(--blue); font-weight: inherit }
 em { color: var(--blue); font-style: normal }
-.menu { border: 0; font-size: 20px; background: #f3f5f8; padding: 5px 10px }
+.menu { font-size: 20px }
 .profile, .row { display: flex; gap: 14px; align-items: center }
 .header-user-controls { display: flex; align-items: center; gap: 12px; margin-left: auto }
 .profile { gap: 10px; font-size: 14px }
-.profile-user { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; border-radius: 12px; background: #f1f3f6 }
+.profile-user { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px }
 .profile .logout-button {
   display: grid;
   place-items: center;
@@ -193,6 +191,7 @@ nav button, .tools button { display: block; width: 100%; text-align: left; borde
 }
 .chat {
   --chat-scrollbar-width: 12px;
+  --compose-top-padding: 22px;
   position: relative;
   min-width: 0;
   flex: 1;
@@ -207,10 +206,9 @@ nav button, .tools button { display: block; width: 100%; text-align: left; borde
 .chat:has(.thread)::after {
   content: '';
   position: absolute;
-  inset: calc(100% - var(--compose-height) - 8px) var(--chat-scrollbar-width) 0;
+  inset: calc(100% - var(--compose-height) + var(--compose-top-padding)) var(--chat-scrollbar-width) 0;
   pointer-events: none;
   background: var(--page-background) var(--page-background-image) center / cover no-repeat fixed;
-  mask-image: linear-gradient(transparent, #000 30px);
 }
 .compose-area { grid-area: 2 / 1; position: relative; z-index: 1; overflow: hidden; pointer-events: none }
 .compose-area .compose { pointer-events: auto }
@@ -259,7 +257,6 @@ h1 { font-size: clamp(25px,3vw,38px); letter-spacing: -.045em; margin: 8px 0 24p
 .question {
   max-width: 85%;
   margin-left: auto;
-  border: 1px solid var(--user-message-border);
   border-radius: 17px 17px 4px 17px;
   background: var(--user-message);
   white-space: pre-wrap;
@@ -267,9 +264,7 @@ h1 { font-size: clamp(25px,3vw,38px); letter-spacing: -.045em; margin: 8px 0 24p
 .answer {
   max-width: 100%;
   margin-top: 12px;
-  border: 1px solid var(--assistant-message-border);
   border-radius: 4px 17px 17px 17px;
-  background: var(--assistant-message);
 }
 .answer:empty { display: none }
 .answer > p { margin: 0; white-space: pre-wrap }
@@ -296,27 +291,40 @@ h1 { font-size: clamp(25px,3vw,38px); letter-spacing: -.045em; margin: 8px 0 24p
 .markdown-text blockquote > :last-child { margin-block-end: 0 }
 .markdown-text pre { overflow-x: auto }
 .markdown-text em { color: inherit; font-style: italic }
-.compose { padding-bottom: clamp(18px,4vh,46px) }
+.compose { padding-top: var(--compose-top-padding); padding-bottom: clamp(18px,4vh,46px) }
 .compose form {
   display: grid;
   padding: 12px 14px;
   border: 1px solid #cdd7e4;
   border-radius: 24px;
   background: white;
-  box-shadow: 0 10px 28px #19253622;
 }
 .compose textarea { width: 100%; border: 0; outline: 0; resize: none; background: transparent; padding: 6px }
 .compose-controls { display: flex; justify-content: space-between; align-items: center }
 .mode-buttons { display: flex; gap: 4px; align-items: center }
-.mode-buttons button { width: 32px; height: 32px; padding: 0; border: 1px solid transparent; color: #52627a; font-size: 16px }
+.mode-buttons button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  color: #52627a;
+  font-size: 16px;
+}
 .mode-buttons button[aria-pressed="true"] { color: var(--blue); background: var(--blue-light); border-color: var(--blue-border) }
+.compose-document-icon {
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: url('./assets/compose-document.png') center / contain no-repeat;
+}
 .loading { display: flex; align-items: center; gap: 8px; color: #52627a; font-size: 14px; margin-block: 8px }
 .spinner { width: 16px; height: 16px; border: 2px solid var(--blue-border); border-top-color: var(--blue); border-radius: 50%; flex: none; animation: spin .75s linear infinite }
 @keyframes spin { to { transform: rotate(360deg) } }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none }
 }
-.compose form:focus-within { border-color: var(--blue) }
 .send, .primary { color: white; background: var(--blue); border: 0; font-weight: 600 }
 .send { display: grid; place-items: center; border-radius: 50%; width: 40px; height: 40px; padding: 0 }
 .send::before { width: 20px; height: 20px; transform: rotate(90deg) }
@@ -326,7 +334,16 @@ h1 { font-size: clamp(25px,3vw,38px); letter-spacing: -.045em; margin: 8px 0 24p
 .card { width: min(100%, 390px) }
 .card h1 { margin: 0 0 6px }
 label { display: grid; gap: 6px; font-size: 14px; font-weight: 550 }
-label input, select { min-width: 0; padding: 10px; border: 1px solid #ccd4df; border-radius: 8px; background: white }
+label input:not([type=checkbox]), select { min-width: 0; padding: 10px; border: 1px solid #ccd4df; border-radius: 8px; background: white }
+input[type=checkbox] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--checkbox-accent);
+  cursor: pointer;
+}
+input[type=checkbox]:disabled { cursor: default }
 [role=alert] { color: #9d323a }
 .management { flex: 1; padding: 28px max(18px,calc((100% - 760px)/2)); overflow-y: auto; scrollbar-gutter: stable }
 .management-title-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; margin: 20px 0 24px }
@@ -338,7 +355,6 @@ label input, select { min-width: 0; padding: 10px; border: 1px solid #ccd4df; bo
 .kb-upload h2 { margin: 0 }
 .kb-upload fieldset { display: grid; gap: 8px; max-height: 190px; overflow: auto; border: 1px solid var(--line); border-radius: 10px }
 .kb-upload label.kb-choice { display: flex; align-items: center; gap: 10px }
-.kb-upload .kb-choice input { width: auto; flex: none }
 .kb summary { cursor: pointer; padding: 10px 0; color: var(--blue) }
 .kb [aria-pressed="true"] { background: var(--blue-light); color: var(--blue) }
 .kb-search { width: 100%; margin-top: 16px; padding: 10px 12px; border: 1px solid #ccd4df; border-radius: 8px; background: white }
@@ -494,13 +510,10 @@ input, textarea, select { transition: border-color .16s ease, box-shadow .16s ea
   padding: 0;
   border: 0;
   border-radius: 12px;
-  background: linear-gradient(145deg, #fff, var(--blue-soft));
+  background: transparent;
   color: var(--blue);
 }
-.menu:is(:hover:enabled, [aria-expanded="true"]) { background: var(--blue-light); box-shadow: none }
-.profile-user {
-  background: linear-gradient(135deg, #f7f9fc, #f0f3f8);
-}
+.menu:hover:enabled { background: var(--history-hover); box-shadow: none }
 .avatar { box-shadow: 0 0 0 3px #fff, 0 0 0 4px var(--blue-border) }
 .theme-toggle {
   border: 0;
