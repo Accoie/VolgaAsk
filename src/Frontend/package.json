@@ -10,7 +10,8 @@
   "dependencies": {
     "docx-preview": "^0.3.7",
     "react": "19.1.2",
-    "react-dom": "19.1.2"
+    "react-dom": "19.1.2",
+    "react-markdown": "^10.1.0"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",
