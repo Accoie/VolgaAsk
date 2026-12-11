@@ -46,10 +46,6 @@ class RecognitionResult(BaseModel):
     notice: str = ""
 
 
-class TemplateSelection(BaseModel):
-    template_id: str | None
-
-
 class FieldEvidence(BaseModel):
     key: str
     value: StrictStr | StrictInt

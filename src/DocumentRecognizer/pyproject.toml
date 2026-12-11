@@ -16,5 +16,10 @@ dependencies = [
 test = ["pytest>=8,<10"]
 
 [tool.setuptools]
-packages = ["document_recognizer"]
+packages = [
+    "document_recognizer",
+    "document_recognizer.ocr",
+    "document_recognizer.field_extraction",
+    "document_recognizer.instructions",
+]
 package-dir = {document_recognizer = "src"}

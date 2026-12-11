@@ -2,17 +2,22 @@ from unittest.mock import Mock
 
 import pytest
 from template_management.template_models import FieldConstraints, FieldType, TemplateField
+from template_management.template_search.search import TemplateCandidate
 from llm.volgatech import VolgatechError
 
-from document_recognizer import service
+from document_recognizer import document_recognizer
 from document_recognizer.schemas import Confirmation, ExtractionRequest, PublishedTemplate, TextBlock
-from document_recognizer.service import DocumentRecognizer, supported_values, validate_fields
+from document_recognizer.document_recognizer import DocumentRecognizer
+from document_recognizer.field_extraction.evidence import extract_verified_values
+from document_recognizer.field_extraction.validation import validate_fields
 
 
 @pytest.fixture
 def template(monkeypatch):
     published = PublishedTemplate(id="sample", revision=3, title="Заявление")
-    monkeypatch.setattr(service, "published_templates", lambda: [published])
+    monkeypatch.setattr(document_recognizer, "published_templates", lambda: [published])
+    candidate = TemplateCandidate(**published.model_dump(), description="", aliases=[])
+    monkeypatch.setattr(document_recognizer.TemplateSearch, "search", Mock(return_value=[candidate]))
     return published
 
 
@@ -23,14 +28,14 @@ def fields(monkeypatch):
         TemplateField(key="year", type=FieldType.INTEGER, constraints=FieldConstraints(min=1, max=6)),
         TemplateField(key="comment", type=FieldType.STRING, required=False),
     ]
-    monkeypatch.setattr(service, "load_template", lambda template_id, revision: ("Заявление", definitions))
+    monkeypatch.setattr(document_recognizer, "load_template", lambda template_id, revision: ("Заявление", definitions))
     return definitions
 
 
 def test_recognizes_fields_of_published_revision(monkeypatch, template, fields):
     # Arrange
     block = TextBlock(text="Г-11 2 курс", confidence=0.95, corners=[(0, 0), (30, 0), (30, 20), (0, 20)])
-    monkeypatch.setattr(service, "recognize_lines", lambda _: [block])
+    monkeypatch.setattr(document_recognizer, "recognize_lines", lambda _: [block])
     model = Mock()
     model.request_json.side_effect = [
         {"template_id": "sample"},
@@ -50,19 +55,26 @@ def test_recognizes_fields_of_published_revision(monkeypatch, template, fields):
     assert model.request_json.call_count == 2
 
 
-def test_unknown_template_leaves_catalog_for_manual_selection(monkeypatch, template):
+@pytest.mark.parametrize("selected_id", ["manual_only", None])
+def test_rejected_candidates_leave_full_catalog_for_manual_selection(monkeypatch, template, selected_id):
     # Arrange
-    monkeypatch.setattr(service, "recognize_lines", lambda _: [TextBlock(text="Бланк", confidence=0.8, corners=[])])
+    monkeypatch.setattr(document_recognizer, "recognize_lines", lambda _: [TextBlock(text="Бланк", confidence=0.8, corners=[])])
+    manual_template = PublishedTemplate(id="manual_only", revision=1, title="Другой шаблон")
+    monkeypatch.setattr(document_recognizer, "published_templates", lambda: [template, manual_template])
     model = Mock()
-    model.request_json.return_value = {"template_id": "deleted"}
+    model.request_json.return_value = {"template_id": selected_id}
 
     # Act
     result = DocumentRecognizer(model).recognize(b"photo")
 
     # Assert
     assert result.extracted is None
-    assert result.templates == [template]
+    assert result.templates == [template, manual_template]
     model.request_json.assert_called_once()
+    _, context, schema = model.request_json.call_args.args
+    assert context == [[{"id": template.id, "title": template.title}], "Бланк"]
+    assert schema["properties"]["template_id"]["enum"] == [template.id, None]
+    document_recognizer.TemplateSearch.search.assert_called_once_with("Бланк")
 
 
 def test_employee_template_replaces_initial_choice_using_original_ocr(monkeypatch):
@@ -72,13 +84,15 @@ def test_employee_template_replaces_initial_choice_using_original_ocr(monkeypatc
     text = "Прошу оказать материальную помощь в связи с оформлением социальной стипендии."
     block = TextBlock(text=text, confidence=0.9, corners=[])
     ocr = Mock(return_value=[block])
-    monkeypatch.setattr(service, "recognize_lines", ocr)
-    monkeypatch.setattr(service, "published_templates", lambda: [initial, chosen])
+    monkeypatch.setattr(document_recognizer, "recognize_lines", ocr)
+    monkeypatch.setattr(document_recognizer, "published_templates", lambda: [initial, chosen])
+    candidate = TemplateCandidate(**initial.model_dump(), description="", aliases=[])
+    monkeypatch.setattr(document_recognizer.TemplateSearch, "search", Mock(return_value=[candidate]))
     definitions = {
         (initial.id, initial.revision): (initial.title, [TemplateField(key="scholarship_type", type=FieldType.STRING)]),
         (chosen.id, chosen.revision): (chosen.title, [TemplateField(key="reason", type=FieldType.STRING)]),
     }
-    monkeypatch.setattr(service, "load_template", lambda template_id, revision: definitions[template_id, revision])
+    monkeypatch.setattr(document_recognizer, "load_template", lambda template_id, revision: definitions[template_id, revision])
     model = Mock()
     model.request_json.side_effect = [
         {"template_id": initial.id}, {"items": []},
@@ -96,7 +110,7 @@ def test_employee_template_replaces_initial_choice_using_original_ocr(monkeypatc
     assert (corrected.template_id, corrected.revision) == (chosen.id, chosen.revision)
     assert corrected.values == {"reason": "оформлением социальной стипендии"}
     prompt, context, _ = model.request_json.call_args.args
-    assert prompt == service.EXTRACT_FIELDS
+    assert prompt == document_recognizer.FIELD_EXTRACTION_INSTRUCTION
     schema, ocr_text = context
     assert schema["template_title"] == chosen.title and ocr_text == text
     assert model.request_json.call_count == 3
@@ -120,7 +134,7 @@ def test_manual_selection_still_opens_fields_when_model_is_unavailable(fields):
 
 def test_empty_photo_allows_manual_entry_without_llm(monkeypatch, template):
     # Arrange
-    monkeypatch.setattr(service, "recognize_lines", lambda _: [])
+    monkeypatch.setattr(document_recognizer, "recognize_lines", lambda _: [])
     model = Mock()
 
     # Act
@@ -143,7 +157,7 @@ def test_rejects_unconfirmed_or_conflicting_extractions(fields):
     ]}
 
     # Act
-    values, sources = supported_values(reply, fields, "Г-11 или Г-12")
+    values, sources = extract_verified_values(reply, fields, "Г-11 или Г-12")
 
     # Assert
     assert values == {"group": None}
@@ -160,7 +174,7 @@ def test_extracts_only_choices_listed_in_template():
     ]}
 
     # Act
-    values, sources = supported_values(reply, fields, "Доставка курьером\nДа\nЗаберу сам")
+    values, sources = extract_verified_values(reply, fields, "Доставка курьером\nДа\nЗаберу сам")
 
     # Assert
     assert values == {"delivery": "Самовывоз"}
@@ -174,7 +188,7 @@ def test_accepts_text_from_adjacent_ocr_lines(fields):
     reply = {"items": [{"key": "comment", "value": value, "evidence": "Обоснование: " + value}]}
 
     # Act
-    values, sources = supported_values(reply, fields, text)
+    values, sources = extract_verified_values(reply, fields, text)
 
     # Assert
     assert values == {"comment": value}
@@ -188,7 +202,7 @@ def test_rejects_proposal_that_skips_words_between_ocr_lines(fields):
     reply = {"items": [{"key": "comment", "value": value, "evidence": text}]}
 
     # Act
-    values, sources = supported_values(reply, fields, text)
+    values, sources = extract_verified_values(reply, fields, text)
 
     # Assert
     assert values == {}
@@ -201,7 +215,7 @@ def test_locates_repeated_value_using_its_evidence(fields):
     reply = {"items": [{"key": "year", "value": 2, "evidence": "Учебный курс: 2"}]}
 
     # Act
-    values, sources = supported_values(reply, fields, text)
+    values, sources = extract_verified_values(reply, fields, text)
 
     # Assert
     assert values == {"year": 2}

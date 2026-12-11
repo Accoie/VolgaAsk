@@ -1,46 +1,13 @@
 import os
 from functools import cache
-from io import BytesIO
-from threading import Lock
 
-from PIL import Image, ImageOps, UnidentifiedImageError
 from rapidocr import RapidOCR
 
-from .schemas import TextBlock
-
-MAX_IMAGE_BYTES = 12 * 1024 * 1024
-MAX_IMAGE_PIXELS = 24_000_000
 CYRILLIC_LINE_HEIGHT = 48
 CYRILLIC_MIN_WIDTH = 640
 CYRILLIC_WIDTH_FACTOR = 2.0
 RELIABLE_LINE_SCORE = 0.90
 MIN_ROTATION_GAIN = 0.05
-_engine_lock = Lock()
-
-
-def recognize_lines(content: bytes) -> list[TextBlock]:
-    """Распознаёт строки и их положение на фотографии с учётом ориентации камеры."""
-    with _engine_lock:
-        image = open_photo(content)
-        result = load_engine()(image)
-    if not result.txts:
-        return []
-    return [
-        TextBlock(text=text, confidence=float(score), corners=box.astype(int).tolist())
-        for text, score, box in zip(result.txts, result.scores, result.boxes, strict=True)
-        if text.strip()
-    ]
-
-
-def open_photo(content: bytes) -> Image.Image:
-    """Проверяет формат и разрешение до декодирования изображения."""
-    try:
-        with Image.open(BytesIO(content), formats=("JPEG", "PNG")) as photo:
-            if photo.width * photo.height > MAX_IMAGE_PIXELS:
-                raise ValueError("Разрешение фотографии превышает 24 мегапикселя.")
-            return ImageOps.exif_transpose(photo).convert("RGB")
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
-        raise ValueError("Не удалось прочитать фотографию. Выберите исправный JPEG или PNG.") from error
 
 
 @cache
