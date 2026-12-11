@@ -1,0 +1,42 @@
+import os
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+import storage
+import worker
+from database.schema import initialize_schema
+
+
+@pytest.fixture
+def database(tmp_path, monkeypatch):
+    database_url = os.getenv("TEST_KB_DATABASE_URL")
+    if not database_url:
+        pytest.skip("Set TEST_KB_DATABASE_URL for PostgreSQL integration tests.")
+    schema = f"processing_test_{uuid4().hex}"
+    admin = create_engine(database_url)
+    with admin.begin() as connection:
+        connection.exec_driver_sql("CREATE EXTENSION IF NOT EXISTS vector")
+        connection.exec_driver_sql(f"CREATE SCHEMA {schema}")
+    engine = create_engine(database_url, connect_args={"options": f"-c search_path={schema},public"})
+    monkeypatch.setattr(storage, "KB_ROOT", tmp_path)
+    try:
+        yield engine, schema
+    finally:
+        engine.dispose()
+        with admin.begin() as connection:
+            connection.exec_driver_sql(f"DROP SCHEMA {schema} CASCADE")
+        admin.dispose()
+
+
+@pytest.fixture
+def initialized_database(database):
+    initialize_schema(database[0])
+    return database
+
+
+@pytest.fixture
+def indexer(initialized_database):
+    return worker.DocumentIndexer(sessionmaker(initialized_database[0]))
