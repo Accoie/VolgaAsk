@@ -12,7 +12,7 @@ from sqlalchemy.exc import DBAPIError
 import worker
 from consumer import ProcessingCommand
 from database.models import Chunk, Document, DocumentAmendment
-from pipeline import DocumentFailure, process_pdf
+from pipeline import DocumentError, DocumentFailure, process_pdf
 from storage import original_path
 
 PDF = b"%PDF-1.7\nSynthetic integration fixture"
@@ -36,9 +36,12 @@ def test_pipeline_rejects_non_pdf(tmp_path):
     pdf = tmp_path / "not-a-pdf.pdf"
     pdf.write_bytes(b"Not a PDF")
 
-    # Act & Assert
-    with pytest.raises(DocumentFailure, match="invalid_pdf"):
+    # Act
+    with pytest.raises(DocumentFailure, match="invalid_pdf") as failure:
         process_pdf(pdf)
+
+    # Assert
+    assert failure.value.code is DocumentError.INVALID_PDF
 
 
 def test_publish_is_idempotent_and_preserves_employee_metadata(indexer, monkeypatch):
@@ -159,7 +162,7 @@ def test_indexing_cannot_restore_document_marked_for_deletion_during_processing(
 def test_pipeline_error_is_persisted_and_duplicate_delivery_does_not_retry_it(indexer, monkeypatch):
     # Arrange
     command = register_pdf(indexer)
-    pipeline = Mock(side_effect=DocumentFailure("checker_unavailable"))
+    pipeline = Mock(side_effect=DocumentFailure(DocumentError.CHECKER_UNAVAILABLE))
     monkeypatch.setattr(worker, "process_pdf", pipeline)
 
     # Act

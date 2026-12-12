@@ -9,11 +9,10 @@ from consumer import ProcessingCommand, consume
 from database.connection import create_db_engine
 from database.models import Chunk, Document, DocumentAmendment
 from database.schema import initialize_schema
-from pipeline import DocumentFailure, process_pdf
+from pipeline import DocumentError, DocumentFailure, process_pdf
 from storage import original_path, resolve_pdf_path
 
 INDEXABLE_STATUSES = {"queued", "indexing"}
-INDEX_FAILED = "index_failed"
 logger = logging.getLogger(__name__)
 
 
@@ -39,11 +38,11 @@ class DocumentIndexer:
             path = resolve_pdf_path(document_id, file_path)
             chunks, ocr_applied = process_pdf(path)
         except DocumentFailure as error:
-            self._mark_failed(document_id, str(error))
+            self._mark_failed(document_id, error.code)
             return
         except Exception:
             logger.exception("Не удалось обработать PDF документа %s", document_id)
-            self._mark_failed(document_id, INDEX_FAILED)
+            self._mark_failed(document_id, DocumentError.INDEX_FAILED)
             return
 
         with self.sessions.begin() as db:
@@ -78,13 +77,13 @@ class DocumentIndexer:
             for chunk in chunks
         ])
 
-    def _mark_failed(self, document_id: UUID, error_code: str) -> None:
+    def _mark_failed(self, document_id: UUID, error_code: DocumentError) -> None:
         with self.sessions.begin() as db:
             document = db.get(Document, document_id, with_for_update=True)
             if document is None or document.status not in INDEXABLE_STATUSES:
                 return
             document.status = "failed"
-            document.error_code = error_code
+            document.error_code = error_code.value
         logger.warning("Документ %s не прошёл обработку: %s", document_id, error_code)
 
 
