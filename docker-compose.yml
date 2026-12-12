@@ -1,7 +1,6 @@
 name: volgaask
 
 include:
-  - infra/rabbitmq/docker-compose.yml
   - src/RagService/docker-compose.yml
   - src/DocumentIndexer/docker-compose.yml
   - src/DocumentActualizer/docker-compose.yml
@@ -13,7 +12,27 @@ include:
   - src/Backend/docker-compose.yml
   - src/Frontend/docker-compose.yml
 
+services:
+  rabbitmq:
+    image: rabbitmq:4.2-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
 volumes:
   model_cache:
     name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_model_cache
     external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}
+  rabbitmq_data:
+    name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_rabbitmq_data
