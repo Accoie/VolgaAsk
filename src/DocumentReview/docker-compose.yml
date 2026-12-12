@@ -9,7 +9,6 @@ services:
         required: false
     environment:
       VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:?Set VOLGATECH_BASE_URL in .env}
-      VOLGATECH_DOCUMENT_MODEL: ${VOLGATECH_DOCUMENT_MODEL:?Set VOLGATECH_DOCUMENT_MODEL in .env}
       VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:?Set VOLGATECH_API_KEY in .env}
       GIGACHAT_CA_BUNDLE: /app/certs/gigachat-ca.pem
     volumes:

@@ -5,10 +5,7 @@ import pytest
 from docx import Document
 
 from document_review import DocumentReviewService
-from document_review.anonymization.anonymization_checker import AnonymizationChecker
-from document_review.anonymization.anonymizer import Anonymizer
 from document_review.docx_input.text_extraction import extract_text
-from llm.volgatech import VolgatechProvider
 
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_DOCUMENT_REVIEW_LIVE") != "1",
@@ -27,23 +24,20 @@ def synthetic_application(tmp_path):
     return path
 
 
-def test_deepseek_replaces_name_and_preserves_amount(synthetic_application):
+def test_qwen_replaces_name_and_preserves_amount(synthetic_application):
     # Arrange
     original = synthetic_application.read_bytes()
-    model = VolgatechProvider.for_documents(think=False, structured_output=True)
-    anonymizer = Anonymizer(model)
+    anonymizer = DocumentReviewService().anonymizer
 
     # Act
     before = extract_text(BytesIO(original)).paragraphs
     after = anonymizer.anonymize(before)
-    result = AnonymizationChecker(model).check(before, after)
 
     # Assert
     assert after[0].startswith("Заявитель: ")
     assert all(part not in after[0] for part in ("Озерцов", "Платон", "Ильич"))
     assert after[1].startswith("ИНН: ") and after[1] != before[1]
     assert after[2] == before[2]
-    assert result.safe
 
 
 def test_live_review_returns_gigachat_report(synthetic_application):

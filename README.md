@@ -54,7 +54,7 @@ docker compose -f docker-compose.yml -f compose.cpu.yml up -d --build
 
 Исходники каждого Python-модуля лежат в его папке `src/`. Общие интерфейсы и провайдеры Волгатеха, Ollama и GigaChat находятся в `src/llm/src/`. Для запуска Python-сервисов вне Docker установите этот пакет в их окружение командой `python -m pip install -e ./src/llm` из корня проекта. Для локального запуска IntentRouter установите пакеты командой `python -m pip install -e ./src/llm -e "./src/IntentRouter[test]" --config-settings editable_mode=strict`. Запустите `python -m uvicorn intent_router.runtime:app --port 8001` и задайте адреса сервисов в `GENERATOR_URL` для DocumentGenerator и в `TEMPLATE_MANAGEMENT_URL` для TemplateManagement. В Docker Compose IntentRouter запускается отдельным сервисом `intent-router`.
 
-DocumentReview и DocumentIndexer используют модель Волгатеха из `VOLGATECH_DOCUMENT_MODEL`. При обезличивании API Волгатеха получает исходные абзацы DOCX, при повторной проверке — исходные и обработанные абзацы. Индексатор отправляет выборку текста для оценки качества распознавания. OCR PDF выполняется локально.
+DocumentReview использует `qwen3.5:27b` через API Волгатеха для подбора замен в тексте DOCX. В GigaChat передаётся только обезличенный текст с явного разрешения пользователя. DocumentIndexer использует `VOLGATECH_DOCUMENT_MODEL` для оценки качества распознанного текста по выборке. OCR PDF выполняется локально.
 
 ## Возможности
 
