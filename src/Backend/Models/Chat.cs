@@ -56,8 +56,6 @@ public sealed class Turn
         }
     }
 
-    public void SetReport(string report) => Report = report;
-
     public Turn(Guid chatId, string question, string answer)
     {
         ChatId = chatId;

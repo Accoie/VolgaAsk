@@ -1,12 +1,14 @@
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 from docx import Document
 
 from document_review import DocumentReviewService
+from document_review import document_review_service
 from document_review.instructions.legal_and_accounting_review import REVIEW_REQUEST
 from document_review.schemas import AnonymizationError, ReviewError
-from llm.volgatech import VolgatechError
+from llm.volgatech import VolgatechError, VolgatechTimeout
 
 
 @pytest.fixture
@@ -99,4 +101,37 @@ def test_review_blocks_when_anonymization_model_fails(service, applicant_docx):
         service.review(applicant_docx, allow_external=True)
 
     # Assert
+    service.gateway.generate.assert_not_called()
+
+
+def test_missing_stored_document_returns_failure_without_calling_models(service, tmp_path, monkeypatch):
+    # Arrange
+    monkeypatch.setattr(document_review_service, "STORAGE_ROOT", tmp_path)
+
+    # Act
+    status, report = service.review_stored_document(uuid4(), uuid4(), allow_external=True)
+
+    # Assert
+    assert (status, report) == ("failed", "Документ не найден.")
+    service.model.request_json.assert_not_called()
+    service.gateway.generate.assert_not_called()
+
+
+def test_stored_review_stops_after_repeated_model_timeouts(service, applicant_docx, tmp_path, monkeypatch):
+    # Arrange
+    chat_id, file_id = uuid4(), uuid4()
+    chat_folder = tmp_path / str(chat_id)
+    chat_folder.mkdir()
+    applicant_docx.rename(chat_folder / f"{file_id}.docx")
+    monkeypatch.setattr(document_review_service, "STORAGE_ROOT", tmp_path)
+    monkeypatch.setattr(document_review_service, "sleep", Mock())
+    service.model.request_json.side_effect = VolgatechTimeout("Истекло время ожидания модели.")
+
+    # Act
+    status, report = service.review_stored_document(chat_id, file_id, allow_external=True)
+
+    # Assert
+    assert status == "failed"
+    assert "Документ доступен для скачивания" in report
+    assert service.model.request_json.call_count == 3
     service.gateway.generate.assert_not_called()

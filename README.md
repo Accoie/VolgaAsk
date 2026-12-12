@@ -25,7 +25,7 @@
 | `src/DocumentReview/` | Проверка и анализ готовых документов |
 | `src/DocumentRecognizer/` | Распознавание фотографий заявлений по опубликованным шаблонам |
 
-Сервисы запускаются через Docker Compose из корня репозитория. Корневой `docker-compose.yml` определяет RabbitMQ и подключает конфигурации приложений из `src/`.
+Сервисы запускаются через Docker Compose из корня репозитория. Корневой `docker-compose.yml` определяет RabbitMQ и подключает конфигурации приложений из `src/`. Очередь `document_processing` обрабатывает индексацию и удаление PDF базы знаний. DocumentReview получает задания из `document_review`, а Backend сохраняет отчёты из `document_review_results`.
 
 Правила разработки и рефакторинга описаны в [AGENTS.md](AGENTS.md).
 

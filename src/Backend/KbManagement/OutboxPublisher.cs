@@ -4,7 +4,7 @@ using RabbitMQ.Client;
 
 namespace VolgaAsk;
 
-public sealed class OutboxPublisher(IServiceScopeFactory scopes, IConfiguration configuration, KbFiles files,
+public sealed class OutboxPublisher(IServiceScopeFactory scopes, ConnectionFactory broker, KbFiles files,
     ILogger<OutboxPublisher> logger) : BackgroundService
 {
     private const string QueueName = "document_processing";
@@ -21,7 +21,7 @@ public sealed class OutboxPublisher(IServiceScopeFactory scopes, IConfiguration 
         using var timer = new PeriodicTimer(PollInterval);
         do
         {
-            try { await PublishBatch(stoppingToken); }
+            try { await Task.WhenAll(PublishIndexingBatch(stoppingToken), PublishReviewBatch(stoppingToken)); }
             catch (Exception error) when (!stoppingToken.IsCancellationRequested)
             {
                 logger.LogWarning(error, "Публикация команд обработки отложена до следующего опроса");
@@ -40,24 +40,15 @@ public sealed class OutboxPublisher(IServiceScopeFactory scopes, IConfiguration 
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    private async Task PublishBatch(CancellationToken ct)
+    private async Task PublishIndexingBatch(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<KbStore>();
         if (!await store.Outbox.AnyAsync(message => message.PublishedAt == null, ct)) return;
 
-        var factory = new ConnectionFactory
-        {
-            HostName = configuration["RABBITMQ_HOST"] ?? "rabbitmq",
-            Port = configuration.GetValue("RABBITMQ_PORT", 5672),
-            UserName = configuration["RABBITMQ_USER"] ?? throw new InvalidOperationException("Set RABBITMQ_USER."),
-            Password = configuration["RABBITMQ_PASSWORD"] ?? throw new InvalidOperationException("Set RABBITMQ_PASSWORD."),
-            RequestedConnectionTimeout = BrokerTimeout,
-            AutomaticRecoveryEnabled = false
-        };
         using var connect = CancellationTokenSource.CreateLinkedTokenSource(ct);
         connect.CancelAfter(BrokerTimeout);
-        await using var connection = await factory.CreateConnectionAsync(connect.Token);
+        await using var connection = await broker.CreateConnectionAsync(connect.Token);
         await using var channel = await connection.CreateChannelAsync(new CreateChannelOptions(
             publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true), connect.Token);
         await channel.QueueDeclareAsync(QueueName, durable: true, exclusive: false, autoDelete: false,
@@ -68,10 +59,10 @@ public sealed class OutboxPublisher(IServiceScopeFactory scopes, IConfiguration 
             }, cancellationToken: connect.Token);
 
         for (var index = 0; index < BatchSize; index++)
-            if (!await PublishNext(store, channel, ct)) break;
+            if (!await PublishNextIndexingCommand(store, channel, ct)) break;
     }
 
-    private static async Task<bool> PublishNext(KbStore store, IChannel channel, CancellationToken ct)
+    private static async Task<bool> PublishNextIndexingCommand(KbStore store, IChannel channel, CancellationToken ct)
     {
         await using var transaction = await store.Database.BeginTransactionAsync(ct);
         var pendingIds = await store.Database.SqlQuery<Guid>($"""
@@ -87,15 +78,7 @@ public sealed class OutboxPublisher(IServiceScopeFactory scopes, IConfiguration 
             document_id = message.DocumentId,
             file_path = message.MessageType == OutboxMessage.IndexDocument ? KbFiles.RelativePath(message.DocumentId) : null,
         });
-        var properties = new BasicProperties
-        {
-            Persistent = true,
-            ContentType = "application/json",
-            MessageId = message.MessageId.ToString("D"),
-        };
-        using var confirmation = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        confirmation.CancelAfter(BrokerTimeout);
-        await channel.BasicPublishAsync("", QueueName, mandatory: true, properties, body, confirmation.Token);
+        await PublishConfirmed(channel, QueueName, message.MessageId, body, ct);
         message.PublishedAt = DateTime.UtcNow;
         await store.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -103,11 +86,66 @@ public sealed class OutboxPublisher(IServiceScopeFactory scopes, IConfiguration 
         return true;
     }
 
+    private async Task PublishReviewBatch(CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+        if (!await db.ReviewOutbox.AnyAsync(message => message.PublishedAt == null, ct)) return;
+
+        using var connect = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        connect.CancelAfter(BrokerTimeout);
+        await using var connection = await broker.CreateConnectionAsync(connect.Token);
+        await using var channel = await connection.CreateChannelAsync(new CreateChannelOptions(
+            publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true), connect.Token);
+        await ReviewCommand.DeclareQueue(channel, connect.Token);
+
+        for (var index = 0; index < BatchSize; index++)
+            if (!await PublishNextReviewCommand(db, channel, ct)) break;
+    }
+
+    private static async Task<bool> PublishNextReviewCommand(AppDb db, IChannel channel, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var commands = await db.ReviewOutbox.FromSqlRaw("""
+            SELECT * FROM document_review_outbox WHERE published_at IS NULL
+            ORDER BY created_at, turn_id LIMIT 1 FOR UPDATE SKIP LOCKED
+            """).ToListAsync(ct);
+        if (commands.Count == 0) return false;
+
+        var message = commands[0];
+        var command = new ReviewCommand(message.MessageId, ReviewCommand.ReviewDocument,
+            message.TurnId, message.ChatId, message.FileId);
+        await PublishConfirmed(channel, ReviewCommand.QueueName, message.MessageId,
+            JsonSerializer.SerializeToUtf8Bytes(command), ct);
+        message.PublishedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        db.ChangeTracker.Clear();
+        return true;
+    }
+
+    private static async Task PublishConfirmed(IChannel channel, string queue, Guid messageId, byte[] body,
+        CancellationToken ct)
+    {
+        var properties = new BasicProperties
+        {
+            Persistent = true,
+            ContentType = "application/json",
+            MessageId = messageId.ToString("D"),
+        };
+        using var confirmation = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        confirmation.CancelAfter(BrokerTimeout);
+        await channel.BasicPublishAsync("", queue, mandatory: true, properties, body, confirmation.Token);
+    }
+
     private async Task Cleanup(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<KbStore>();
         var cutoff = DateTime.UtcNow - PublishedRetention;
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+        await db.ReviewOutbox.Where(message => message.PublishedAt < cutoff && message.Turn.Report != string.Empty)
+            .ExecuteDeleteAsync(ct);
         await store.Outbox.Where(message => message.PublishedAt < cutoff).ExecuteDeleteAsync(ct);
 
         foreach (var id in files.OldOriginals(DateTime.UtcNow - CleanupInterval))

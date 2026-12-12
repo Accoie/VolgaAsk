@@ -17,7 +17,8 @@ Person(admin, "Администратор", "Управляет аккаунта
 System_Boundary(volgaask, "VolgaAsk") {
     Container(frontend, "Frontend", "React, TypeScript, Nginx", "Веб-интерфейс чатов, документов и заявлений")
     Container(backend, "Backend", "C#, ASP.NET Core", "API, авторизация, чаты, координация сервисов и сохранение заявлений")
-    ContainerDb(appdb, "Application DB", "PostgreSQL 17 (volgaask)", "Пользователи, роли, чаты, черновики, отчёты, заявления (JSONB)")
+    ContainerDb(appdb, "Application DB", "PostgreSQL 17 (volgaask)", "Пользователи, чаты, черновики, отчёты, заявления и outbox проверок")
+    Container(broker, "RabbitMQ", "AMQP", "Очереди document_processing, document_review и document_review_results")
     Container(rag, "RagService", "Python, FastAPI", "Векторный поиск, реранжирование, справочные ответы")
     Container(intent, "IntentRouter", "Python, FastAPI", "Выбор сценария чата и управление черновиком")
     Container(generator, "DocumentGenerator", "Python, FastAPI, python-docx", "Выбор шаблона, заполнение формы и генерация DOCX")
@@ -25,7 +26,7 @@ System_Boundary(volgaask, "VolgaAsk") {
     Container(template_management, "TemplateManagement", "Python, FastAPI", "Каталог МФЦ, импорт, компоненты, редактор и публикация шаблонов")
     Container(actualizer, "DocumentActualizer", "Python Worker", "Периодическая сверка каталога нормативных PDF")
     Container(indexer, "DocumentIndexer", "Python Worker, Docling, OCRmyPDF/Tesseract", "Обработка PDF, локальный OCR, проверка, чанкинг и индексация")
-    Container(reviewer, "DocumentReview", "Python, FastAPI", "Обезличивание, повторная проверка, анализ DOCX")
+    Container(reviewer, "DocumentReview", "Python, Pika", "Обезличивание и анализ DOCX")
     ContainerDb(kbdb, "Knowledge DB + Template Catalog", "PostgreSQL 17, pgvector (rag_service)", "Каталог PDF, задания, чанки, эмбеддинги; метаданные шаблонов, версии, ссылки, компоненты и привязки")
     ContainerDb(storage, "File Storage", "Shared filesystem (/storage)", "Нормативные PDF, исходные бланки, версии DOCX-шаблонов, готовые DOCX")
 }
@@ -51,15 +52,16 @@ Rel(backend, rag, "Справочные ответы", "HTTP/JSON, SSE")
 Rel(backend, intent, "Маршрутизация чата", "HTTP/JSON")
 ' backend -> recognizer: "Передаёт фото, запрашивает извлечение и валидацию полей", "HTTP/JSON, binary"
 Rel(backend, recognizer, "Фото, извлечение, валидация", "HTTP/JSON, binary")
-' backend -> reviewer: "Запрашивает проверку готового DOCX", "HTTP/JSON"
-Rel(backend, reviewer, "Проверка DOCX", "HTTP/JSON")
+Rel(backend, broker, "Публикует задачи обработки PDF и DOCX, получает результаты проверки", "AMQP")
+Rel(reviewer, broker, "Получает задачи и публикует результаты проверки DOCX", "AMQP")
+Rel(indexer, broker, "Получает команды обработки PDF", "AMQP")
 ' backend -> template_management: "Управляет каталогом, шаблонами и компонентами", "HTTP/JSON, binary"
 Rel(backend, template_management, "Управление шаблонами и предпросмотр DOCX", "HTTP/JSON, binary")
 ' intent -> generator: "Выполняет шаг заполнения, получает DOCX", "HTTP/JSON, Base64"
 Rel_D(intent, generator, "Заполнение, DOCX", "HTTP/JSON, Base64")
 Rel(intent, template_management, "Опубликованные шаблоны", "HTTP/JSON")
 ' backend -> appdb: "Хранит данные приложения и подтверждённые заявления", "SQL"
-Rel_U(backend, appdb, "Данные приложения, заявления", "SQL")
+Rel_U(backend, appdb, "Данные приложения и outbox проверок", "SQL")
 ' backend -> kbdb: "Управляет базой знаний и заданиями; читает архивные определения шаблонов", "SQL"
 Rel(backend, kbdb, "KB, задания, архив полей", "SQL")
 ' rag -> kbdb: "Выполняет векторный поиск", "SQL"
@@ -100,9 +102,9 @@ Rel(generator, university_llm, "Извлечение данных, диалог"
 Rel(recognizer, university_llm, "OCR-текст: шаблон, поля", "HTTPS")
 ' indexer -> university_llm: "Проверяет качество распознанного текста", "HTTPS"
 Rel(indexer, university_llm, "Проверка качества текста", "HTTPS")
-' reviewer -> university_llm: "Обезличивает и повторно проверяет текст", "HTTPS"
-Rel(reviewer, university_llm, "Обезличивание и проверка", "HTTPS")
-' reviewer -> gigachat: "Отправляет проверенный обезличенный текст при разрешении", "HTTPS"
+' reviewer -> university_llm: "Подбирает замены для обезличивания текста", "HTTPS"
+Rel(reviewer, university_llm, "Подбор замен", "HTTPS")
+' reviewer -> gigachat: "Отправляет обезличенный текст при разрешении", "HTTPS"
 Rel(reviewer, gigachat, "Обезличенный текст с разрешения", "HTTPS")
 
 ' Невидимые связи задают примерный порядок блоков, не меняя архитектуру.

@@ -16,15 +16,10 @@ public enum DialogState
 }
 public record DocumentStep(string Answer, JsonElement Session, DialogState State, GeneratedFile? File);
 public record ChatRoute(JsonElement? Draft, string? Answer, string? RagQuery, DocumentStep? Document);
-public record ReviewReport(string Report);
-public record ReviewFailure(string Detail);
-public sealed class ReviewException(string message) : Exception(message);
-public record ReviewPermission(bool AllowExternal);
 
 public sealed class Documents(IHttpClientFactory clients)
 {
     private const string RoutingResultMissing = "Модуль маршрутизации не вернул результат.";
-    private const string ReviewInterrupted = "Проверка прервана.";
 
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -46,19 +41,6 @@ public sealed class Documents(IHttpClientFactory clients)
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<ChatRoute>(JsonOptions, ct)
             ?? throw new InvalidOperationException(RoutingResultMissing);
-    }
-
-    public async Task<string> Review(Guid chatId, Guid fileId, bool external, CancellationToken ct)
-    {
-        using var client = clients.CreateClient("reviewer");
-        using var response = await client.PostAsJsonAsync($"review/{chatId}/{fileId}", new { allow_external = external }, ct);
-        if (response.StatusCode == System.Net.HttpStatusCode.UnprocessableEntity)
-        {
-            var failure = await response.Content.ReadFromJsonAsync<ReviewFailure>(ct);
-            throw new ReviewException(failure?.Detail ?? ReviewInterrupted);
-        }
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<ReviewReport>(ct))!.Report;
     }
 
     public static string Folder(Guid chatId) => Path.Combine("/storage", chatId.ToString());

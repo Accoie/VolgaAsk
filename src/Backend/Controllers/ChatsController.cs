@@ -121,6 +121,8 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
                 await Documents.Save(id, fileId.Value, file.Content, ct);
             }
             var turn = chat.Complete(question, answer, route.Draft?.GetRawText(), step, fileId);
+            if (fileId is { } generatedFileId)
+                db.ReviewOutbox.Add(new ReviewOutboxMessage { Turn = turn, ChatId = id, FileId = generatedFileId });
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             committed = true;

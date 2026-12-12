@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using RabbitMQ.Client;
 using VolgaAsk;
 
 const string MissingKbPassword = "Set KB_PASSWORD.";
@@ -48,19 +49,30 @@ services.AddHttpClient<RagClient>(client =>
     client.BaseAddress = new Uri(config["RAG_URL"] ?? "http://rag:8000");
     client.Timeout = TimeSpan.FromMinutes(12);
 });
-foreach (var service in new[] { "intent-router", "reviewer", "template-management", "document-recognizer" })
+foreach (var service in new[] { "intent-router", "template-management", "document-recognizer" })
     services.AddHttpClient(service, client =>
     {
         client.BaseAddress = new Uri($"http://{service}:8000");
         client.Timeout = TimeSpan.FromMinutes(10);
     });
 services.AddScoped<Documents>();
+services.AddSingleton(new ConnectionFactory
+{
+    HostName = config["RABBITMQ_HOST"] ?? "rabbitmq",
+    Port = config.GetValue("RABBITMQ_PORT", 5672),
+    UserName = config["RABBITMQ_USER"] ?? throw new InvalidOperationException("Set RABBITMQ_USER."),
+    Password = config["RABBITMQ_PASSWORD"] ?? throw new InvalidOperationException("Set RABBITMQ_PASSWORD."),
+    RequestedConnectionTimeout = TimeSpan.FromSeconds(15),
+    RequestedHeartbeat = TimeSpan.FromSeconds(30),
+    AutomaticRecoveryEnabled = false,
+    ConsumerDispatchConcurrency = 1,
+});
 services.AddHttpClient(KbController.PortalClient).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
 {
     AllowAutoRedirect = false,
     UseCookies = false,
 });
-services.AddHostedService<ReviewWorker>();
+services.AddHostedService<ReviewResultConsumer>();
 services.AddHostedService<OutboxPublisher>();
 services.AddControllers().AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(
     new JsonStringEnumConverter(allowIntegerValues: false)));

@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore;
 namespace VolgaAsk;
 
 [ApiController, Route("api/chats/{chatId:guid}/files")]
-public sealed class FilesController(AppDb db, Documents documents) : ControllerBase
+public sealed class FilesController(AppDb db) : ControllerBase
 {
-    private const string ReviewInProgress = "Проверка уже выполняется.";
-
     private IQueryable<Turn> Owned(Guid chatId, Guid fileId) => db.Turns.Where(t =>
         t.ChatId == chatId && t.FileId == fileId && db.Chats.Any(c => c.Id == chatId && c.OwnerId == User.AccountId()));
 
@@ -20,26 +18,6 @@ public sealed class FilesController(AppDb db, Documents documents) : ControllerB
         if (turn == null || !System.IO.File.Exists(path)) return NotFound();
         return PhysicalFile(path, "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             turn.DocumentTitle + ".docx");
-    }
-
-    [HttpPost("{fileId:guid}/review")]
-    public async Task<ActionResult<ReviewReport>> Review(Guid chatId, Guid fileId, ReviewPermission input, CancellationToken ct)
-    {
-        var turn = await Owned(chatId, fileId).SingleOrDefaultAsync(ct);
-        if (turn == null) return NotFound();
-        if (turn.Report == string.Empty) return Conflict(ReviewInProgress);
-        string report;
-        try
-        {
-            report = await documents.Review(chatId, fileId, input.AllowExternal, ct);
-        }
-        catch (ReviewException error)
-        {
-            return UnprocessableEntity(error.Message);
-        }
-        turn.SetReport(report);
-        await db.SaveChangesAsync(ct);
-        return new ReviewReport(report);
     }
 
     [HttpGet("{fileId:guid}/review")]
