@@ -20,6 +20,7 @@
   --blue-hover: #34346f;
   --blue-light: #efeff7;
   --blue-soft: #e7e7f2;
+  --panel-shadow-color: color-mix(in srgb, var(--blue) 18%, transparent);
   --history-background: #edecfa;
   --history-hover: #e4e2f6;
   --history-selected: #dad6f1;
@@ -55,7 +56,7 @@ button:disabled { cursor: default; opacity: .55 }
 a:hover { text-decoration-thickness: 2px }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
 .shell { height: 100dvh; display: flex; flex-direction: column }
-header { height: 70px; flex-shrink: 0; display: flex; align-items: center; gap: 18px; padding: 0 18px; border-bottom: 1px solid var(--line); background: white }
+header { height: 70px; flex-shrink: 0; display: flex; align-items: center; gap: 18px; padding: 0 18px; background: white }
 .brand {
   display: inline-flex; align-items: center; color: #192536;
   font-family: 'Kanit Cyrillic', sans-serif; font-size: 26px; font-weight: 400; letter-spacing: -.03em;
@@ -74,7 +75,7 @@ em { color: var(--blue); font-style: normal }
 .profile, .row { display: flex; gap: 14px; align-items: center }
 .header-user-controls { display: flex; align-items: center; gap: 12px; margin-left: auto }
 .profile { gap: 10px; font-size: 14px }
-.profile-user { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px }
+.profile-user { display: flex; align-items: center; gap: 10px; min-height: 46px; padding-inline: 8px 12px }
 .profile .logout-button {
   display: grid;
   place-items: center;
@@ -97,12 +98,21 @@ em { color: var(--blue); font-style: normal }
   mask-repeat: no-repeat;
 }
 .logout-icon { width: 24px; height: 24px }
-.avatar { background: var(--blue-light); color: var(--blue); border-radius: 50%; width: 34px; height: 34px; display: grid; place-items: center; font-weight: 700 }
+.avatar {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  flex: 0 0 46px;
+  border-radius: 50%;
+  background: var(--blue-light);
+  color: var(--blue);
+  font-weight: 700;
+}
 small { display: block; font-size: 12px; color: #627186; margin-top: 2px }
 .layout { flex: 1; min-height: 0; display: flex; position: relative }
-aside { width: 260px; padding: 26px 18px 16px; border-right: 1px solid var(--line); background: var(--history-background); display: flex; flex-direction: column; gap: 10px }
+aside { width: 260px; padding: 26px 18px 16px; background: var(--history-background); display: flex; flex-direction: column; gap: 10px }
 aside h2 { font-size: 13px; color: #63738a; margin: 18px 8px 2px }
-.layout > aside { position: relative; z-index: 2 }
+.layout > aside { position: relative; z-index: 2; box-shadow: 5px 0 16px -5px var(--panel-shadow-color) }
 .sidebar-handle {
   position: absolute;
   inset: 0 -6px 0 auto;
@@ -298,6 +308,7 @@ h1 { font-size: clamp(25px,3vw,38px); letter-spacing: -.045em; margin: 8px 0 24p
   border: 1px solid #cdd7e4;
   border-radius: 24px;
   background: white;
+  box-shadow: 0 8px 24px -4px var(--panel-shadow-color);
 }
 .compose textarea { width: 100%; border: 0; outline: 0; resize: none; background: transparent; padding: 6px }
 .compose-controls { display: flex; justify-content: space-between; align-items: center }
@@ -433,11 +444,12 @@ input[type=checkbox]:disabled { cursor: default }
 @keyframes skeleton-shimmer { to { background-position: -200% 0 } }
 @media (prefers-reduced-motion: reduce) { .document-skeleton-line { animation: none } }
 @media (max-width: 760px) {
-  .layout > aside { position: absolute; inset: 0 auto 0 0; box-shadow: 8px 0 18px #162c4514 }
+  .layout > aside { position: absolute; inset: 0 auto 0 0 }
   header { height: 60px; gap: 8px; padding: 0 18px }
   .header-user-controls { gap: 6px }
   .profile { gap: 6px; font-size: 12px }
-  .profile-user { gap: 7px; padding: 5px 8px 5px 6px }
+  .profile-user { gap: 7px; min-height: 44px; padding-inline: 6px 8px }
+  .avatar { flex-basis: 44px }
   .profile button { padding: 6px }
   .compose, .thread { padding-inline: 12px }
 }
@@ -452,7 +464,17 @@ input[type=checkbox]:disabled { cursor: default }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
 .intent-choices { margin-top: 12px }
 .greeting .actions { justify-content: center }
-.greeting .actions button { display: flex; flex-direction: column; align-items: center; gap: 12px; min-width: 190px; color: var(--blue); font-weight: 600 }
+.greeting .actions button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 190px;
+  border: 0;
+  color: var(--blue);
+  font-weight: 600;
+  box-shadow: 0 5px 16px -3px var(--panel-shadow-color);
+}
 .greeting-action-icon { width: 76px; height: 76px }
 .actions a { color: var(--blue); font-weight: 600 }
 
@@ -481,7 +503,6 @@ input[type=checkbox]:disabled { cursor: default }
 .management .row, .kb .row { animation: soft-enter .2s ease-out both }
 .row:hover { background: var(--hover) }
 .row.document-list-row:hover { background: var(--document-row-hover) }
-.compose form { transition: border-color .18s ease, box-shadow .18s ease }
 .template-editor .editor-layout, .component-panel { animation: soft-enter .24s ease-out both }
 .delete-dialog[open], .preview-dialog[open] { animation: dialog-enter .2s ease-out both }
 .delete-dialog::backdrop, .preview-dialog::backdrop { animation: soft-fade .18s ease-out both }
@@ -500,8 +521,7 @@ input, textarea, select { transition: border-color .16s ease, box-shadow .16s ea
   position: relative;
   z-index: 3;
   background: linear-gradient(110deg, #fff 0%, #fff 62%, #f8f8fc 100%);
-  border-bottom-color: #e7e7f0;
-  box-shadow: 0 4px 18px #1925360a;
+  box-shadow: 0 5px 16px -5px var(--panel-shadow-color);
 }
 .menu {
   display: grid;
@@ -515,7 +535,6 @@ input, textarea, select { transition: border-color .16s ease, box-shadow .16s ea
   color: var(--blue);
 }
 .menu:hover:enabled { background: var(--history-hover); box-shadow: none }
-.avatar { box-shadow: 0 0 0 3px #fff, 0 0 0 4px var(--blue-border) }
 .theme-toggle {
   border: 0;
   border-radius: 12px;

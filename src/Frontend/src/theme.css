@@ -57,6 +57,7 @@
   --surface: var(--blue-light);
   --hover: #3a304a;
   --primary-action: #694f86;
+  --panel-shadow-color: color-mix(in srgb, var(--primary-action) 45%, transparent);
   --primary-action-hover: #765a95;
   --user-message: var(--hover);
   --checkbox-accent: var(--primary-action);
@@ -95,7 +96,7 @@
   border-color: var(--blue-border);
 }
 [data-theme="dark"] .tools .management-link:hover:enabled { color: var(--blue) }
-[data-theme="dark"] .compose form { background: var(--surface); border-color: var(--line); box-shadow: 0 10px 28px #0006 }
+[data-theme="dark"] .compose form { background: var(--surface); border-color: var(--line) }
 [data-theme="dark"] .compose textarea { color: inherit }
 [data-theme="dark"] .compose textarea::placeholder,
 [data-theme="dark"] input::placeholder { color: var(--muted) }
@@ -119,9 +120,6 @@
 [data-theme="dark"] :is(.preview-dialog, .delete-dialog)::backdrop { background: #000a }
 [data-theme="dark"] .shell > header {
   background: linear-gradient(110deg, var(--blue-soft) 62%, var(--surface));
-  border-bottom-color: var(--line);
-  box-shadow: 0 4px 18px #0003;
 }
 [data-theme="dark"] .menu { background: transparent; color: var(--blue-hover) }
 [data-theme="dark"] .theme-toggle { background: var(--surface) }
-[data-theme="dark"] .avatar { box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--line) }
