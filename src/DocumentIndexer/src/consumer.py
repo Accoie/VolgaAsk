@@ -1,6 +1,4 @@
 import logging
-import os
-from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from time import sleep
 from typing import Literal, Self
@@ -11,10 +9,12 @@ from pika.adapters.blocking_connection import BlockingChannel
 from pika.exceptions import AMQPError
 from pydantic import BaseModel, ValidationError, model_validator
 
+from indexer import DocumentIndexer
+
 QUEUE = "document_processing"
-HEARTBEAT_SECONDS = 30
 DELIVERY_TIMEOUT_MS = 2 * 60 * 60 * 1000
 RETRY_DELAY_SECONDS = 5
+MISSING_DELIVERY_TAG = "RabbitMQ не передал идентификатор доставки."
 logger = logging.getLogger(__name__)
 
 
@@ -31,70 +31,81 @@ class ProcessingCommand(BaseModel):
         return self
 
 
-def consume(process: Callable[[ProcessingCommand], None]) -> None:
-    """Восстанавливает соединение и обрабатывает команды по одной."""
-    host = os.getenv("RABBITMQ_HOST", "rabbitmq")
-    credentials = pika.PlainCredentials(os.environ["RABBITMQ_USER"], os.environ["RABBITMQ_PASSWORD"])
-    parameters = pika.ConnectionParameters(
-        host=host, port=int(os.getenv("RABBITMQ_PORT", "5672")), credentials=credentials,
-        heartbeat=HEARTBEAT_SECONDS, blocked_connection_timeout=30,
-    )
-    while True:
+class Consumer:
+    """Обрабатывает команды RabbitMQ последовательно."""
+
+    def __init__(self, indexer: DocumentIndexer, connection_parameters: pika.ConnectionParameters) -> None:
+        self._indexer = indexer
+        self._connection_parameters = connection_parameters
+
+    def run(self) -> None:
+        """Подключается к RabbitMQ и восстанавливает соединение при сбое."""
+        while True:
+            try:
+                # При потере связи ждём завершения операции перед новой доставкой.
+                with (
+                    ThreadPoolExecutor(max_workers=1) as executor,
+                    pika.BlockingConnection(self._connection_parameters) as connection,
+                ):
+                    self._consume(connection, executor)
+            except (AMQPError, OSError):
+                logger.exception("Соединение с RabbitMQ прервано")
+                sleep(RETRY_DELAY_SECONDS)
+
+    def _consume(self, connection: pika.BlockingConnection, executor: ThreadPoolExecutor) -> None:
+        """Читает по одной неподтверждённой доставке из очереди."""
+        channel = connection.channel()
+        self._configure_channel(channel)
+        for delivery, _, body in channel.consume(QUEUE, auto_ack=False, inactivity_timeout=1):
+            if delivery is None:
+                continue
+            delivery_tag = delivery.delivery_tag
+            if delivery_tag is None:
+                raise AMQPError(MISSING_DELIVERY_TAG)
+            self._process_delivery(connection, channel, delivery_tag, body, executor)
+
+    @staticmethod
+    def _configure_channel(channel: BlockingChannel) -> None:
+        """Подготавливает постоянную очередь для последовательной обработки."""
+        channel.queue_declare(
+            QUEUE, durable=True, arguments={"x-single-active-consumer": True, "x-consumer-timeout": DELIVERY_TIMEOUT_MS},
+        )
+        channel.basic_qos(prefetch_count=1)
+
+    def _process_delivery(
+        self,
+        connection: pika.BlockingConnection,
+        channel: BlockingChannel,
+        delivery_tag: int,
+        body: bytes | None,
+        executor: ThreadPoolExecutor,
+    ) -> None:
+        """Поддерживает heartbeat и подтверждает доставку по результату обработки."""
+        command = parse_processing_command(body)
+        if command is None:
+            channel.basic_reject(delivery_tag, requeue=False)
+            return
+
+        processing_result = executor.submit(self._execute_command, command)
+        while not processing_result.done():
+            connection.process_data_events(time_limit=1)
+
         try:
-            # При потере связи ждём завершения операции перед новой доставкой.
-            with ThreadPoolExecutor(max_workers=1) as processing, pika.BlockingConnection(parameters) as connection:
-                consume_deliveries(connection, processing, process)
-        except (AMQPError, OSError):
-            logger.exception("Соединение с RabbitMQ прервано")
-            sleep(RETRY_DELAY_SECONDS)
+            processing_result.result()
+        except Exception:
+            logger.exception("Повтор команды %s для документа %s", command.message_id, command.document_id)
+            connection.sleep(RETRY_DELAY_SECONDS)
+            channel.basic_nack(delivery_tag, requeue=True)
+            return
+        channel.basic_ack(delivery_tag)
 
-
-def consume_deliveries(
-    connection: pika.BlockingConnection,
-    processing: ThreadPoolExecutor,
-    process: Callable[[ProcessingCommand], None],
-) -> None:
-    """Читает по одной неподтверждённой доставке из очереди."""
-    channel = connection.channel()
-    channel.queue_declare(
-        QUEUE, durable=True, arguments={"x-single-active-consumer": True, "x-consumer-timeout": DELIVERY_TIMEOUT_MS}
-    )
-    channel.basic_qos(prefetch_count=1)
-    for delivery, _, body in channel.consume(QUEUE, auto_ack=False, inactivity_timeout=1):
-        if delivery is None:
-            continue
-        delivery_tag = delivery.delivery_tag
-        if delivery_tag is None:
-            raise AMQPError("RabbitMQ не передал идентификатор доставки.")
-        process_delivery(connection, channel, delivery_tag, body, processing, process)
-
-
-def process_delivery(
-    connection: pika.BlockingConnection,
-    channel: BlockingChannel,
-    delivery_tag: int,
-    body: bytes | None,
-    processing: ThreadPoolExecutor,
-    process: Callable[[ProcessingCommand], None],
-) -> None:
-    """Обрабатывает команду, поддерживая heartbeat до получения результата."""
-    command = parse_processing_command(body)
-    if command is None:
-        channel.basic_reject(delivery_tag, requeue=False)
-        return
-
-    processing_result = processing.submit(process, command)
-    while not processing_result.done():
-        connection.process_data_events(time_limit=1)
-
-    try:
-        processing_result.result()
-    except Exception:
-        logger.exception("Повтор команды %s для документа %s", command.message_id, command.document_id)
-        connection.sleep(RETRY_DELAY_SECONDS)
-        channel.basic_nack(delivery_tag, requeue=True)
-        return
-    channel.basic_ack(delivery_tag)
+    def _execute_command(self, command: ProcessingCommand) -> None:
+        """Передаёт проверенную команду операции индексатора."""
+        match command.message_type:
+            case "index_document":
+                self._indexer.index_document(command.document_id, command.file_path)
+            case "delete_document":
+                self._indexer.delete_document(command.document_id)
 
 
 def parse_processing_command(body: bytes | None) -> ProcessingCommand | None:

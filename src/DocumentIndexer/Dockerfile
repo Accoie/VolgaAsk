@@ -9,4 +9,4 @@ COPY pyproject.toml .
 RUN --mount=type=cache,target=/root/.cache/uv uv pip install --system -r pyproject.toml
 COPY src ./src
 COPY --from=llm /src /worker/src/llm
-CMD ["python","/worker/src/worker.py"]
+CMD ["python","/worker/src/main.py"]

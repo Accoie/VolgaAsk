@@ -1,14 +1,10 @@
 import logging
-import sys
 from uuid import UUID
 
 from sqlalchemy import delete, exists, insert, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from consumer import ProcessingCommand, consume
-from database.connection import create_db_engine
 from database.models import Chunk, Document, DocumentAmendment
-from database.schema import initialize_schema
 from pipeline import DocumentError, DocumentFailure, process_pdf
 from storage import original_path, resolve_pdf_path
 
@@ -20,19 +16,9 @@ class DocumentIndexer:
     def __init__(self, sessions: sessionmaker[Session]):
         self.sessions = sessions
 
-    def process_command(self, command: ProcessingCommand) -> None:
-        if command.message_type == "delete_document":
-            self.delete_document(command.document_id)
-            return
-        self.index_document(command.document_id, command.file_path)
-
     def index_document(self, document_id: UUID, file_path: str | None) -> None:
-        """Обрабатывает PDF вне транзакции и сохраняет итог под блокировкой строки."""
-        with self.sessions.begin() as db:
-            document = db.get(Document, document_id, with_for_update=True)
-            if document is None or document.status not in INDEXABLE_STATUSES:
-                return
-            document.status = "indexing"
+        if not self._start_indexing(document_id):
+            return
 
         try:
             path = resolve_pdf_path(document_id, file_path)
@@ -45,11 +31,33 @@ class DocumentIndexer:
             self._mark_failed(document_id, DocumentError.INDEX_FAILED)
             return
 
+        self._save_index(document_id, chunks, ocr_applied)
+
+    def _start_indexing(self, document_id: UUID) -> bool:
         with self.sessions.begin() as db:
             document = db.get(Document, document_id, with_for_update=True)
+
+            if document is None or document.status not in INDEXABLE_STATUSES:
+                return False
+
+            document.status = "indexing"
+
+        return True
+
+    def _save_index(
+        self,
+        document_id: UUID,
+        chunks: list[dict],
+        ocr_applied: bool,
+    ) -> None:
+        with self.sessions.begin() as db:
+            document = db.get(Document, document_id, with_for_update=True)
+
             if document is None or document.status not in INDEXABLE_STATUSES:
                 return
+
             self._save_chunks(db, document, chunks)
+
             document.status = "ready"
             document.ocr_applied = ocr_applied
             document.error_code = None
@@ -85,13 +93,3 @@ class DocumentIndexer:
             document.status = "failed"
             document.error_code = error_code.value
         logger.warning("Документ %s не прошёл обработку: %s", document_id, error_code)
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-    engine = create_db_engine()
-    if sys.argv[1:] == ["init"]:
-        initialize_schema(engine)
-    else:
-        indexer = DocumentIndexer(sessionmaker(engine))
-        consume(indexer.process_command)

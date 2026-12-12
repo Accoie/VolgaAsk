@@ -26,8 +26,8 @@ test = ["pytest>=8,<10"]
 [tool.setuptools]
 packages = ["database"]
 py-modules = [
-    "chunker", "consumer", "converter", "encoder", "instructions", "pipeline",
-    "schemas", "settings", "storage", "worker",
+    "chunker", "consumer", "converter", "encoder", "indexer", "instructions",
+    "main", "pipeline", "schemas", "settings", "storage",
 ]
 package-dir = { "" = "src" }
 

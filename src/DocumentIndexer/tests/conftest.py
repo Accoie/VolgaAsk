@@ -6,8 +6,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import storage
-import worker
 from database.schema import initialize_schema
+from indexer import DocumentIndexer
 
 
 @pytest.fixture
@@ -39,4 +39,4 @@ def initialized_database(database):
 
 @pytest.fixture
 def indexer(initialized_database):
-    return worker.DocumentIndexer(sessionmaker(initialized_database[0]))
+    return DocumentIndexer(sessionmaker(initialized_database[0]))

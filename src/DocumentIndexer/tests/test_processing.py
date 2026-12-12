@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy import event, select
 from sqlalchemy.exc import DBAPIError
 
-import worker
+import indexer as indexer_module
 from consumer import ProcessingCommand
 from database.models import Chunk, Document, DocumentAmendment
 from pipeline import DocumentError, DocumentFailure, process_pdf
@@ -53,7 +53,7 @@ def test_publish_is_idempotent_and_preserves_employee_metadata(indexer, monkeypa
         session.flush()
         session.add(DocumentAmendment(document_id=command.document_id, target_document_id=base_id))
     pipeline = Mock(return_value=([fixture_chunk()], False))
-    monkeypatch.setattr(worker, "process_pdf", pipeline)
+    monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
 
     # Act
     indexer.process_command(command)
@@ -74,7 +74,7 @@ def test_failed_commit_redelivers_from_preserved_original(initialized_database, 
     # Arrange
     engine, _ = initialized_database
     command = register_pdf(indexer)
-    monkeypatch.setattr(worker, "process_pdf", Mock(return_value=([fixture_chunk()], False)))
+    monkeypatch.setattr(indexer_module, "process_pdf", Mock(return_value=([fixture_chunk()], False)))
     commits = 0
 
     def interrupt_publish(connection):
@@ -109,7 +109,7 @@ def test_repeated_deletion_retries_file_cleanup_after_database_commit(indexer, m
     # Arrange
     command = register_pdf(indexer)
     document_id = command.document_id
-    monkeypatch.setattr(worker, "process_pdf", Mock(return_value=([fixture_chunk()], False)))
+    monkeypatch.setattr(indexer_module, "process_pdf", Mock(return_value=([fixture_chunk()], False)))
     indexer.process_command(command)
     base_id = uuid4()
     with indexer.sessions.begin() as session:
@@ -147,7 +147,7 @@ def test_indexing_cannot_restore_document_marked_for_deletion_during_processing(
             session.get(Document, command.document_id).status = "deleting"
         return [fixture_chunk()], False
 
-    monkeypatch.setattr(worker, "process_pdf", mark_deleting_during_pipeline)
+    monkeypatch.setattr(indexer_module, "process_pdf", mark_deleting_during_pipeline)
 
     # Act
     indexer.process_command(command)
@@ -163,7 +163,7 @@ def test_pipeline_error_is_persisted_and_duplicate_delivery_does_not_retry_it(in
     # Arrange
     command = register_pdf(indexer)
     pipeline = Mock(side_effect=DocumentFailure(DocumentError.CHECKER_UNAVAILABLE))
-    monkeypatch.setattr(worker, "process_pdf", pipeline)
+    monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
 
     # Act
     indexer.process_command(command)
@@ -183,7 +183,7 @@ def test_worker_rejects_paths_outside_the_documents_original(indexer, monkeypatc
     command = register_pdf(indexer)
     command.file_path = file_path
     pipeline = Mock()
-    monkeypatch.setattr(worker, "process_pdf", pipeline)
+    monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
 
     # Act
     indexer.process_command(command)

@@ -2,6 +2,8 @@
 
 Воркер формирует поисковый индекс из локальных PDF. Он проверяет текст, при необходимости запускает локальное OCR и записывает фрагменты в PostgreSQL. RagService читает таблицу `chunks` и строит запросы той же моделью `deepvk/USER2-base`. Формат индекса включает векторы размерности 768.
 
+`main.py` инициализирует базу знаний или запускает `Consumer`. `Consumer` поддерживает соединение с RabbitMQ, принимает команды и вызывает операции индексации и удаления из `indexer.py`.
+
 Дату документа, дату вступления в силу и список изменяемых документов указывает сотрудник при добавлении PDF в базу знаний. Воркер переносит в чанки дату документа и признак поправки по сохранённым связям. RAG использует связи для поиска поправок, а даты и названия берёт из метаданных базы знаний.
 
 ## Запуск через Docker
@@ -36,7 +38,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
 ```
 
-В VS Code выберите `DocumentIndexer/.venv/Scripts/python.exe` через **Python: Select Interpreter**. Для запуска воркера на хосте задайте `DATABASE_URL`, `PGPASSWORD`, `VOLGATECH_API_KEY`, `RABBITMQ_HOST`, `RABBITMQ_USER` и `RABBITMQ_PASSWORD`. Для брокера на нестандартном порту задайте `RABBITMQ_PORT`. Выполните `python src/worker.py init` и `python src/worker.py` в этом окружении. Для сканов нужны OCRmyPDF и русский Tesseract. В Docker они установлены в образе.
+В VS Code выберите `DocumentIndexer/.venv/Scripts/python.exe` через **Python: Select Interpreter**. Для запуска воркера на хосте задайте `DATABASE_URL`, `PGPASSWORD`, `VOLGATECH_API_KEY`, `RABBITMQ_HOST`, `RABBITMQ_USER` и `RABBITMQ_PASSWORD`. Для брокера на нестандартном порту задайте `RABBITMQ_PORT`. Выполните `python src/main.py init` и `python src/main.py` в этом окружении. Для сканов нужны OCRmyPDF и русский Tesseract. В Docker они установлены в образе.
 
 ### Тесты
 
