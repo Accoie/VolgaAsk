@@ -362,6 +362,7 @@ input[type=checkbox]:disabled { cursor: default }
 .kb .row { gap: 12px; flex-wrap: wrap; overflow-wrap: anywhere }
 .document-list-row { align-items: flex-start }
 .document-list-content { display: grid; flex: 1; min-width: 0; gap: 8px }
+.kb-filename { min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .document-list-heading { display: flex; align-items: flex-start; gap: 10px }
 .document-list-heading .expandable-title { flex: 1 }
 .document-title-actions { flex: none; display: flex; gap: 6px }

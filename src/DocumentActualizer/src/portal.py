@@ -18,6 +18,7 @@ TITLE_WORD = re.compile(r"[а-яёa-z]{3}", re.I)
 GENERIC_PDF_LINK_LABEL = re.compile(
     r"(скачать|открыть|смотреть|файл|pdf|download)(\s+(файл|pdf|документ))?", re.I
 )
+INVALID_PERCENT_ESCAPE = re.compile(r"%(?![a-fA-F0-9]{2})")
 
 
 def listing(html: bytes | str) -> dict[str, tuple[str, str]]:
@@ -50,7 +51,7 @@ def fetch(
     url = checked_url(PAGE, url)
     for _ in range(MAX_REQUEST_ATTEMPTS):
         with requests.get(
-            url,
+            INVALID_PERCENT_ESCAPE.sub("%25", url),
             headers=headers,
             stream=True,
             allow_redirects=False,
@@ -76,6 +77,8 @@ def checked_url(base: str, link: str) -> str:
 
 def portal_url(base: str, link: str) -> str | None:
     """Разрешает только HTTPS-ссылки университета."""
+    if "\\" in link or any(ord(char) < 32 or ord(char) == 127 for char in link):
+        return None
     try:
         url = urlsplit(urljoin(base, link))
         host = url.hostname or ""
@@ -83,7 +86,7 @@ def portal_url(base: str, link: str) -> str | None:
     except ValueError:
         return None
     allowed_scheme = url.scheme in {"http", "https"}
-    has_credentials = bool(url.username or url.password)
+    has_credentials = url.username is not None or url.password is not None
     allowed_port = port in (None, 443)
     if not allowed_scheme or has_credentials or not allowed_port:
         return None
@@ -97,12 +100,13 @@ def pdf_name(url: str, anchor: Tag) -> str | None:
     """Находит имя PDF в пути, параметрах или атрибуте скачивания."""
     parts = urlsplit(url)
     download_name = anchor.get("download", "")
-    names = [download_name if isinstance(download_name, str) else "", unquote(parts.path)]
+    path_filename = unquote(PurePosixPath(parts.path).name)
+    names = [download_name if isinstance(download_name, str) else "", path_filename]
     for values in parse_qs(parts.query).values():
         names.extend(values)
     for name in names:
         if name.casefold().endswith(".pdf"):
-            return PurePosixPath(name).name
+            return PurePosixPath(name.replace("\\", "/")).name
     media_type = anchor.get("type", "")
     if isinstance(media_type, str) and media_type.lower() == "application/pdf":
         return "document.pdf"

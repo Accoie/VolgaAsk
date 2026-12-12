@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, post } from './api'
 import { DocumentAction, DocumentListSkeleton, DocumentRow } from './DocumentList'
+import { DocumentPreview } from './DocumentPreview'
 import { useSessionState } from './sessionState'
 
 const EDITABLE_DOCUMENT_REQUIRED = 'Выберите хотя бы один изменяемый документ.'
@@ -38,6 +39,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
   const [loading, setLoading] = useState(true)
   const [adding, setAdding] = useState<Candidate | 'upload' | null>(null)
   const [amends, setAmends] = useState(false)
+  const [preview, setPreview] = useState<{ path: string; title: string }>()
   const dialog = useRef<HTMLDialogElement>(null)
 
   function openForm(source: Candidate | 'upload') {
@@ -117,15 +119,17 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
   const allItems: (Entry | Candidate)[] = [...filteredEntries, ...portalCandidates]
     .sort((a, b) => titleCollator.compare(a.title, b.title) || titleCollator.compare(a.filename, b.filename))
   const entryRow = (doc: Entry) => {
-    const href = doc.status === 'ready' ? '/api/kb/documents/' + doc.id + '/file' : undefined
-    return <DocumentRow key={'library:' + doc.id} title={doc.title} href={href} details={<>
-      <small>{doc.filename} · {doc.date || doc.effectiveDate || 'Дата не указана'} · <span className={href ? 'document-list-status' : undefined}>
+    const openPreview = doc.status === 'ready'
+      ? () => setPreview({ path: `kb/documents/${doc.id}/file`, title: doc.title }) : undefined
+    return <DocumentRow key={'library:' + doc.id} title={doc.title} onOpen={openPreview} details={<>
+      <small className="kb-filename" title={doc.filename}>{doc.filename}</small>
+      <small>{doc.date || doc.effectiveDate || 'Дата не указана'} · <span className={openPreview ? 'document-list-status' : undefined}>
         {states[doc.status]}</span></small>
       {doc.errorCode && <p role="alert">{errors[doc.errorCode] || DOCUMENT_PROCESSING_FAILED}</p>}
       {doc.date && doc.effectiveDate && doc.date !== doc.effectiveDate && <small>Вступает в силу {doc.effectiveDate}</small>}
       {doc.targetIds?.length > 0 && <small>Изменяет: {entries.filter(item => doc.targetIds.includes(item.id)).map(item => item.title).join(', ')}</small>}
     </>} titleActions={['ready', 'failed'].includes(doc.status) && <>
-      {href && <DocumentAction icon="preview" label="Просмотреть документ" href={href} />}
+      {openPreview && <DocumentAction icon="preview" label="Просмотреть документ" onClick={openPreview} />}
       <DocumentAction icon="delete" label="Удалить" disabled={busy || removing === doc.id}
         onClick={() => setRemoving(doc.id)} />
     </>}
@@ -135,15 +139,17 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
         })}>Подтвердить удаление</button><button onClick={() => setRemoving('')}>Отмена</button>
     </>} />
   }
-  const candidateRow = (doc: Candidate) => <DocumentRow key={'portal:' + doc.id}
-    title={doc.title} href={doc.url} details={<>
-      <small>{doc.filename}</small>
+  const candidateRow = (doc: Candidate) => {
+    const openPreview = () => setPreview({ path: `kb/catalog/${doc.id}/file`, title: doc.title })
+    return <DocumentRow key={'portal:' + doc.id} title={doc.title} onOpen={openPreview} details={<>
+      <small className="kb-filename" title={doc.filename}>{doc.filename}</small>
       {doc.otherCopy && <small>В базе есть другая редакция этого документа.</small>}
-    </>} titleActions={<DocumentAction icon="preview" label="Просмотреть документ" href={doc.url} />}
+    </>} titleActions={<DocumentAction icon="preview" label="Просмотреть документ" onClick={openPreview} />}
     actions={
       <button disabled={busy || !doc.checksum}
         onClick={() => openForm(doc)}>{doc.checksum ? 'Добавить' : 'PDF не проверен'}</button>
     } />
+  }
   const libraryList = loading ? <DocumentListSkeleton /> : filteredEntries.length
     ? filteredEntries.map(entryRow)
     : <p>{entries.length ? 'Документы не найдены.' : 'Документов пока нет.'}</p>
@@ -155,6 +161,8 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
     : <p>{!entries.length && !catalog.documents.length ? 'Документов пока нет.' : 'Документы не найдены.'}</p>
 
   return <section className="kb">
+    {preview && <DocumentPreview key={preview.path} path={preview.path} title={preview.title}
+      format="pdf" close={() => setPreview(undefined)} />}
     <div className="actions"><button aria-pressed={tab === 'library'} onClick={() => setTab('library')}>В базе</button>
       <button aria-pressed={tab === 'portal'} onClick={() => setTab('portal')}>Доступные с портала</button>
       <button aria-pressed={tab === 'all'} onClick={() => setTab('all')}>Все</button></div>
@@ -172,7 +180,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
         {adding === 'upload' ? <>
           <label>Файл PDF до 48 МБ<input name="file" type="file" accept=".pdf,application/pdf" required /></label>
           <label>Название документа<input name="title" maxLength={500} required /></label>
-        </> : <><small>{adding.filename}</small><strong>{adding.title}</strong></>}
+        </> : <><strong>{adding.title}</strong><small className="kb-filename" title={adding.filename}>{adding.filename}</small></>}
         <label>Дата документа (вступления в силу)<input name="date" type="date" required={adding === 'upload'} /></label>
         <label className="kb-choice"><input type="checkbox" checked={amends}
           onChange={event => setAmends(event.target.checked)} />Вносит изменения в существующий документ</label>

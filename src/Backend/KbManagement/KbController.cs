@@ -30,6 +30,29 @@ public sealed class KbController(KbStore store, KbFiles files, IHttpClientFactor
     public async Task<IActionResult> Catalog(CancellationToken ct) =>
         Ok(new { documents = await store.Catalog(ct), sync = await store.Sync(ct) });
 
+    [HttpGet("catalog/{id:guid}/file")]
+    public async Task<IActionResult> OpenCatalogPdf(Guid id, [FromQuery] bool download, CancellationToken ct)
+    {
+        var catalog = await store.FindAvailableCatalogDocument(id, ct);
+        if (catalog is null) return NotFound();
+
+        try
+        {
+            using var client = clients.CreateClient(PortalClient);
+            var pdf = await files.DownloadPreview(catalog.Url, client, ct);
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            Response.Headers.ContentSecurityPolicy = "sandbox";
+            Response.Headers.CacheControl = "no-store";
+            return File(pdf, "application/pdf", download ? KbFiles.DownloadFilename(catalog.Filename) : null);
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested &&
+            error is HttpRequestException or IOException or InvalidDataException or OperationCanceledException)
+        {
+            logger.LogWarning(error, "Не удалось открыть документ каталога {CatalogId}", id);
+            return StatusCode(StatusCodes.Status502BadGateway, PortalDownloadFailed);
+        }
+    }
+
     [HttpPost("import")]
     public async Task<IActionResult> Import(PortalImport input, CancellationToken ct)
     {
@@ -50,7 +73,7 @@ public sealed class KbController(KbStore store, KbFiles files, IHttpClientFactor
             logger.LogWarning(error, "Не удалось скачать документ каталога {CatalogId}", input.CatalogId);
             return StatusCode(StatusCodes.Status502BadGateway, PortalDownloadFailed);
         }
-        return await RegisterSavedPdf(id, catalog.Title, catalog.Filename, checksum, input.Date,
+        return await RegisterSavedPdf(id, catalog.Title, KbFiles.FilenameMetadata(catalog.Filename), checksum, input.Date,
             input.EffectiveDate, input.TargetIds, catalog, ct)
             ? Accepted(new { id }) : Conflict(CatalogImportConflict);
     }
@@ -65,7 +88,7 @@ public sealed class KbController(KbStore store, KbFiles files, IHttpClientFactor
             return BadRequest(PdfUploadRequired);
 
         var id = Guid.NewGuid();
-        var filename = Path.GetFileName(file.FileName.Replace('\\', '/'));
+        var filename = KbFiles.FilenameMetadata(file.FileName);
         await using var pdf = file.OpenReadStream();
         var checksum = await files.Save(id, pdf, ct);
         return await RegisterSavedPdf(id, title.Trim(), filename, checksum, date, effectiveDate, targetIds, null, ct)
@@ -73,19 +96,20 @@ public sealed class KbController(KbStore store, KbFiles files, IHttpClientFactor
     }
 
     [HttpGet("documents/{id:guid}/file")]
-    public async Task<IActionResult> Open(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Open(Guid id, [FromQuery] bool download, CancellationToken ct)
     {
-        var ready = await store.Database.SqlQuery<bool>($"""
-            SELECT EXISTS(SELECT 1 FROM kb_documents WHERE id={id} AND status='ready') AS "Value"
-            """).SingleAsync(ct);
+        var filename = await store.Database.SqlQuery<string>($"""
+            SELECT filename AS "Value" FROM kb_documents WHERE id={id} AND status='ready'
+            """).SingleOrDefaultAsync(ct);
         var path = files.Original(id);
-        if (!ready) return NotFound();
+        if (filename is null) return NotFound();
         Response.Headers["X-Content-Type-Options"] = "nosniff";
         Response.Headers.ContentSecurityPolicy = "sandbox";
         try
         {
             var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            return File(stream, "application/pdf", enableRangeProcessing: true);
+            return File(stream, "application/pdf", download ? KbFiles.DownloadFilename(filename) : null,
+                enableRangeProcessing: true);
         }
         catch (FileNotFoundException) { return NotFound(); }
     }
