@@ -45,4 +45,3 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Для интеграционных тестов задайте `TEST_KB_DATABASE_URL` с адресом отдельной PostgreSQL с pgvector и `TEST_RABBITMQ_URL` с адресом отдельного тестового брокера. Тесты создают отдельные схемы БД и очищают очередь `document_processing` тестового брокера. Проверка издателя также требует .NET SDK.
