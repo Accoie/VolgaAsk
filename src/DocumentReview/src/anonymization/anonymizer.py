@@ -8,11 +8,6 @@ from ..schemas import REPLACEMENTS_RESPONSE_SCHEMA, AnonymizationError
 from .replacements import AMOUNT_PATTERN, replace_text, validate_replacements
 from .structured_fields import FIELD, component_replacement, field_replacement
 
-MISSING_DOCUMENT_TEXT = "В документе нет доступного текста."
-INVALID_REPLACEMENTS_AFTER_RETRY = "Модель дважды предложила некорректный набор замен."
-ANONYMIZATION_PARAGRAPH_TOO_LONG = "Абзац превышает размер контекста обезличивания."
-JSON_OBJECT_REQUIRED = "Ответ должен быть объектом JSON."
-
 MAX_BATCH_CHARS = 10_000
 
 
@@ -26,7 +21,7 @@ class Anonymizer:
     def anonymize(self, paragraphs: list[str], *, components: dict[int, list[tuple[int, int, str]]] | None = None) -> list[str]:
         """Возвращает обезличенные абзацы в исходном порядке."""
         if not any(text.strip() for text in paragraphs):
-            raise ValueError(MISSING_DOCUMENT_TEXT)
+            raise ValueError("В документе нет доступного текста.")
 
         components = components or {}
         known_values = {}
@@ -74,7 +69,7 @@ class Anonymizer:
             try:
                 response = self.model.request_json(prompt, numbered_paragraphs, REPLACEMENTS_RESPONSE_SCHEMA)
             except VolgatechInvalidResponse:
-                reason = JSON_OBJECT_REQUIRED
+                reason = "Ответ должен быть объектом JSON."
             else:
                 try:
                     return validate_replacements(response.get("items"), batch_texts)
@@ -83,7 +78,7 @@ class Anonymizer:
                 except ValueError as error:
                     reason = str(error)
             prompt = PERSONAL_DATA_INSTRUCTION + REPLACEMENT_RETRY_INSTRUCTION.format(reason=reason)
-        raise AnonymizationError(INVALID_REPLACEMENTS_AFTER_RETRY)
+        raise AnonymizationError("Модель дважды предложила некорректный набор замен.")
 
 
 def split_at_personal_components(
@@ -136,7 +131,7 @@ def batches(texts: list[str]) -> Iterator[list[str]]:
     for text in texts:
         paragraph_char_count = len(text)
         if paragraph_char_count > MAX_BATCH_CHARS:
-            raise ValueError(ANONYMIZATION_PARAGRAPH_TOO_LONG)
+            raise ValueError("Абзац превышает размер контекста обезличивания.")
         if batch_char_count + paragraph_char_count > MAX_BATCH_CHARS:
             yield batch
             batch, batch_char_count = [], 0
