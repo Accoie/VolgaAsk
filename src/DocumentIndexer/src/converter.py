@@ -1,13 +1,16 @@
 import logging
+from math import isfinite
 from pathlib import Path
 
 from docling.backend.pypdfium2_backend import PyPdfiumDocumentBackend
-from docling.datamodel.base_models import InputFormat
-from docling.datamodel.pipeline_options import PdfPipelineOptions
+from docling.datamodel.base_models import FailureCategory, InputFormat
+from docling.datamodel.pipeline_options import PdfPipelineOptions, TesseractOcrOptions
 from docling.document_converter import DocumentConverter, PdfFormatOption
+from docling.exceptions import ConversionError
 from docling_core.types.doc.document import DoclingDocument
 
 UNSUPPORTED_FILE_FORMAT = "Unsupported file format: '{filename}'. Allowed extensions: {extensions}"
+PDF_CONVERSION_TIMEOUT_SECONDS = 1_800
 
 logger = logging.getLogger(__name__)
 
@@ -21,11 +24,14 @@ class Converter:
     def __init__(self) -> None:
         """Инициализирует конвертер с настройками конвейера для PDF."""
         pipeline_options = PdfPipelineOptions()
-        pipeline_options.do_ocr = False
+        pipeline_options.do_ocr = True
+        pipeline_options.ocr_options = TesseractOcrOptions(lang=["rus", "eng"])
+        pipeline_options.document_timeout = PDF_CONVERSION_TIMEOUT_SECONDS
         pipeline_options.do_table_structure = False
         pipeline_options.generate_page_images = False
         pipeline_options.generate_picture_images = False
-        pipeline_options.force_backend_text = True
+        pipeline_options.force_backend_text = False
+        self.ocr_applied = False
 
         self.converter = DocumentConverter(
             format_options={
@@ -47,4 +53,11 @@ class Converter:
             )
 
         logger.info("Converting %s", file_path.name)
-        return self.converter.convert(str(file_path)).document
+        self.ocr_applied = False
+        result = self.converter.convert(file_path)
+        for error in result.errors:
+            if error.category == FailureCategory.TIMEOUT:
+                raise ConversionError(error.error_message)
+        # Docling оставляет оценку OCR неопределённой, если распознанный текст не использован.
+        self.ocr_applied = any(isfinite(page.ocr_score) for page in result.confidence.pages.values())
+        return result.document

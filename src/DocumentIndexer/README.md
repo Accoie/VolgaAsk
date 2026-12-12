@@ -1,6 +1,6 @@
 # DocumentIndexer
 
-Воркер формирует поисковый индекс из локальных PDF. Он проверяет текст, при необходимости запускает локальное OCR и записывает фрагменты в PostgreSQL. RagService читает таблицу `chunks` и строит запросы той же моделью `deepvk/USER2-base`. Формат индекса включает векторы размерности 768.
+Воркер формирует поисковый индекс из локальных PDF. Docling сохраняет исходный текстовый слой и распознаёт сканы через Tesseract на русском и английском языках. Модель Волгатеха проверяет выборку из начала, середины и конца извлечённого текста. После проверки воркер разбивает тот же документ Docling на фрагменты и записывает их в PostgreSQL. RagService читает таблицу `chunks` и строит запросы той же моделью `deepvk/USER2-base`. Формат индекса включает векторы размерности 768.
 
 `main.py` инициализирует базу знаний или запускает `Consumer`. `Consumer` поддерживает соединение с RabbitMQ, принимает команды и вызывает операции индексации и удаления из `indexer.py`.
 
@@ -38,7 +38,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
 ```
 
-В VS Code выберите `DocumentIndexer/.venv/Scripts/python.exe` через **Python: Select Interpreter**. Для запуска воркера на хосте задайте `DATABASE_URL`, `PGPASSWORD`, `VOLGATECH_API_KEY`, `RABBITMQ_HOST`, `RABBITMQ_USER` и `RABBITMQ_PASSWORD`. Для брокера на нестандартном порту задайте `RABBITMQ_PORT`. Выполните `python src/main.py init` и `python src/main.py` в этом окружении. Для сканов нужны OCRmyPDF и русский Tesseract. В Docker они установлены в образе.
+В VS Code выберите `DocumentIndexer/.venv/Scripts/python.exe` через **Python: Select Interpreter**. Для запуска воркера на хосте задайте `DATABASE_URL`, `PGPASSWORD`, `VOLGATECH_API_KEY`, `RABBITMQ_HOST`, `RABBITMQ_USER` и `RABBITMQ_PASSWORD`. Для брокера на нестандартном порту задайте `RABBITMQ_PORT`. Установите Tesseract и языковые данные `rus`, `eng` и `osd`. Если Tesseract не находит их, укажите путь к каталогу `tessdata` в `TESSDATA_PREFIX`. В Docker эти зависимости уже есть. Выполните `python src/main.py init` и `python src/main.py` в этом окружении.
 
 ### Тесты
 
