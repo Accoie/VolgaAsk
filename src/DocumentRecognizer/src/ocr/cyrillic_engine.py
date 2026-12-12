@@ -18,8 +18,7 @@ def load_engine():
         "Rec.rec_img_shape": [3, CYRILLIC_LINE_HEIGHT, CYRILLIC_LINE_HEIGHT],
         "EngineConfig.onnxruntime.intra_op_num_threads": 2,
     })
-    # RapidOCR 3.10 загружает модель лениво. Кириллическим весам нужен правый отступ
-    # по ширине самой длинной строки в пакете (см. пример авторов модели в README).
+
     recognizer = engine._load_rec_model()
     resize = recognizer.resize_norm_img
     min_ratio = CYRILLIC_MIN_WIDTH / CYRILLIC_LINE_HEIGHT
