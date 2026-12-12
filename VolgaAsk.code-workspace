@@ -5,24 +5,31 @@
       "path": "."
     },
     {
+      "name": "RagService",
       "path": "src/RagService"
     },
     {
+      "name": "DocumentGenerator",
       "path": "src/DocumentGenerator"
     },
     {
+      "name": "IntentRouter",
       "path": "src/IntentRouter"
     },
     {
+      "name": "TemplateManagement",
       "path": "src/TemplateManagement"
     },
     {
+      "name": "DocumentReview",
       "path": "src/DocumentReview"
     },
     {
+      "name": "DocumentRecognizer",
       "path": "src/DocumentRecognizer"
     },
     {
+      "name": "DocumentIndexer",
       "path": "src/DocumentIndexer"
     }
   ],

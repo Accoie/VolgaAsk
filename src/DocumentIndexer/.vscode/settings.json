@@ -3,5 +3,12 @@
   "python.analysis.extraPaths": [
     "${workspaceFolder}/src",
     "${workspaceFolder}/../llm/build/__editable__.volgaask_llm-0.1.0-py3-none-any"
+  ],
+  "python-envs.pythonProjects": [
+    {
+      "path": ".",
+      "envManager": "ms-python.python:venv",
+      "packageManager": "ms-python.python:pip"
+    }
   ]
 }
