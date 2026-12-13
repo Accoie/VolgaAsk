@@ -123,7 +123,11 @@ aside h2 { font-size: 13px; color: #63738a; margin: 18px 8px 2px }
   touch-action: none;
   user-select: none;
 }
-nav { overflow-x: hidden; overflow-y: auto; flex: 1; scrollbar-width: thin; scrollbar-color: var(--chat-scroll-thumb) transparent }
+aside nav { overflow-x: hidden; overflow-y: auto; flex: 1; padding-inline-end: 8px }
+aside nav::-webkit-scrollbar { width: 7px }
+aside nav::-webkit-scrollbar-button { display: none }
+aside nav::-webkit-scrollbar-thumb { background: var(--chat-scroll-thumb); border-radius: 999px }
+aside nav::-webkit-scrollbar-thumb:hover { background: var(--chat-scroll-hover) }
 .layout > aside .tools { margin-top: auto; flex: none }
 nav button, .tools button { display: block; width: 100%; text-align: left; border: 0; background: transparent; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tools .management-link {
@@ -239,7 +243,7 @@ nav button, .tools button { display: block; width: 100%; text-align: left; borde
   background-color: var(--chat-scroll-hover);
 }
 @supports not selector(::-webkit-scrollbar) {
-  .chat { --chat-scrollbar-width: 17px }
+  aside nav { scrollbar-width: thin; scrollbar-color: var(--chat-scroll-thumb) transparent }
   .conversation, .compose-area, .compose textarea { scrollbar-width: thin }
   .conversation, .compose textarea { scrollbar-color: var(--chat-scroll-thumb) transparent }
   .conversation:hover, .conversation:hover + .compose-area, .compose textarea:hover {
