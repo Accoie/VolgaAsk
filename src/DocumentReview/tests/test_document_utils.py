@@ -15,6 +15,20 @@ def test_load_document_reads_local_path_and_file_url(applicant_docx):
         assert local.read() == url.read() == expected
 
 
+def test_load_document_decodes_localhost_url(applicant_docx):
+    source = applicant_docx.rename(applicant_docx.with_name("Мой документ #1.docx"))
+    url = source.as_uri().replace("file:///", "file://localhost/", 1)
+
+    with load_document(url) as stream:
+        assert stream.read() == source.read_bytes()
+
+
+@pytest.mark.parametrize("url", ["file://server/share/doc.docx", "file:////server/share/doc.docx"])
+def test_load_document_rejects_remote_file_url(url):
+    with pytest.raises(ValueError, match="локальная ссылка"):
+        load_document(url)
+
+
 def test_load_document_rejects_non_zip_input(tmp_path):
     # Arrange
     source = tmp_path / "broken.docx"

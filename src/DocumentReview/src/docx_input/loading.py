@@ -1,7 +1,8 @@
+import os
 from io import BytesIO
 from pathlib import Path
-from urllib.parse import urlsplit
-from urllib.request import url2pathname, urlopen
+from urllib.parse import SplitResult, unquote, urlsplit
+from urllib.request import urlopen
 from zipfile import BadZipFile, ZipFile
 
 MAX_BYTES = 16 * 1024 * 1024
@@ -26,11 +27,21 @@ def read_document_bytes(source: str | Path) -> bytes:
         with urlopen(str(source), timeout=30) as response:
             return response.read(MAX_BYTES + 1)
 
-    if url.scheme == "file" and url.netloc not in {"", "localhost"}:
-        raise ValueError("Ожидается локальная ссылка file.")
-    path = Path(url2pathname(url.path)) if url.scheme == "file" else Path(source)
+    path = _local_file_path(url) if url.scheme == "file" else Path(source)
     with path.open("rb") as stream:
         return stream.read(MAX_BYTES + 1)
+
+
+def _local_file_path(url: SplitResult) -> Path:
+    """Преобразует локальную file-ссылку в путь текущей ОС."""
+    path = unquote(url.path)
+    if url.netloc not in {"", "localhost"} or path.replace("\\", "/").startswith("//"):
+        raise ValueError("Ожидается локальная ссылка file.")
+
+    # В file:///C:/ перед буквой диска есть дополнительный слеш.
+    if os.name == "nt" and path.startswith("/") and path[2:3] == ":":
+        path = path[1:]
+    return Path(path)
 
 
 def validate_archive_size(stream: BytesIO) -> None:
