@@ -15,6 +15,28 @@ def handler(monkeypatch):
     return Mock()
 
 
+@pytest.mark.asyncio
+async def test_async_gigachat_authorizes_and_retries_truncated_response(handler):
+    # Arrange
+    handler.side_effect = [
+        httpx.Response(200, json={"access_token": "test-token"}),
+        httpx.Response(200, json={"choices": [{"finish_reason": "length"}]}),
+        httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": " Отчёт. "}}]}),
+    ]
+    provider = GigaChatProvider("Проверь документ", async_transport=httpx.MockTransport(handler))
+
+    # Act
+    report = await provider.generate_async("Обезличенный текст")
+
+    # Assert
+    assert report == "Отчёт."
+    authorization, first, retry = [call.args[0] for call in handler.call_args_list]
+    assert authorization.headers["Authorization"] == "Basic test-key"
+    assert first.headers["Authorization"] == retry.headers["Authorization"] == "Bearer test-token"
+    assert [json.loads(request.content)["max_tokens"] for request in (first, retry)] == [4096, 8192]
+    assert json.loads(retry.content)["messages"][-1]["content"] == "Обезличенный текст"
+
+
 def test_gigachat_authorizes_sends_text_and_returns_report(handler):
     # Arrange
     handler.side_effect = [

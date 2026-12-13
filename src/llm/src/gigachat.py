@@ -1,21 +1,13 @@
 import os
 import ssl
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
 import httpx
 from dotenv import load_dotenv
 
-MISSING_GIGACHAT_CREDENTIALS = "Задай GIGACHAT_CREDENTIALS для доступа к GigaChat."
-GIGACHAT_TIMEOUT = "Истекло время ожидания GigaChat."
-GIGACHAT_HTTP_ERROR = "GigaChat вернул HTTP {status}."
-GIGACHAT_CONNECTION_FAILED = "Не удалось установить защищённое соединение с GigaChat."
-GIGACHAT_INVALID_RESPONSE = "GigaChat вернул некорректный ответ."
-GIGACHAT_MISSING_TOKEN = "GigaChat не выдал токен."
-GIGACHAT_EMPTY_TEXT = "GigaChat вернул пустой текст."
-GIGACHAT_GENERATION_STOPPED = "GigaChat: {detail} finish_reason={reason!r}."
-GIGACHAT_TOKEN_LIMIT_EXHAUSTED = "GigaChat исчерпал лимит и при повторном запросе (8192 токена, finish_reason=length)."
-GIGACHAT_UNKNOWN_STOP_REASON = "Неизвестная причина остановки."
 GIGACHAT_STOP_REASONS = {
     "blacklist": "Сработали тематические ограничения сервиса.",
     "function_call": "Модель запросила вызов функции.",
@@ -24,6 +16,8 @@ GIGACHAT_STOP_REASONS = {
 
 AUTH_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
 API_URL = "https://api.giga.chat/v1"
+TOKEN_LIMITS = (4096, 8192)
+_TOKEN_LIMIT_EXHAUSTED = "GigaChat исчерпал лимит и при повторном запросе (8192 токена, finish_reason=length)."
 
 
 class GigaChatError(Exception):
@@ -32,46 +26,43 @@ class GigaChatError(Exception):
 
 class GigaChatProvider:
     def __init__(self, instruction: str,
-                 transport: httpx.BaseTransport | None = None):
+                 transport: httpx.BaseTransport | None = None, *,
+                 async_transport: httpx.AsyncBaseTransport | None = None):
         """Настраивает транспорт GigaChat."""
         self.instruction = instruction
         self.transport = transport
+        self.async_transport = async_transport
 
     def generate(self, text: str) -> str:
         """Генерирует текстовый ответ на запрос."""
-        load_dotenv(Path.cwd() / ".env", override=False)
-        credentials = os.getenv("GIGACHAT_CREDENTIALS")
-        if not credentials:
-            raise GigaChatError(MISSING_GIGACHAT_CREDENTIALS)
-        try:
+        credentials = _credentials()
+        with _request_errors():
             tls = ssl.create_default_context(cafile=os.getenv("GIGACHAT_CA_BUNDLE"))
             with httpx.Client(verify=tls, transport=self.transport, timeout=60, trust_env=False) as client:
-                self._authorize(client, credentials)
-                return self._generate_response(client, text)
-        except httpx.TimeoutException:
-            raise GigaChatError(GIGACHAT_TIMEOUT) from None
-        except httpx.HTTPStatusError as error:
-            raise GigaChatError(GIGACHAT_HTTP_ERROR.format(status=error.response.status_code)) from None
-        except (httpx.RequestError, OSError):
-            raise GigaChatError(GIGACHAT_CONNECTION_FAILED) from None
-        except (ValueError, TypeError, KeyError, IndexError):
-            raise GigaChatError(GIGACHAT_INVALID_RESPONSE) from None
+                client.headers["Authorization"] = _bearer_token(client.send(_token_request(client, credentials)))
+                payload = self._completion_payload(text)
+                for limit in TOKEN_LIMITS:
+                    response = client.post(API_URL + "/chat/completions", json={**payload, "max_tokens": limit})
+                    if (content := _completion_text(response)) is not None:
+                        return content
+        raise GigaChatError(_TOKEN_LIMIT_EXHAUSTED)
 
-    @staticmethod
-    def _authorize(client: httpx.Client, credentials: str) -> None:
-        """Получает токен доступа к GigaChat."""
-        response = client.post(
-            AUTH_URL, headers={"Authorization": f"Basic {credentials}", "RqUID": str(uuid4()), "Accept": "application/json"},
-            data={"scope": os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")},
-        )
-        token = response.raise_for_status().json()["access_token"]
-        if not isinstance(token, str) or not token.strip():
-            raise GigaChatError(GIGACHAT_MISSING_TOKEN)
-        client.headers["Authorization"] = f"Bearer {token}"
+    async def generate_async(self, text: str) -> str:
+        """Генерирует текстовый ответ асинхронно."""
+        credentials = _credentials()
+        with _request_errors():
+            tls = ssl.create_default_context(cafile=os.getenv("GIGACHAT_CA_BUNDLE"))
+            async with httpx.AsyncClient(verify=tls, transport=self.async_transport, timeout=60, trust_env=False) as client:
+                client.headers["Authorization"] = _bearer_token(await client.send(_token_request(client, credentials)))
+                payload = self._completion_payload(text)
+                for limit in TOKEN_LIMITS:
+                    response = await client.post(API_URL + "/chat/completions", json={**payload, "max_tokens": limit})
+                    if (content := _completion_text(response)) is not None:
+                        return content
+        raise GigaChatError(_TOKEN_LIMIT_EXHAUSTED)
 
-    def _generate_response(self, client: httpx.Client, text: str) -> str:
-        """Формирует запрос на генерацию ответа."""
-        payload = {
+    def _completion_payload(self, text: str) -> dict:
+        return {
             "function_call": "none",
             "model": os.getenv("GIGACHAT_MODEL", "GigaChat"),
             "messages": [
@@ -80,21 +71,55 @@ class GigaChatProvider:
             ],
             "temperature": 0.001,
         }
-        return self._request_completion(client, payload)
 
-    @staticmethod
-    def _request_completion(client: httpx.Client, payload: dict) -> str:
-        """Запрашивает ответ и повышает лимит при обрыве по длине."""
-        for limit in (4096, 8192):
-            response = client.post(API_URL + "/chat/completions", json={**payload, "max_tokens": limit})
-            choice = response.raise_for_status().json()["choices"][0]
-            reason = choice.get("finish_reason")
-            if reason == "stop":
-                content = choice["message"].get("content")
-                if not isinstance(content, str) or not content.strip():
-                    raise GigaChatError(GIGACHAT_EMPTY_TEXT)
-                return content.strip()
-            if reason != "length":
-                detail = GIGACHAT_STOP_REASONS.get(reason, GIGACHAT_UNKNOWN_STOP_REASON)
-                raise GigaChatError(GIGACHAT_GENERATION_STOPPED.format(detail=detail, reason=reason))
-        raise GigaChatError(GIGACHAT_TOKEN_LIMIT_EXHAUSTED)
+
+def _credentials() -> str:
+    load_dotenv(Path.cwd() / ".env", override=False)
+    credentials = os.getenv("GIGACHAT_CREDENTIALS")
+    if not credentials:
+        raise GigaChatError("Задай GIGACHAT_CREDENTIALS для доступа к GigaChat.")
+    return credentials
+
+
+def _token_request(client: httpx.Client | httpx.AsyncClient, credentials: str) -> httpx.Request:
+    return client.build_request(
+        "POST", AUTH_URL,
+        headers={"Authorization": f"Basic {credentials}", "RqUID": str(uuid4()), "Accept": "application/json"},
+        data={"scope": os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")},
+    )
+
+
+def _bearer_token(response: httpx.Response) -> str:
+    token = response.raise_for_status().json()["access_token"]
+    if not isinstance(token, str) or not token.strip():
+        raise GigaChatError("GigaChat не выдал токен.")
+    return f"Bearer {token}"
+
+
+def _completion_text(response: httpx.Response) -> str | None:
+    """Возвращает None, если следующий запрос требует большего лимита."""
+    choice = response.raise_for_status().json()["choices"][0]
+    reason = choice.get("finish_reason")
+    if reason == "length":
+        return None
+    if reason != "stop":
+        detail = GIGACHAT_STOP_REASONS.get(reason, "Неизвестная причина остановки.")
+        raise GigaChatError(f"GigaChat: {detail} finish_reason={reason!r}.")
+    content = choice["message"].get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise GigaChatError("GigaChat вернул пустой текст.")
+    return content.strip()
+
+
+@contextmanager
+def _request_errors() -> Iterator[None]:
+    try:
+        yield
+    except httpx.TimeoutException:
+        raise GigaChatError("Истекло время ожидания GigaChat.") from None
+    except httpx.HTTPStatusError as error:
+        raise GigaChatError(f"GigaChat вернул HTTP {error.response.status_code}.") from None
+    except (httpx.RequestError, OSError):
+        raise GigaChatError("Не удалось установить защищённое соединение с GigaChat.") from None
+    except (ValueError, TypeError, KeyError, IndexError):
+        raise GigaChatError("GigaChat вернул некорректный ответ.") from None

@@ -12,3 +12,9 @@ class LLMGateway(Protocol):
     def generate(self, text: str) -> str:
         """Генерирует текстовый ответ на запрос."""
         ...
+
+
+class AsyncLLMGateway(Protocol):
+    async def generate_async(self, text: str) -> str:
+        """Генерирует текстовый ответ асинхронно."""
+        ...
