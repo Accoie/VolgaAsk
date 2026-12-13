@@ -7,21 +7,22 @@ from .models import DialogAction, DialogDecision, DialogSession, DialogState
 
 
 MARKDOWN_PUNCTUATION = re.compile(r"[\\\x60*_[\]<>#&~!()+.-]")
+BACKTICK_RUN = re.compile(r"`+")
 
 
 def build_form_reply(
     session: DialogSession,
     template: DocumentTemplate,
-    decision: DialogDecision,
+    decision: DialogDecision | None,
     missing: list[TemplateField],
     errors: list[str],
 ) -> str:
     """Формирует вопрос или сводку из проверенных значений."""
-    reply = get_state_reply(decision, session.state)
-    if errors or decision.action == DialogAction.GENERATE:
-        reply = ""
+    reply = ""
+    if decision and not errors and decision.action != DialogAction.GENERATE:
+        reply = get_state_reply(decision, session.state)
     if missing:
-        reply = build_question_reply(reply, decision.question_key, missing)
+        reply = build_question_reply(reply, decision.question_key if decision else "", missing)
     else:
         reply = build_summary_reply(reply, template, session)
     return "\n".join([*errors, reply])
@@ -30,9 +31,8 @@ def build_form_reply(
 def build_question_reply(reply: str, question_key: str, missing: list[TemplateField]) -> str:
     """Формирует вопрос по незаполненным полям в порядке шаблона."""
     first_field = missing[0]
-    is_question_for_first_field = question_key == first_field.key and SUMMARY_FIELDS_PLACEHOLDER not in reply
-    if not reply or not is_question_for_first_field:
-        reply = first_field.question or messages.ASK_FIELD.format(caption=escape_markdown(first_field.caption))
+    if not reply or question_key != first_field.key:
+        reply = first_field.question or messages.ASK_FIELD.format(caption=inline_code(first_field.caption))
     if len(missing) > 1:
         field_list = "\n".join(f"- {escape_markdown(field.caption)}" for field in missing)
         reply = f"{messages.BULK_FIELDS}\n\n{field_list}\n\n{reply}"
@@ -63,6 +63,15 @@ def build_summary_reply(reply: str, template: DocumentTemplate, session: DialogS
         text = escape_markdown(str(value)) if value is not None else "—"
         lines.append(f"**{caption}**: {text}")
     return reply.replace(SUMMARY_FIELDS_PLACEHOLDER, "\n".join(lines))
+
+
+def inline_code(value: str) -> str:
+    """Выделяет текст разделителем длиннее любой серии обратных кавычек внутри."""
+    longest_run = max(map(len, BACKTICK_RUN.findall(value)), default=0)
+    delimiter = "`" * (longest_run + 1)
+    if value.startswith("`") or value.endswith("`"):
+        value = f" {value} "
+    return f"{delimiter}{value}{delimiter}"
 
 
 def escape_markdown(value: str) -> str:

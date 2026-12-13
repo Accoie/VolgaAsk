@@ -8,7 +8,7 @@ from .document_rendering.docx_renderer import DocxRenderer
 from .errors import DocumentError
 from .form_filling import messages
 from .form_filling.form_message_interpreter import FormMessageInterpreter
-from .form_filling.form_replies import get_state_reply
+from .form_filling.form_replies import get_state_reply, inline_code
 from .form_filling.form_state_dispatcher import FormStateDispatcher
 from .form_filling.models import DialogDecision, DialogSession, DialogState
 from .form_filling.template_selector import TemplateSelector
@@ -41,7 +41,7 @@ class DocumentGenerator:
         generated_document = None
         try:
             if session.state == DialogState.AWAITING_DOCUMENT:
-                self._offer_template(session, message)
+                self._start_form(session, message)
             else:
                 generated_document = self._process_selected_form(session, message)
         except (DocumentError, VolgatechError) as error:
@@ -58,17 +58,16 @@ class DocumentGenerator:
             return False
         return state != DialogState.GENERATED or revise
 
-    def _offer_template(self, session: DialogSession, message: str) -> None:
-        """Предлагает подходящий шаблон и сохраняет исходную реплику для заполнения."""
-        selected_template, reply = self._template_selector.select_template(message)
-        session.message = reply
-        if selected_template is None:
-            session.initial_messages = []
+    def _start_form(self, session: DialogSession, message: str) -> None:
+        """Сразу показывает недостающие поля или сводку выбранного документа."""
+        selection = self._template_selector.select_template(message)
+        if selection.template_id is None:
+            session.message = selection.reply
             return
 
-        session.initial_messages = [message]
-        session.template_id = selected_template.id
-        session.state = DialogState.AWAITING_TEMPLATE_CONFIRMATION
+        template = self.template_repository.get(selection.template_id)
+        self._form_state_dispatcher.start_form(session, template, selection.initial_data)
+        session.message = f"Заполняем {inline_code(template.title)}.\n\n{session.message}"
 
     def _process_selected_form(self, session: DialogSession, message: str) -> tuple[str, bytes] | None:
         """Применяет решение для выбранной формы и проверяет разрешение на генерацию."""

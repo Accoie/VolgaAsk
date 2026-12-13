@@ -87,7 +87,7 @@ public sealed class ChatRouting(IHttpClientFactory clients, Documents documents)
                 return new(updatedDraft with { Paused = draft.Document is not null },
                     draft.Document is null ? PauseMessage : PauseMessage + ResumeHint);
             case IntentAction.Resume when draft.Document is not null:
-                return ResumeDocument(updatedDraft);
+                return await ResumeDocument(updatedDraft, question, ct);
             case IntentAction.Revise when mode == ChatMode.Revise || previous is not null:
                 var revision = mode == ChatMode.Revise ? draft : ChatDraft.Load(previous);
                 return FromDocumentStep(await documents.ProcessMessage(question, revision.Document, DocumentMode.Revise, ct));
@@ -125,7 +125,9 @@ public sealed class ChatRouting(IHttpClientFactory clients, Documents documents)
             return new(draft, step.Answer);
 
         var selectedDraft = new ChatDraft(step.Session);
-        return selectedDraft.TemplateId == currentTemplateId ? ResumeDocument(draft) : FromDocumentStep(step);
+        return selectedDraft.TemplateId == currentTemplateId
+            ? await ResumeDocument(draft, question, ct)
+            : FromDocumentStep(step);
     }
 
     private static ChatRoute FromDocumentStep(DocumentStep step)
@@ -134,8 +136,13 @@ public sealed class ChatRouting(IHttpClientFactory clients, Documents documents)
         return new(new ChatDraft(finished ? null : step.Session), step.Answer, Document: step);
     }
 
-    private static ChatRoute ResumeDocument(ChatDraft draft) =>
-        new(draft with { Paused = false }, ResumeMessage + "\n" + draft.Message);
+    private async Task<ChatRoute> ResumeDocument(ChatDraft draft, string question, CancellationToken ct)
+    {
+        if (draft.State == DialogState.AwaitingTemplateConfirmation)
+            return FromDocumentStep(await documents.ProcessMessage(question, draft.Document, DocumentMode.Continue, ct));
+
+        return new(draft with { Paused = false }, ResumeMessage + "\n" + draft.Message);
+    }
 
     private static string AddTopic(string topic, string question)
     {

@@ -1,7 +1,6 @@
-import logging
+from dataclasses import dataclass
 
 from llm.base import BaseLLMProvider
-from template_management.template_models import TemplateChoice
 from template_management.template_search import TemplateSearch
 
 from ..errors import ProviderError
@@ -9,7 +8,13 @@ from ..instructions.template_selection import TEMPLATE_SELECTION_INSTRUCTION
 from .context import TemplateSelectionContext
 
 
-logger = logging.getLogger(__name__)
+@dataclass(frozen=True)
+class TemplateSelection:
+    """Выбранная версия и данные из запроса либо вопрос для уточнения."""
+
+    template_id: str | None
+    initial_data: str = ""
+    reply: str = ""
 
 
 class TemplateSelector:
@@ -17,18 +22,32 @@ class TemplateSelector:
         self.template_search = template_search
         self.provider = provider
 
-    def select_template(self, message: str) -> tuple[TemplateChoice | None, str]:
-        """За один запрос получает выбранный шаблон и реплику."""
-        candidate_templates = [candidate.published_choice() for candidate in self.template_search.search(message)]
-
-        context = TemplateSelectionContext(catalog=candidate_templates, message=message)
-        candidates_by_id = {template.id: template for template in candidate_templates}
-        response_schema = _build_selection_schema(list(candidates_by_id))
-
-        model_response = self.provider.request_json(
-            TEMPLATE_SELECTION_INSTRUCTION, context.model_dump_json(), response_schema
+    def select_template(self, message: str) -> TemplateSelection:
+        """Выбирает опубликованную версию и отделяет просьбу от данных."""
+        catalog = [candidate.published_choice() for candidate in self.template_search.search(message)]
+        context = TemplateSelectionContext(catalog=catalog, message=message)
+        candidate_ids = [template.id for template in catalog]
+        response = self.provider.request_json(
+            TEMPLATE_SELECTION_INSTRUCTION, context.model_dump_json(), _build_selection_schema(candidate_ids)
         )
-        return _validate_selection_response(model_response, candidates_by_id)
+        template_id = response.get("template_id")
+        if template_id in candidate_ids:
+            return TemplateSelection(template_id, initial_data=_initial_data(message, response.get("document_request")))
+
+        reply = response.get("reply")
+        if "template_id" in response and template_id is None and isinstance(reply, str) and reply.strip():
+            return TemplateSelection(None, reply=reply.strip())
+        raise ProviderError("Не удалось выбрать документ. Пожалуйста, уточните, какой документ вам нужен.")
+
+
+def _initial_data(message: str, request: object) -> str:
+    """Передаёт на заполнение только текст вне дословно найденной просьбы."""
+    if not isinstance(request, str):
+        return ""
+    request = request.strip()
+    if not request or request not in message:
+        return ""
+    return message.replace(request, "\n").strip(" \t\r\n,;:")
 
 
 def _build_selection_schema(candidate_ids: list[str]) -> dict:
@@ -37,25 +56,9 @@ def _build_selection_schema(candidate_ids: list[str]) -> dict:
         "type": "object",
         "properties": {
             "template_id": {"enum": [*candidate_ids, None]},
-            "reply": {"type": "string", "minLength": 1},
+            "document_request": {"type": "string"},
+            "reply": {"type": "string"},
         },
-        "required": ["template_id", "reply"],
+        "required": ["template_id", "document_request", "reply"],
         "additionalProperties": False,
     }
-
-
-def _validate_selection_response(
-    model_response: dict, candidates_by_id: dict[str, TemplateChoice]
-) -> tuple[TemplateChoice | None, str]:
-    """Проверяет выбор по каталогу и наличие реплики для пользователя."""
-    template_id = model_response.get("template_id")
-    reply = model_response.get("reply")
-    selected_template = candidates_by_id.get(template_id) if isinstance(template_id, str) else None
-    reported_no_match = "template_id" in model_response and template_id is None
-    template_selection_is_valid = selected_template is not None or reported_no_match
-    reply_text = reply.strip() if isinstance(reply, str) else ""
-    if template_selection_is_valid and reply_text:
-        return selected_template, reply_text
-
-    logger.warning("Ответ модели содержит некорректный идентификатор шаблона")
-    raise ProviderError("Не удалось выбрать документ. Пожалуйста, уточните, какой документ вам нужен.")

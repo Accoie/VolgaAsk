@@ -22,7 +22,7 @@ def handle_form_action(
 
 
 def advance_form_state(
-    session: DialogSession, template: DocumentTemplate, decision: DialogDecision, errors: list[str]
+    session: DialogSession, template: DocumentTemplate, decision: DialogDecision | None, errors: list[str]
 ) -> None:
     """Переходит к заполнению обязательных полей или подтверждению сводки."""
     missing = missing_required_fields(session, template)

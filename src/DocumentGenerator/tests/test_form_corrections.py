@@ -13,7 +13,8 @@ from document_generator.form_filling.models import DialogDecision
 from document_generator.form_filling.models import DialogSession, DialogState
 from document_generator.instructions.form_filling import FORM_FILLING_INSTRUCTION
 from document_generator.errors import DocumentError, ProviderError
-from template_management.template_models import DocumentTemplate, TemplateChoice
+from document_generator.form_filling.template_selector import TemplateSelection
+from template_management.template_models import DocumentTemplate
 
 
 @pytest.fixture
@@ -122,25 +123,58 @@ def test_summary_preserves_quotes_and_escapes_markdown_in_saved_values(template,
     assert r"**ФИО**: O'Connor 'отдел' «Кадры» \[1\] \<код\> \_текст\_" in reply
 
 
-def test_selected_template_waits_for_confirmation(generator, template_repository, template_selector, request_json):
-    # Arrange
+def test_selected_template_immediately_asks_for_missing_fields(generator, template_selector, request_json):
     session = DialogSession()
-    selected_template = TemplateChoice(id="form", title="Анкета", description="Бланк")
-    answer = "Заполнить анкету?"
-    template_selector.select_template.return_value = selected_template, answer
+    template_selector.select_template.return_value = TemplateSelection("form")
 
-    # Act
     document = generator.process_message(session, "Хочу заполнить анкету")
 
-    # Assert
     assert document is None
-    assert session.state == DialogState.AWAITING_TEMPLATE_CONFIRMATION
-    assert session.template_id == selected_template.id
-    assert session.initial_messages == ["Хочу заполнить анкету"]
-    assert session.recent_messages == ["Хочу заполнить анкету", answer]
-    template_selector.select_template.assert_called_once_with("Хочу заполнить анкету")
-    template_repository.get.assert_not_called()
+    assert session.state == DialogState.COLLECTING_DATA
+    assert session.template_id == "form"
+    assert session.message.startswith("Заполняем `Анкета`.")
+    assert session.message.endswith("Укажи ФИО.")
+    assert session.recent_messages == ["Хочу заполнить анкету", session.message]
     request_json.assert_not_called()
+
+
+def test_first_message_skips_fields_already_provided(generator, template_selector, request_json):
+    session = DialogSession()
+    template_selector.select_template.return_value = TemplateSelection("form", initial_data="код 012")
+    request_json.return_value = decision("update", updates={"code": "012"})
+
+    generator.process_message(session, "Хочу анкету, код 012")
+
+    assert session.values == {"code": "012"}
+    assert session.message == "Заполняем `Анкета`.\n\nУкажи ФИО."
+    assert json.loads(request_json.call_args.args[1])["message"] == "код 012"
+
+
+def test_first_message_fills_fields_and_still_requires_generation_confirmation(
+    generator, template_selector, request_json, renderer,
+):
+    session = DialogSession()
+    template_selector.select_template.return_value = TemplateSelection("form", initial_data="Иван, код 012")
+    request_json.return_value = decision("update", updates={"person": "Иван", "code": "012"})
+
+    result = generator.process_message(session, "Хочу анкету, Иван, код 012")
+
+    assert result is None
+    assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
+    assert "**ФИО**: Иван" in session.message and "**Код**: 012" in session.message
+    assert "подтвердите создание DOCX" in session.message
+    renderer.render.assert_not_called()
+
+
+def test_unknown_template_asks_for_clarification(generator, template_selector, template_repository):
+    session = DialogSession()
+    template_selector.select_template.return_value = TemplateSelection(None, reply="Какой документ нужен?")
+
+    generator.process_message(session, "Нужен документ")
+
+    assert session.state == DialogState.AWAITING_DOCUMENT
+    assert session.message == "Какой документ нужен?"
+    template_repository.get.assert_not_called()
 
 
 @pytest.mark.parametrize("state", [DialogState.GENERATED, DialogState.CANCELLED])
@@ -192,21 +226,18 @@ def test_offers_bulk_fill_in_template_order_after_confirmation(generator, reques
     request_json.assert_called_once()
 
 
-@pytest.mark.parametrize(("reply_state", "expected"), [
-    (DialogState.AWAITING_TEMPLATE_CONFIRMATION, "Это анкета для заявителя."),
-    (DialogState.COLLECTING_DATA, "Подтвердите, пожалуйста, что хотите заполнить документ «Анкета»."),
-])
-def test_template_question_uses_reply_for_confirmation_state(generator, request_json, session, reply_state, expected):
-    # Arrange
+def test_old_template_offer_continues_without_repeating_confirmation(generator, request_json, session):
     session.state = DialogState.AWAITING_TEMPLATE_CONFIRMATION
-    request_json.return_value = decision("reply", reply="Это анкета для заявителя.", reply_state=reply_state)
+    request_json.return_value = decision(
+        "reply", reply="Это анкета для заявителя.", reply_state=DialogState.AWAITING_TEMPLATE_CONFIRMATION,
+    )
 
-    # Act
     generator.process_message(session, "Что это за анкета?")
 
-    # Assert
-    assert session.state == DialogState.AWAITING_TEMPLATE_CONFIRMATION
-    assert session.message == expected
+    assert session.state == DialogState.COLLECTING_DATA
+    assert session.message.startswith("Продолжаем оформление: `Анкета`.")
+    assert "Это анкета для заявителя." in session.message
+    assert session.message.endswith("Укажи ФИО.")
 
 
 def test_request_cannot_be_used_as_field(generator, request_json, session):

@@ -1,8 +1,7 @@
 from template_management.field_validation import FieldValidator
 from template_management.template_models import DocumentTemplate
-from .. import messages
 from ..action_handlers import UpdateHandler, cancel_document
-from ..form_replies import escape_markdown, get_state_reply
+from ..form_replies import get_state_reply, inline_code
 from ..models import DialogAction, DialogDecision, DialogSession, DialogState
 from .form_transitions import advance_form_state
 
@@ -11,20 +10,17 @@ class TemplateConfirmationHandler:
     def handle_state(
         self, session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
     ) -> None:
-        """Принимает только подтверждение шаблона, отмену или вопрос о выборе."""
-        reply = ""
-        match decision.action:
-            case DialogAction.CANCEL:
-                cancel_document(session, decision)
-                return
-            case DialogAction.ACCEPT_TEMPLATE:
-                errors = self._apply_initial_values(session, template, decision, message)
-                advance_form_state(session, template, decision, errors)
-                return
-            case DialogAction.REPLY:
-                reply = get_state_reply(decision, DialogState.AWAITING_TEMPLATE_CONFIRMATION)
+        """Продолжает черновики, сохранённые до отмены подтверждения шаблона."""
+        if decision.action == DialogAction.CANCEL:
+            cancel_document(session, decision)
+            return
 
-        session.message = reply or messages.CONFIRM_TEMPLATE.format(title=escape_markdown(template.title))
+        explanation = get_state_reply(decision, DialogState.AWAITING_TEMPLATE_CONFIRMATION)
+        errors = self._apply_initial_values(session, template, decision, message)
+        advance_form_state(session, template, decision, errors)
+        if decision.action == DialogAction.REPLY and explanation:
+            session.message = f"{explanation}\n\n{session.message}"
+        session.message = f"Продолжаем оформление: {inline_code(template.title)}.\n\n{session.message}"
 
     @staticmethod
     def _apply_initial_values(
