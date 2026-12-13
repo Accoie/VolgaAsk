@@ -208,6 +208,7 @@ nav button, .tools button { display: block; width: 100%; text-align: left; borde
 .chat {
   --chat-scrollbar-width: 12px;
   --compose-top-padding: 22px;
+  --compose-radius: 24px;
   position: relative;
   min-width: 0;
   flex: 1;
@@ -219,13 +220,15 @@ nav button, .tools button { display: block; width: 100%; text-align: left; borde
   grid-row: 1 / 3;
   scroll-padding-bottom: var(--compose-height);
 }
-.chat:has(.thread)::after {
+.chat:has(.thread) .compose-area::before {
   content: '';
   position: absolute;
-  inset: calc(100% - var(--compose-height) + var(--compose-top-padding)) var(--chat-scrollbar-width) 0;
+  z-index: -1;
+  inset: calc(var(--compose-top-padding) + var(--compose-radius)) 0 0;
   pointer-events: none;
   background: var(--page-background) var(--page-background-image) center / cover no-repeat fixed;
 }
+.chat:has(.thread) .compose-area:has([role="alert"])::before { top: var(--compose-top-padding) }
 .compose-area { grid-area: 2 / 1; position: relative; z-index: 1; overflow: hidden; pointer-events: none }
 .compose-area .compose { pointer-events: auto }
 .conversation, .compose-area { scrollbar-gutter: stable both-edges }
@@ -265,12 +268,12 @@ h1 { font-size: clamp(25px,3vw,38px); letter-spacing: -.045em; margin: 8px 0 24p
 .thread { padding-bottom: calc(var(--compose-height) + 20px) }
 .thread > article + article { margin-top: 28px }
 .question, .answer {
-  width: fit-content;
-  padding: 12px 18px;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
 .question {
+  width: fit-content;
+  padding: 12px 18px;
   max-width: 85%;
   margin-left: auto;
   border-radius: 17px 17px 4px 17px;
@@ -278,9 +281,8 @@ h1 { font-size: clamp(25px,3vw,38px); letter-spacing: -.045em; margin: 8px 0 24p
   white-space: pre-wrap;
 }
 .answer {
-  max-width: 100%;
+  padding-block: 12px;
   margin-top: 12px;
-  border-radius: 4px 17px 17px 17px;
 }
 .answer:empty { display: none }
 .answer > p { margin: 0; white-space: pre-wrap }
@@ -323,7 +325,7 @@ h1 { font-size: clamp(25px,3vw,38px); letter-spacing: -.045em; margin: 8px 0 24p
   display: grid;
   padding: 12px 14px;
   border: 1px solid #cdd7e4;
-  border-radius: 24px;
+  border-radius: var(--compose-radius);
   background: white;
   box-shadow: 0 8px 24px -4px var(--panel-shadow-color);
 }
@@ -472,6 +474,7 @@ input[type=checkbox]:disabled { cursor: default }
 }
 .document-card { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 20px; margin: 12px 0 }
 .document-card h3, .document-card h4 { margin: 0 0 6px }
+.document-card > .actions { margin-block: 12px }
 .preview-button { margin: 14px 0; color: var(--blue) }
 .preview-dialog { width: min(960px, 96vw); height: 90dvh; border: 1px solid var(--line); border-radius: 14px; padding: 14px; color: inherit }
 .preview-dialog[open] { display: flex; flex-direction: column; gap: 8px }
