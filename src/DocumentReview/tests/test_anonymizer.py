@@ -1,5 +1,5 @@
 from io import BytesIO
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from docx import Document
@@ -11,21 +11,23 @@ from document_review.instructions.personal_data import PERSONAL_DATA_INSTRUCTION
 from document_review.schemas import AnonymizationError
 
 
-def test_anonymize_returns_new_list_and_preserves_empty_paragraphs(name_replacement):
+@pytest.mark.asyncio
+async def test_anonymize_returns_new_list_and_preserves_empty_paragraphs(name_replacement):
     # Arrange
     before = ["Заявитель: Петров Пётр", "", "Сумма: 15000 рублей"]
-    model = Mock()
-    model.request_json.return_value = name_replacement
+    model = Mock(request_json_async=AsyncMock())
+    model.request_json_async.return_value = name_replacement
 
     # Act
-    after = Anonymizer(model).anonymize(before)
+    after = await Anonymizer(model).anonymize(before)
 
     # Assert
     assert before[0] == "Заявитель: Петров Пётр"
     assert after == ["Заявитель: Соколов Антон", "", "Сумма: 15000 рублей"]
 
 
-def test_component_replacements_leave_free_text_for_model(tmp_path):
+@pytest.mark.asyncio
+async def test_component_replacements_leave_free_text_for_model(tmp_path):
     # Arrange
     document = Document()
     paragraph = document.add_paragraph()
@@ -35,17 +37,17 @@ def test_component_replacements_leave_free_text_for_model(tmp_path):
     document.add_table(1, 1).cell(0, 0).paragraphs[0].add_run("123456789012")._r.t_lst[0].set(label, "ИНН")
     source = tmp_path / "components.docx"
     document.save(source)
-    model = Mock()
-    model.request_json.return_value = {"items": [
+    model = Mock(request_json_async=AsyncMock())
+    model.request_json_async.return_value = {"items": [
         {"paragraph_index": 0, "original": "Петрову", "replacement": "Соколову"},
     ]}
 
     # Act
     original = extract_text(BytesIO(source.read_bytes()))
-    copy = Anonymizer(model).anonymize(original.paragraphs, components=original.components)
+    copy = await Anonymizer(model).anonymize(original.paragraphs, components=original.components)
 
     # Assert
-    assert model.request_json.call_args.args[1] == [{"paragraph_index": 0, "text": " обратился к Петрову"}]
+    assert model.request_json_async.call_args.args[1] == [{"paragraph_index": 0, "text": " обратился к Петрову"}]
     name, inn = copy
     assert name.endswith(" обратился к Соколову")
     assert "Иван" not in name
@@ -53,7 +55,8 @@ def test_component_replacements_leave_free_text_for_model(tmp_path):
     assert extract_text(BytesIO(source.read_bytes())).paragraphs[0].startswith("Иванов Иван Иванович")
 
 
-def test_component_marked_as_passport_preserves_financial_amount():
+@pytest.mark.asyncio
+async def test_component_marked_as_passport_preserves_financial_amount():
     # Arrange
     document = Document()
     paragraph = document.add_paragraph("Сумма: ")
@@ -61,19 +64,20 @@ def test_component_marked_as_passport_preserves_financial_amount():
     paragraph.add_run(" рублей")
     stream = BytesIO()
     document.save(stream)
-    model = Mock()
-    model.request_json.return_value = {"items": []}
+    model = Mock(request_json_async=AsyncMock())
+    model.request_json_async.return_value = {"items": []}
 
     # Act
     original = extract_text(stream)
-    copy = Anonymizer(model).anonymize(original.paragraphs, components=original.components)
+    copy = await Anonymizer(model).anonymize(original.paragraphs, components=original.components)
 
     # Assert
     assert copy == ["Сумма: 150000 рублей"]
-    model.request_json.assert_called_once()
+    model.request_json_async.assert_awaited_once()
 
 
-def test_anonymize_replaces_free_text_and_preserves_surrounding_text(tmp_path, name_replacement):
+@pytest.mark.asyncio
+async def test_anonymize_replaces_free_text_and_preserves_surrounding_text(tmp_path, name_replacement):
     # Arrange
     document = Document()
     applicant = document.add_paragraph("Заявитель: ")
@@ -84,13 +88,13 @@ def test_anonymize_replaces_free_text_and_preserves_surrounding_text(tmp_path, n
     document.add_paragraph("Сумма материальной помощи: 123456 рублей")
     source = tmp_path / "application.docx"
     document.save(source)
-    model = Mock()
-    model.request_json.return_value = name_replacement
+    model = Mock(request_json_async=AsyncMock())
+    model.request_json_async.return_value = name_replacement
     anonymizer = Anonymizer(model)
 
     # Act
     with source.open("rb") as stream:
-        result = anonymizer.anonymize(extract_text(stream).paragraphs)
+        result = await anonymizer.anonymize(extract_text(stream).paragraphs)
 
     # Assert
     assert result == [
@@ -101,26 +105,28 @@ def test_anonymize_replaces_free_text_and_preserves_surrounding_text(tmp_path, n
     ]
     assert extract_text(BytesIO(source.read_bytes())).paragraphs[0] == "Заявитель: Петров Пётр"
     assert Document(source).paragraphs[0].runs[1].bold
-    model.request_json.assert_called_once()
-    assert model.request_json.call_args.args[0] == PERSONAL_DATA_INSTRUCTION
+    model.request_json_async.assert_awaited_once()
+    assert model.request_json_async.call_args.args[0] == PERSONAL_DATA_INSTRUCTION
 
 
-def test_anonymizer_explains_rejected_replacement_on_retry(applicant_docx, name_replacement):
+@pytest.mark.asyncio
+async def test_anonymizer_explains_rejected_replacement_on_retry(applicant_docx, name_replacement):
     # Arrange
-    model = Mock()
+    model = Mock(request_json_async=AsyncMock())
     invalid = {"items": [{"paragraph_index": 0, "original": "Петров", "replacement": "Петров"}]}
-    model.request_json.side_effect = [invalid, name_replacement]
+    model.request_json_async.side_effect = [invalid, name_replacement]
 
     # Act
-    copy = Anonymizer(model).anonymize(extract_text(BytesIO(applicant_docx.read_bytes())).paragraphs)
+    copy = await Anonymizer(model).anonymize(extract_text(BytesIO(applicant_docx.read_bytes())).paragraphs)
 
     # Assert
     assert copy == ["Заявитель: Соколов Антон"]
-    retry_prompt = model.request_json.call_args.args[0]
+    retry_prompt = model.request_json_async.call_args.args[0]
     assert "В абзаце 0 замена совпала" in retry_prompt
 
 
-def test_anonymize_replaces_structured_fields_without_model(tmp_path):
+@pytest.mark.asyncio
+async def test_anonymize_replaces_structured_fields_without_model(tmp_path):
     # Arrange
     document = Document()
     document.add_paragraph("Контактный телефон: +7 (900) 123-45-67")
@@ -128,19 +134,19 @@ def test_anonymize_replaces_structured_fields_without_model(tmp_path):
     document.add_paragraph("Номер паспорта: 123456")
     source = tmp_path / "fields.docx"
     document.save(source)
-    model = Mock()
+    model = Mock(request_json_async=AsyncMock())
     anonymizer = Anonymizer(model)
 
     # Act
     original = extract_text(BytesIO(source.read_bytes())).paragraphs
-    copy = anonymizer.anonymize(original)
+    copy = await anonymizer.anonymize(original)
 
     # Assert
     assert copy[0].startswith("Контактный телефон: +7 (")
     assert copy[1].startswith("ИНН: ")
     assert copy[2].startswith("Номер паспорта: ")
     assert all(value != replacement for value, replacement in zip(original, copy, strict=True))
-    model.request_json.assert_not_called()
+    model.request_json_async.assert_not_awaited()
 
 
 @pytest.mark.parametrize(("text", "amount"), [

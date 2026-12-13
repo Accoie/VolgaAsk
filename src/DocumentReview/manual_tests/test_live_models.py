@@ -24,14 +24,15 @@ def synthetic_application(tmp_path):
     return path
 
 
-def test_qwen_replaces_name_and_preserves_amount(synthetic_application):
+@pytest.mark.asyncio
+async def test_qwen_replaces_name_and_preserves_amount(synthetic_application):
     # Arrange
     original = synthetic_application.read_bytes()
     anonymizer = DocumentReviewService().anonymizer
 
     # Act
     before = extract_text(BytesIO(original)).paragraphs
-    after = anonymizer.anonymize(before)
+    after = await anonymizer.anonymize(before)
 
     # Assert
     assert after[0].startswith("Заявитель: ")
@@ -40,12 +41,13 @@ def test_qwen_replaces_name_and_preserves_amount(synthetic_application):
     assert after[2] == before[2]
 
 
-def test_live_review_returns_gigachat_report(synthetic_application):
+@pytest.mark.asyncio
+async def test_live_review_returns_gigachat_report(synthetic_application):
     # Arrange
     service = DocumentReviewService()
 
     # Act
-    report = service.review(synthetic_application, allow_external=True)
+    report = await service.review(synthetic_application, allow_external=True)
 
     # Assert
     assert report.strip()

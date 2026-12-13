@@ -1,4 +1,5 @@
 import argparse
+import asyncio
 
 from .schemas import ReviewError
 from .document_review_service import DocumentReviewService
@@ -13,9 +14,9 @@ def main() -> None:
     service = DocumentReviewService()
     try:
         if args.allow_external:
-            print(service.review(args.source, allow_external=True))
+            print(asyncio.run(service.review(args.source, allow_external=True)))
             return
-        print(service.check(args.source))
+        print(asyncio.run(service.check(args.source)))
     except (OSError, ValueError, ReviewError) as error:
         parser.exit(1, f"Проверка прервана: {error}\n")
 

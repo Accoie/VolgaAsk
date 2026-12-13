@@ -1,10 +1,10 @@
 import json
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock, call
 from uuid import uuid4
 
-import pika
 import pytest
-from pika.exceptions import NackError
+from aio_pika import DeliveryMode
+from pamqp.commands import Basic
 
 from document_review.consumer import RESULT_QUEUE, Consumer
 
@@ -17,60 +17,67 @@ def command():
     }
 
 
-def test_consumer_publishes_persistent_result_before_acknowledging_command(command):
+@pytest.fixture
+def message(command):
+    delivery = Mock(body=json.dumps(command).encode(), ack=AsyncMock(), nack=AsyncMock(), reject=AsyncMock())
+    delivery.channel.is_closed = False
+    return delivery
+
+
+@pytest.mark.asyncio
+async def test_consumer_publishes_persistent_result_before_acknowledging_command(command, message):
     # Arrange
-    service = Mock()
-    connection = Mock()
-    channel = Mock()
-    processing = Mock()
-    processing.submit.return_value.done.side_effect = [False, True]
-    processing.submit.return_value.result.return_value = ("completed", "Результат проверки")
-    consumer = Consumer(service, pika.ConnectionParameters())
+    service = Mock(review_stored_document=AsyncMock(return_value=("completed", "Результат проверки")))
+    exchange = Mock(publish=AsyncMock(return_value=Basic.Ack()))
+    calls = Mock()
+    calls.attach_mock(exchange.publish, "publish")
+    calls.attach_mock(message.ack, "ack")
 
     # Act
-    consumer._process_delivery(connection, channel, processing, 1, json.dumps(command).encode())
+    await Consumer(service)._process_delivery(message, exchange)
 
     # Assert
-    connection.process_data_events.assert_called_once_with(time_limit=1)
-    assert [call[0] for call in channel.mock_calls] == ["basic_publish", "basic_ack"]
-    published = channel.basic_publish.call_args.kwargs
-    result = json.loads(published["body"])
-    assert published["routing_key"] == RESULT_QUEUE
-    assert published["mandatory"]
-    assert published["properties"].delivery_mode == pika.DeliveryMode.Persistent
+    published = exchange.publish.call_args
+    result = json.loads(published.args[0].body)
+    assert calls.mock_calls == [call.publish(*published.args, **published.kwargs), call.ack()]
+    assert published.kwargs["routing_key"] == RESULT_QUEUE
+    assert published.kwargs["mandatory"]
+    assert published.args[0].delivery_mode == DeliveryMode.PERSISTENT
     assert result["request_id"] == command["message_id"]
     assert result["turn_id"] == command["turn_id"]
     assert result["chat_id"] == command["chat_id"]
     assert result["file_id"] == command["file_id"]
     assert result["status"] == "completed"
     assert result["report"] == "Результат проверки"
-    assert processing.submit.call_args.kwargs == {"allow_external": True}
+    assert service.review_stored_document.await_args.kwargs == {"allow_external": True}
 
 
-def test_consumer_leaves_command_unacknowledged_if_result_publication_fails(command):
+@pytest.mark.asyncio
+async def test_consumer_requeues_command_when_result_is_not_confirmed(message, monkeypatch):
     # Arrange
-    channel = Mock()
-    channel.basic_publish.side_effect = NackError([])
-    processing = Mock()
-    processing.submit.return_value.result.return_value = ("failed", "Документ не найден.")
-    consumer = Consumer(Mock(), pika.ConnectionParameters())
-
-    # Act & Assert
-    with pytest.raises(NackError):
-        consumer._process_delivery(Mock(), channel, processing, 1, json.dumps(command).encode())
-    channel.basic_ack.assert_not_called()
-
-
-def test_consumer_rejects_malformed_command_without_running_review():
-    # Arrange
-    channel = Mock()
-    processing = Mock()
-    consumer = Consumer(Mock(), pika.ConnectionParameters())
+    monkeypatch.setattr("document_review.consumer.RETRY_DELAY_SECONDS", 0)
+    service = Mock(review_stored_document=AsyncMock(return_value=("failed", "Документ не найден.")))
+    exchange = Mock(publish=AsyncMock(return_value=Basic.Nack()))
 
     # Act
-    consumer._process_delivery(Mock(), channel, processing, 1, b'{}')
+    await Consumer(service)._process_delivery(message, exchange)
 
     # Assert
-    channel.basic_reject.assert_called_once_with(1, requeue=False)
-    channel.basic_publish.assert_not_called()
-    processing.submit.assert_not_called()
+    message.ack.assert_not_awaited()
+    message.nack.assert_awaited_once_with(requeue=True)
+
+
+@pytest.mark.asyncio
+async def test_consumer_rejects_malformed_command_without_running_review(message):
+    # Arrange
+    message.body = b'{}'
+    exchange = Mock(publish=AsyncMock())
+    service = Mock(review_stored_document=AsyncMock())
+
+    # Act
+    await Consumer(service)._process_delivery(message, exchange)
+
+    # Assert
+    message.reject.assert_awaited_once_with(requeue=False)
+    exchange.publish.assert_not_awaited()
+    service.review_stored_document.assert_not_awaited()
