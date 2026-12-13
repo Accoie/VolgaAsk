@@ -53,6 +53,8 @@
   --blue-light: #30283e;
   --blue-soft: #262131;
   --blue-border: #5a496e;
+  --inline-code-bg: #49306b;
+  --inline-code-text: #efdfff;
   --line: #40354f;
   --surface: var(--blue-light);
   --hover: #3a304a;

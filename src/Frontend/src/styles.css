@@ -26,6 +26,8 @@
   --history-selected: #dad6f1;
   --history-selected-text: #494078;
   --blue-border: #cecee6;
+  --inline-code-bg: #e4e0ff;
+  --inline-code-text: #4926b5;
   --user-message: #e5e5f6;
   --checkbox-accent: var(--blue);
   --chat-scroll-thumb: #a4a4c3;
@@ -300,6 +302,17 @@ h1 { font-size: clamp(25px,3vw,38px); letter-spacing: -.045em; margin: 8px 0 24p
 .markdown-text blockquote > :first-child { margin-block-start: 0 }
 .markdown-text blockquote > :last-child { margin-block-end: 0 }
 .markdown-text pre { overflow-x: auto }
+.markdown-text :not(pre) > code {
+  padding: .1em .36em;
+  border-radius: .38em;
+  background: var(--inline-code-bg);
+  color: var(--inline-code-text);
+  font: .94em/1.5 ui-monospace, Consolas, monospace;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 .markdown-text em { color: inherit; font-style: italic }
 .compose { padding-top: var(--compose-top-padding); padding-bottom: clamp(18px,4vh,46px) }
 .compose form {
