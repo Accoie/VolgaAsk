@@ -1,42 +1,53 @@
-from unittest.mock import patch
+import json
+from unittest.mock import Mock
 
-import httpx
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
-from intent_router import runtime
-from intent_router.state import PublishedTemplate
+from intent_router.api import create_api
 
 
-def test_search_reads_matching_templates_from_template_management():
+def test_information_request_returns_only_intent_and_context():
     # Arrange
-    url = f"{runtime.TEMPLATE_MANAGEMENT_URL}/templates/search"
-    query = "Нужно заявление на отпуск"
-    template = {"id": "leave", "title": "Заявление", "description": "", "aliases": ["отпуск"]}
-    response = httpx.Response(200, json=[template], request=httpx.Request("POST", url))
+    predict = Mock(return_value={"action": "question", "topic": ""})
+    app = FastAPI()
+    app.include_router(create_api(predict))
 
     # Act
-    with patch.object(runtime.httpx, "post", return_value=response) as post:
-        catalog = runtime.find_templates(query)
+    response = TestClient(app).post("/intent", json={
+        "question": "Как оформить материальную помощь?",
+        "document_state": "COLLECTING_DATA",
+        "document_message": "Укажите учебную группу.",
+        "history": "Пользователь: Хочу заполнить заявление.",
+    })
 
     # Assert
-    post.assert_called_once_with(url, json={"query": query}, timeout=runtime.TEMPLATE_SEARCH_TIMEOUT_SECONDS)
-    assert catalog == [PublishedTemplate(**template)]
+    assert response.status_code == 200
+    assert response.json() == {"action": "question", "topic": ""}
+    predict.assert_called_once()
+    instruction, context, schema = predict.call_args.args
+    assert "template_id" not in instruction
+    assert set(schema["properties"]) == {"action", "topic"}
+    assert json.loads(context) == {
+        "история": "Пользователь: Хочу заполнить заявление.",
+        "этап черновика": "COLLECTING_DATA",
+        "последний вопрос по черновику": "Укажите учебную группу.",
+        "черновик отложен": False,
+        "тема ожидающего уточнения": "",
+        "есть готовый документ": False,
+        "последняя реплика пользователя": "Как оформить материальную помощь?",
+    }
 
 
-def test_advance_sends_saved_document_session_to_generator():
+def test_rejects_choice_after_clarification_was_resolved():
     # Arrange
-    url = f"{runtime.GENERATOR_URL}/message"
-    session = {"template_id": "leave", "state": "COLLECTING_DATA"}
-    step = {"answer": "Укажи дату", "session": session, "state": "COLLECTING_DATA", "file": None}
-    response = httpx.Response(200, json=step, request=httpx.Request("POST", url))
+    predict = Mock()
+    app = FastAPI()
+    app.include_router(create_api(predict))
 
     # Act
-    with patch.object(runtime.httpx, "post", return_value=response) as post:
-        result = runtime.advance("Уточняю данные", session, "continue", "leave")
+    response = TestClient(app).post("/intent", json={"question": "Получить ответ", "choice": "question"})
 
     # Assert
-    post.assert_called_once_with(
-        url,
-        json={"question": "Уточняю данные", "session": session, "mode": "continue", "template_id": "leave"},
-        timeout=runtime.DOCUMENT_TIMEOUT_SECONDS,
-    )
-    assert result == step
+    assert response.status_code == 409
+    predict.assert_not_called()

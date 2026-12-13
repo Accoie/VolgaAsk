@@ -6,7 +6,6 @@ import pytest
 from document_generator.errors import ProviderError
 from document_generator.form_filling.template_selector import TemplateSelector
 from document_generator.instructions.template_selection import TEMPLATE_SELECTION_INSTRUCTION
-from template_management.template_models import TemplateChoice
 from template_management.template_search.search import TemplateCandidate
 
 
@@ -62,23 +61,6 @@ def test_model_can_reject_all_candidates(candidates, candidate_count):
     _, context_json, schema = provider.request_json.call_args.args
     assert len(json.loads(context_json)["catalog"]) == candidate_count
     assert schema["properties"]["template_id"]["enum"][-1] is None
-
-
-def test_suggestion_outside_search_results_is_not_sent_to_model(candidates):
-    # Arrange
-    template_search = Mock()
-    template_search.search.return_value = candidates
-    provider = Mock()
-    provider.request_json.return_value = {"template_id": None, "reply": "Какой документ вам нужен?"}
-    suggested = TemplateChoice(id="other", title="Другой шаблон", description="Заявление")
-
-    # Act
-    TemplateSelector(template_search, provider).select_template("Нужно заявление", suggested=suggested)
-
-    # Assert
-    _, context_json, schema = provider.request_json.call_args.args
-    assert [item["id"] for item in json.loads(context_json)["catalog"]] == ["refund__v3", "leave"]
-    assert schema["properties"]["template_id"]["enum"] == ["refund__v3", "leave", None]
 
 
 @pytest.mark.parametrize("model_response", [

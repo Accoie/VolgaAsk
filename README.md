@@ -16,7 +16,7 @@
 |---|---|
 | `src/Frontend/` | Веб-интерфейс чата, истории и управления документами |
 | `src/Backend/` | ASP.NET Core API, учётные записи и чаты |
-| `src/IntentRouter/` | Выбор сценария по истории чата, черновику и каталогу шаблонов |
+| `src/IntentRouter/` | Определение намерения по реплике, истории и этапу диалога |
 | `src/RagService/` | Поиск по базе знаний и генерация ответов |
 | `src/DocumentIndexer/` | Обработка, проверка и индексация PDF |
 | `src/DocumentActualizer/` | Обновление каталога нормативных PDF |
@@ -52,7 +52,9 @@ docker compose -f docker-compose.yml -f compose.cpu.yml up -d --build
 
 Определение намерения, ответы RAG и заполнение документов используют API Волгатеха. Укажите ключ `VOLGATECH_API_KEY`, адрес `VOLGATECH_BASE_URL` и модель `VOLGATECH_MODEL`. Для распознавания заявлений задайте `VOLGATECH_RECOGNITION_MODEL`. Имя модели Ollama задаётся через `OLLAMA_MODEL`.
 
-Исходники каждого Python-модуля лежат в его папке `src/`. Общие интерфейсы и провайдеры Волгатеха, Ollama и GigaChat находятся в `src/llm/src/`. Для запуска Python-сервисов вне Docker установите этот пакет в их окружение командой `python -m pip install -e ./src/llm` из корня проекта. Для локального запуска IntentRouter установите пакеты командой `python -m pip install -e ./src/llm -e "./src/IntentRouter[test]" --config-settings editable_mode=strict`. Запустите `python -m uvicorn intent_router.runtime:app --port 8001` и задайте адреса сервисов в `GENERATOR_URL` для DocumentGenerator и в `TEMPLATE_MANAGEMENT_URL` для TemplateManagement. В Docker Compose IntentRouter запускается отдельным сервисом `intent-router`.
+Исходники каждого Python-модуля лежат в его папке `src/`. Общие интерфейсы и провайдеры Волгатеха, Ollama и GigaChat находятся в `src/llm/src/`. Для запуска Python-сервисов вне Docker установите этот пакет в их окружение командой `python -m pip install -e ./src/llm` из корня проекта. Для локального запуска IntentRouter установите пакеты командой `python -m pip install -e ./src/llm -e "./src/IntentRouter[test]" --config-settings editable_mode=strict` и выполните `python -m uvicorn intent_router.runtime:app --port 8001`. В Docker Compose IntentRouter запускается отдельным сервисом `intent-router`.
+
+Backend передаёт IntentRouter реплику, историю и текущий этап диалога через `POST /intent`. По полученному решению Backend отправляет справочный вопрос в RagService или выполняет шаг оформления в DocumentGenerator. Backend хранит черновик, обрабатывает уточнения и сохраняет готовый DOCX. Семантический поиск шаблонов выполняется внутри DocumentGenerator при выборе документа.
 
 DocumentReview использует `qwen3.5:27b` через API Волгатеха для подбора замен в тексте DOCX. В GigaChat передаётся только обезличенный текст с явного разрешения пользователя. DocumentIndexer использует `VOLGATECH_DOCUMENT_MODEL` для оценки качества распознанного текста по выборке. OCR PDF выполняется локально.
 

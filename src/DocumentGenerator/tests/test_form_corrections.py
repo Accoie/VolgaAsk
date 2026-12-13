@@ -122,23 +122,23 @@ def test_summary_preserves_quotes_and_escapes_markdown_in_saved_values(template,
     assert r"**ФИО**: O'Connor 'отдел' «Кадры» \[1\] \<код\> \_текст\_" in reply
 
 
-def test_suggested_template_waits_for_confirmation(generator, template_repository, template_selector, request_json):
+def test_selected_template_waits_for_confirmation(generator, template_repository, template_selector, request_json):
     # Arrange
     session = DialogSession()
-    suggested = TemplateChoice(id="form", title="Анкета", description="Бланк")
+    selected_template = TemplateChoice(id="form", title="Анкета", description="Бланк")
     answer = "Заполнить анкету?"
-    template_selector.select_template.return_value = suggested, answer
+    template_selector.select_template.return_value = selected_template, answer
 
     # Act
-    document = generator.process_message(session, "Хочу заполнить анкету", suggested=suggested)
+    document = generator.process_message(session, "Хочу заполнить анкету")
 
     # Assert
     assert document is None
     assert session.state == DialogState.AWAITING_TEMPLATE_CONFIRMATION
-    assert session.template_id == suggested.id
+    assert session.template_id == selected_template.id
     assert session.initial_messages == ["Хочу заполнить анкету"]
     assert session.recent_messages == ["Хочу заполнить анкету", answer]
-    template_selector.select_template.assert_called_once_with("Хочу заполнить анкету", suggested=suggested)
+    template_selector.select_template.assert_called_once_with("Хочу заполнить анкету")
     template_repository.get.assert_not_called()
     request_json.assert_not_called()
 

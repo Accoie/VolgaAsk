@@ -1,6 +1,6 @@
 from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError, VolgatechProvider
-from template_management.template_models import DocumentTemplate, TemplateChoice
+from template_management.template_models import DocumentTemplate
 from template_management.template_repository import TemplateRepository
 from template_management.template_search import TemplateSearch
 
@@ -33,7 +33,6 @@ class DocumentGenerator:
         message: str,
         *,
         revise: bool = False,
-        suggested: TemplateChoice | None = None,
     ) -> tuple[str, bytes] | None:
         """Обрабатывает реплику и возвращает DOCX после успешной генерации."""
         if not self._can_continue_dialog(session.state, revise=revise):
@@ -42,7 +41,7 @@ class DocumentGenerator:
         generated_document = None
         try:
             if session.state == DialogState.AWAITING_DOCUMENT:
-                self._offer_template(session, message, suggested)
+                self._offer_template(session, message)
             else:
                 generated_document = self._process_selected_form(session, message)
         except (DocumentError, VolgatechError) as error:
@@ -59,9 +58,9 @@ class DocumentGenerator:
             return False
         return state != DialogState.GENERATED or revise
 
-    def _offer_template(self, session: DialogSession, message: str, suggested: TemplateChoice | None) -> None:
+    def _offer_template(self, session: DialogSession, message: str) -> None:
         """Предлагает подходящий шаблон и сохраняет исходную реплику для заполнения."""
-        selected_template, reply = self._template_selector.select_template(message, suggested=suggested)
+        selected_template, reply = self._template_selector.select_template(message)
         session.message = reply
         if selected_template is None:
             session.initial_messages = []

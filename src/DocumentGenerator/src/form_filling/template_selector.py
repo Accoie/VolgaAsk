@@ -17,13 +17,9 @@ class TemplateSelector:
         self.template_search = template_search
         self.provider = provider
 
-    def select_template(
-        self, message: str, suggested: TemplateChoice | None = None
-    ) -> tuple[TemplateChoice | None, str]:
+    def select_template(self, message: str) -> tuple[TemplateChoice | None, str]:
         """За один запрос получает выбранный шаблон и реплику."""
         candidate_templates = [candidate.published_choice() for candidate in self.template_search.search(message)]
-        if suggested is not None:
-            candidate_templates.sort(key=lambda candidate: candidate.id != suggested.id)
 
         context = TemplateSelectionContext(catalog=candidate_templates, message=message)
         candidates_by_id = {template.id: template for template in candidate_templates}

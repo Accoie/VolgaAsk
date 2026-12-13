@@ -3,7 +3,7 @@ from pathlib import PurePosixPath
 from uuid import uuid4
 
 import requests
-from fastapi import FastAPI, APIRouter, Body, HTTPException, Query, Request, Response
+from fastapi import FastAPI, APIRouter, HTTPException, Query, Request, Response
 from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from starlette.concurrency import run_in_threadpool
@@ -15,7 +15,6 @@ from .pdf_form import convert_pdf
 from .portal import PortalCatalog, download
 from .template_repository import TemplateRepository
 from .template_routes import router as management_router
-from .template_search import TemplateSearch
 
 
 router = APIRouter(prefix="/templates")
@@ -28,12 +27,6 @@ MAX_FORM_BYTES = 12 * 1024 * 1024
 def published_templates():
     """Возвращает названия и синонимы опубликованных шаблонов."""
     return TemplateRepository().list_templates()
-
-
-@router.post("/search")
-def search_templates(query: str = Body(embed=True, max_length=4000)):
-    """Возвращает кандидатов для маршрутизации диалога."""
-    return [candidate.published_choice() for candidate in TemplateSearch().search(query)]
 
 
 @router.get("/catalog")

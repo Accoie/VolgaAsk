@@ -15,4 +15,3 @@ class Message(BaseModel):
     question: str
     session: DialogSession | None = None
     mode: MessageMode = MessageMode.CONTINUE
-    template_id: str | None = None

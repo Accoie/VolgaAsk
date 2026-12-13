@@ -15,12 +15,10 @@ public enum DialogState
     Cancelled
 }
 public record DocumentStep(string Answer, JsonElement Session, DialogState State, GeneratedFile? File);
-public record ChatRoute(JsonElement? Draft, string? Answer, string? RagQuery, DocumentStep? Document);
+internal enum DocumentMode { Start, Continue, Revise }
 
 public sealed class Documents(IHttpClientFactory clients)
 {
-    private const string RoutingResultMissing = "Модуль маршрутизации не вернул результат.";
-
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         Converters =
@@ -30,17 +28,14 @@ public sealed class Documents(IHttpClientFactory clients)
         }
     };
 
-    public async Task<ChatRoute> Route(string question, string? draft, ChatMode mode, string? previous, string history,
-        ChatChoice? choice, CancellationToken ct)
+    internal async Task<DocumentStep> ProcessMessage(string question, JsonElement? session, DocumentMode mode,
+        CancellationToken ct)
     {
-        var state = draft == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(draft);
-        var last = previous == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(previous);
-        using var client = clients.CreateClient("intent-router");
-        using var response = await client.PostAsJsonAsync("chat-route",
-            new { question, draft = state, mode, previous = last, history, choice }, JsonOptions, ct);
+        using var client = clients.CreateClient("generator");
+        using var response = await client.PostAsJsonAsync("message", new { question, session, mode }, JsonOptions, ct);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<ChatRoute>(JsonOptions, ct)
-            ?? throw new InvalidOperationException(RoutingResultMissing);
+        return await response.Content.ReadFromJsonAsync<DocumentStep>(JsonOptions, ct)
+            ?? throw new InvalidOperationException("Генератор документов не вернул результат.");
     }
 
     public static string Folder(Guid chatId) => Path.Combine("/storage", chatId.ToString());

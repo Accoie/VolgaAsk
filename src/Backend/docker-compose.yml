@@ -38,6 +38,8 @@ services:
         condition: service_started
       intent-router:
         condition: service_started
+      generator:
+        condition: service_healthy
     volumes:
       - auth_keys:/app/keys
       - ../../storage:/storage

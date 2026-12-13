@@ -3,107 +3,105 @@ from unittest.mock import Mock
 
 import pytest
 
-from intent_router.intent import intent
-from intent_router.model import ModelUnavailable
-from intent_router.router import IntentRouter
-from intent_router.state import ChatChoice, Draft, Message, PublishedTemplate
-
-
-def test_legacy_dialog_state_is_serialized_with_canonical_name():
-    # Arrange
-    old_document = {"state": "TEMPLATE_SUGGESTED", "template_id": "leave"}
-
-    # Act
-    draft = Draft.load({"document": old_document})
-
-    # Assert
-    assert draft.save()["document"]["state"] == "AWAITING_TEMPLATE_CONFIRMATION"
-    assert old_document["state"] == "TEMPLATE_SUGGESTED"
-
-
-CATALOG = [PublishedTemplate("leave", "Заявление на отпуск", "", ["отпуск"])]
+from intent_router.intent import classify_intent
+from intent_router.state import ChatChoice, ChatMode, DocumentState, IntentRequest
+from llm.volgatech import VolgatechInvalidResponse, VolgatechProvider
 
 
 @pytest.fixture(scope="module")
-def predict():
+def live_predictor():
     if os.getenv("INTENT_TEST_VOLGATECH") != "1":
         pytest.skip("Для проверки на API Волгатеха задайте INTENT_TEST_VOLGATECH=1")
-    from llm.volgatech import VolgatechProvider
-
     return VolgatechProvider().request_json
-
-
-def test_followup_on_university_answer(predict):
-    history = "Пользователь: Кто ректор университета?\nАссистент: В этих правилах имя ректора не указано."
-    decision = intent(Message("Дак Петухов же, нет разве?", Draft(), history=history), CATALOG, predict)
-    assert decision.mode == "question"
-    assert decision.suggested is None
-
-
-def test_refusing_an_offer(predict):
-    offer = "Я нашёл заявление на отпуск. Заполнить его?"
-    draft = Draft({"state": "TEMPLATE_SUGGESTED", "template_id": "leave", "message": offer})
-    history = f"Пользователь: Хочу оформить отпуск.\nАссистент: {offer}"
-    assert intent(Message("Не надо", draft, history=history), CATALOG, predict).mode == "cancel"
 
 
 @pytest.mark.parametrize(("question", "expected"), [
     ("А в каком порядке оформляют отпуск?", "question"),
-    ("Оформи мне, пожалуйста, отпуск", "document"),
+    ("Оформите мне, пожалуйста, отпуск", "document"),
+    ("Академический отпуск", "clarify"),
 ])
-def test_information_or_document(question, expected, predict):
-    assert intent(Message(question, Draft()), CATALOG, predict).mode == expected
+def test_information_or_document(question, expected, live_predictor):
+    assert classify_intent(IntentRequest(question=question), live_predictor).action == expected
 
 
-def test_choice_after_model_failure_preserves_topic():
-    def unavailable(*_):
-        raise ModelUnavailable
-
-    router = IntentRouter(lambda _: CATALOG, unavailable, unavailable)
-    pending = router.route(Message("Порядок перевода", Draft()))
-    chosen = router.route(Message("Получить справочный ответ", Draft.load(pending.draft), choice=ChatChoice.QUESTION))
-    assert chosen.rag_query == "Порядок перевода"
-    assert chosen.draft is None
+def test_followup_on_university_answer(live_predictor):
+    history = "Пользователь: Кто ректор университета?\nАссистент: В этих правилах имя ректора не указано."
+    request = IntentRequest(question="Дак Петухов же, нет разве?", history=history)
+    assert classify_intent(request, live_predictor).action == "question"
 
 
-def test_request_for_a_different_document_replaces_previous_draft():
+def test_refusing_an_offer(live_predictor):
+    offer = "Я нашёл заявление на отпуск. Заполнить его?"
+    request = IntentRequest(
+        question="Не надо",
+        history=f"Пользователь: Хочу оформить отпуск.\nАссистент: {offer}",
+        document_state=DocumentState.AWAITING_TEMPLATE_CONFIRMATION,
+        document_message=offer,
+    )
+    assert classify_intent(request, live_predictor).action == "cancel"
+
+
+@pytest.mark.parametrize(("action", "state", "paused", "has_previous"), [
+    ("continue", DocumentState.AWAITING_TEMPLATE_CONFIRMATION, False, False),
+    ("question", DocumentState.COLLECTING_DATA, False, False),
+    ("document", DocumentState.COLLECTING_DATA, False, False),
+    ("cancel", DocumentState.COLLECTING_DATA, False, False),
+    ("pause", DocumentState.COLLECTING_DATA, False, False),
+    ("resume", DocumentState.COLLECTING_DATA, True, False),
+    ("revise", None, False, True),
+])
+def test_classifies_available_actions_in_one_request(action, state, paused, has_previous):
     # Arrange
-    original = Draft({"state": "TEMPLATE_SUGGESTED", "template_id": "refund"})
-    suggested = {"state": "AWAITING_TEMPLATE_CONFIRMATION", "template_id": "leave"}
-    answer = "Я нашёл документ «Заявление на отпуск». Заполнить его?"
-    advance = Mock(return_value={"state": "TEMPLATE_SUGGESTED", "session": suggested, "answer": answer})
-    predict = Mock(side_effect=[{"answer": "other"}, {"intent": "document", "template_id": "leave"}])
-    router = IntentRouter(lambda _: CATALOG, advance, predict)
-    question = "Лучше оформи заявление на отпуск"
+    request = IntentRequest(question="Реплика", document_state=state, paused=paused, has_previous_document=has_previous)
+    predict = Mock(return_value={"action": action, "topic": ""})
 
     # Act
-    result = router.route(Message(question, original))
+    decision = classify_intent(request, predict)
 
     # Assert
-    advance.assert_called_once_with(question, None, "start", "leave")
-    assert Draft.load(result.draft).document == suggested
-    assert result.answer == answer
+    assert decision.action == action
+    predict.assert_called_once()
+    assert action in predict.call_args.args[2]["properties"]["action"]["enum"]
 
 
-def test_unsuccessful_switch_restores_previous_draft():
-    # Arrange
-    document = {"state": "COLLECTING_DATA", "template_id": "leave", "values": {"date": "2026-12-04"}}
-    original = Draft(document, paused=True)
-    answer = "Подходящий шаблон не найден."
-    advance = Mock(return_value={
-        "state": "AWAITING_DOCUMENT",
-        "session": {"state": "AWAITING_DOCUMENT"},
-        "answer": answer,
-    })
-    predict = Mock(return_value={"intent": "document", "template_id": None})
-    router = IntentRouter(lambda _: CATALOG, advance, predict)
-    question = "Хочу оформить другой документ"
+@pytest.mark.parametrize("unavailable_action", ["continue", "cancel", "pause", "resume", "revise", "unknown"])
+def test_unavailable_action_prompts_clarification(unavailable_action):
+    request = IntentRequest(question="Что дальше?")
+    predict = Mock(return_value={"action": unavailable_action, "topic": ""})
+    assert classify_intent(request, predict).action == "clarify"
 
-    # Act
-    result = router.route(Message(question, original))
 
-    # Assert
-    advance.assert_called_once_with(question, None, "start", None)
-    assert Draft.load(result.draft) == original
-    assert result.answer == answer
-    assert result.document is None
+def test_invalid_model_response_prompts_clarification():
+    request = IntentRequest(question="Порядок перевода")
+    predict = Mock(side_effect=VolgatechInvalidResponse("Некорректный ответ"))
+    assert classify_intent(request, predict).action == "clarify"
+
+
+@pytest.mark.parametrize(("mode", "choice", "paused", "expected"), [
+    (ChatMode.QUESTION, None, False, "question"),
+    (ChatMode.DOCUMENT, None, False, "continue"),
+    (ChatMode.REVISE, None, False, "revise"),
+    (ChatMode.AUTO, ChatChoice.QUESTION, False, "question"),
+    (ChatMode.AUTO, ChatChoice.DOCUMENT, False, "continue"),
+    (ChatMode.AUTO, ChatChoice.DOCUMENT, True, "document"),
+])
+def test_explicit_intent_bypasses_model(mode, choice, paused, expected):
+    request = IntentRequest(
+        question="Продолжим", mode=mode, choice=choice, paused=paused,
+        document_state=DocumentState.COLLECTING_DATA, routing_question="Заявление на отпуск",
+    )
+    predict = Mock()
+    assert classify_intent(request, predict).action == expected
+    predict.assert_not_called()
+
+
+@pytest.mark.parametrize(("action", "topic", "expected"), [
+    ("question", "академический отпуск", "академический отпуск"),
+    ("document", "академический отпуск", "академический отпуск"),
+    ("question", "придуманная тема", ""),
+    ("clarify", "академический отпуск", ""),
+])
+def test_topic_must_be_quoted_from_history(action, topic, expected):
+    request = IntentRequest(question="А как?", history="Пользователь: академический отпуск")
+    predict = Mock(return_value={"action": action, "topic": topic})
+    assert classify_intent(request, predict).topic == expected

@@ -20,7 +20,7 @@ System_Boundary(volgaask, "VolgaAsk") {
     ContainerDb(appdb, "Application DB", "PostgreSQL 17 (volgaask)", "Пользователи, чаты, черновики, отчёты, заявления и outbox проверок")
     Container(broker, "RabbitMQ", "AMQP", "Очереди document_processing, document_review и document_review_results")
     Container(rag, "RagService", "Python, FastAPI", "Векторный поиск, реранжирование, справочные ответы")
-    Container(intent, "IntentRouter", "Python, FastAPI", "Выбор сценария чата и управление черновиком")
+    Container(intent, "IntentRouter", "Python, FastAPI", "Определение намерения пользователя")
     Container(generator, "DocumentGenerator", "Python, FastAPI, python-docx", "Выбор шаблона, заполнение формы и генерация DOCX")
     Container(recognizer, "DocumentRecognizer", "Python, FastAPI, RapidOCR", "Локальный OCR фото, выбор шаблона, извлечение и валидация полей")
     Container(template_management, "TemplateManagement", "Python, FastAPI", "Каталог МФЦ, импорт, компоненты, редактор и публикация шаблонов")
@@ -48,8 +48,8 @@ Rel(admin, frontend, "Аккаунты, роли, документы")
 Rel_R(frontend, backend, "Запросы, ответы, файлы", "HTTP/JSON, SSE, binary")
 ' backend -> rag: "Запрашивает справочные ответы", "HTTP/JSON, SSE"
 Rel(backend, rag, "Справочные ответы", "HTTP/JSON, SSE")
-' backend -> intent: "Передаёт реплику, историю и черновик", "HTTP/JSON"
-Rel(backend, intent, "Маршрутизация чата", "HTTP/JSON")
+' backend -> intent: "Передаёт реплику, историю и этап диалога", "HTTP/JSON"
+Rel(backend, intent, "Определение намерения", "HTTP/JSON")
 ' backend -> recognizer: "Передаёт фото, запрашивает извлечение и валидацию полей", "HTTP/JSON, binary"
 Rel(backend, recognizer, "Фото, извлечение, валидация", "HTTP/JSON, binary")
 Rel(backend, broker, "Публикует задачи обработки PDF и DOCX, получает результаты проверки", "AMQP")
@@ -57,9 +57,8 @@ Rel(reviewer, broker, "Получает задачи и публикует ре�
 Rel(indexer, broker, "Получает команды обработки PDF", "AMQP")
 ' backend -> template_management: "Управляет каталогом, шаблонами и компонентами", "HTTP/JSON, binary"
 Rel(backend, template_management, "Управление шаблонами и предпросмотр DOCX", "HTTP/JSON, binary")
-' intent -> generator: "Выполняет шаг заполнения, получает DOCX", "HTTP/JSON, Base64"
-Rel_D(intent, generator, "Заполнение, DOCX", "HTTP/JSON, Base64")
-Rel(intent, template_management, "Опубликованные шаблоны", "HTTP/JSON")
+' backend -> generator: "Выполняет шаг заполнения, получает DOCX", "HTTP/JSON, Base64"
+Rel_D(backend, generator, "Выбор шаблона, заполнение, DOCX", "HTTP/JSON, Base64")
 ' backend -> appdb: "Хранит данные приложения и подтверждённые заявления", "SQL"
 Rel_U(backend, appdb, "Данные приложения и outbox проверок", "SQL")
 ' backend -> kbdb: "Управляет базой знаний и заданиями; читает архивные определения шаблонов", "SQL"
