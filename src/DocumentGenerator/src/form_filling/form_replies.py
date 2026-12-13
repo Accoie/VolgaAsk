@@ -40,8 +40,16 @@ def build_question_reply(reply: str, question_key: str, missing: list[TemplateFi
 
 
 def get_state_reply(decision: DialogDecision, state: DialogState) -> str:
-    """Возвращает реплику модели для фактического состояния диалога."""
-    return decision.reply.strip() if decision.reply_state == state else ""
+    """Разрешает маркер сводки только перед подтверждением генерации."""
+    if decision.reply_state != state:
+        return ""
+    reply = decision.reply.strip()
+    if state == DialogState.AWAITING_GENERATION_CONFIRMATION or SUMMARY_FIELDS_PLACEHOLDER not in reply:
+        return reply
+    if state != DialogState.GENERATED:
+        return ""
+    reply = reply.replace(f"`{SUMMARY_FIELDS_PLACEHOLDER}`", "")
+    return reply.replace(SUMMARY_FIELDS_PLACEHOLDER, "").strip()
 
 
 def build_summary_reply(reply: str, template: DocumentTemplate, session: DialogSession) -> str:

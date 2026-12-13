@@ -366,6 +366,25 @@ def test_confirmation_does_not_depend_on_summary_wording(generator, renderer, re
     request_json.assert_called_once()
 
 
+@pytest.mark.parametrize(("reply", "expected"), [
+    ("{{fields}}\n\nФайл готов.", "Файл готов."),
+    ("{{fields}} Файл готов.", "Файл готов."),
+    ("`{{fields}}`\n\nФайл готов.", "Файл готов."),
+    ("{{fields}}", messages.DOCUMENT_GENERATED),
+])
+def test_generated_reply_excludes_summary_marker(generator, renderer, request_json, session, reply, expected):
+    session.state = DialogState.AWAITING_GENERATION_CONFIRMATION
+    session.values = {"person": "Тестов Иван", "code": "012"}
+    request_json.return_value = decision("generate", reply=reply, reply_state="GENERATED")
+    renderer.render.return_value = b"docx"
+
+    document = generator.process_message(session, "Да")
+
+    assert document == ("Анкета", b"docx")
+    assert session.message == expected
+    assert session.recent_messages == ["Да", expected]
+
+
 def test_failed_render_keeps_generation_confirmation(generator, renderer, request_json, session):
     # Arrange
     session.state = DialogState.AWAITING_GENERATION_CONFIRMATION
