@@ -6,17 +6,6 @@ import regex
 from .errors import FieldError
 from .template_models import DocumentTemplate, FieldType, FieldValue, TemplateField
 
-UNKNOWN_FIELDS = "В данных есть неизвестные поля."
-REQUIRED_FIELD_MISSING = "Заполните поле «{caption}»."
-INTEGER_REQUIRED = "Введите целое число."
-TEXT_REQUIRED = "Введите текст."
-INVALID_TEXT = "Введите непустое значение без управляющих символов."
-FIELD_PATTERN_MISMATCH = "Значение не соответствует формату поля."
-INVALID_CHOICE = "Выберите один из вариантов: {options}"
-MINIMUM_FIELD_BOUND = "Минимальное {label} — {value}."
-MAXIMUM_FIELD_BOUND = "Максимальное {label} — {value}."
-INVALID_CALENDAR_DATE = "Укажите существующую дату в формате ДД.ММ.ГГГГ."
-
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f]")
 FIELD_PATTERN_TIMEOUT_SECONDS = 0.05
 
@@ -29,7 +18,7 @@ class FieldValidator:
         """Проверяет заполненные поля и готовит строки для подстановки в DOCX."""
         template_keys = {field.key for field in template.fields}
         if field_values.keys() - template_keys:
-            raise FieldError(UNKNOWN_FIELDS)
+            raise FieldError("В данных есть неизвестные поля.")
         substitutions = {}
         for field in template.fields:
             if field.key in field_values:
@@ -37,7 +26,7 @@ class FieldValidator:
                 substitutions[field.key] = str(validated_value)
                 continue
             if field.required:
-                raise FieldError(REQUIRED_FIELD_MISSING.format(caption=field.caption))
+                raise FieldError(f"Заполните поле «{field.caption}».")
             substitutions[field.key] = ""
         return substitutions
 
@@ -60,7 +49,7 @@ class FieldValidator:
         match field.type:
             case FieldType.INTEGER:
                 if type(value) is not int:
-                    raise FieldError(INTEGER_REQUIRED)
+                    raise FieldError("Введите целое число.")
                 cls._check_bounds(field, value)
                 return value
             case _:
@@ -70,10 +59,10 @@ class FieldValidator:
     def _validate_text_value(cls, field: TemplateField, value: object) -> str:
         """Проверяет текстовые значения и форматирует даты."""
         if not isinstance(value, str):
-            raise FieldError(TEXT_REQUIRED)
+            raise FieldError("Введите текст.")
         normalized_text = value.strip()
         if not normalized_text or CONTROL_CHARACTERS.search(normalized_text):
-            raise FieldError(INVALID_TEXT)
+            raise FieldError("Введите непустое значение без управляющих символов.")
         match field.type:
             case FieldType.DATE:
                 normalized_text = cls._normalize_date(normalized_text)
@@ -85,9 +74,9 @@ class FieldValidator:
             except (TimeoutError, regex.error):
                 format_match = None
             if not format_match:
-                raise FieldError(field.validation_hint or FIELD_PATTERN_MISMATCH)
+                raise FieldError(field.validation_hint or "Значение не соответствует формату поля.")
         if field.type == FieldType.CHOICE and value not in field.options:
-            raise FieldError(INVALID_CHOICE.format(options=", ".join(field.options)))
+            raise FieldError(f'Выберите один из вариантов: {", ".join(field.options)}')
         return normalized_text
 
     @staticmethod
@@ -96,9 +85,9 @@ class FieldValidator:
         bound_label = "значение" if field.type == FieldType.INTEGER else "число символов"
         bounds = field.constraints
         if bounds.min is not None and measured_value < bounds.min:
-            raise FieldError(MINIMUM_FIELD_BOUND.format(label=bound_label, value=bounds.min))
+            raise FieldError(f"Минимальное {bound_label} — {bounds.min}.")
         if bounds.max is not None and measured_value > bounds.max:
-            raise FieldError(MAXIMUM_FIELD_BOUND.format(label=bound_label, value=bounds.max))
+            raise FieldError(f"Максимальное {bound_label} — {bounds.max}.")
 
     @staticmethod
     def _normalize_date(date_text: str) -> str:
@@ -108,4 +97,4 @@ class FieldValidator:
                 return datetime.strptime(date_text, input_format).strftime("%d.%m.%Y")
             except ValueError:
                 continue
-        raise FieldError(INVALID_CALENDAR_DATE)
+        raise FieldError("Укажите существующую дату в формате ДД.ММ.ГГГГ.")

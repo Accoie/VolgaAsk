@@ -69,7 +69,7 @@ class UpdateHandler:
         old_fragment_pattern = LITERAL_FRAGMENT_PATTERN.format(re.escape(replacement.old))
         matches = list(re.finditer(old_fragment_pattern, current_value))
         if len(matches) != 1:
-            raise ProviderError(messages.AMBIGUOUS_REPLACEMENT)
+            raise ProviderError("Не удалось однозначно определить заменяемую часть поля.")
         fragment_start, fragment_end = matches[0].span()
         return current_value[:fragment_start] + replacement.new + current_value[fragment_end:]
 

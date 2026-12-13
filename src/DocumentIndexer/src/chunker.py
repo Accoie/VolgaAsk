@@ -9,7 +9,6 @@ from transformers import AutoTokenizer
 
 from encoder import load_model
 
-UNEXPECTED_CHUNK_TYPE = "Unexpected chunk type: {chunk_type}"
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +37,7 @@ class Chunker:
         chunks: list[DocumentChunk] = []
         for chunk_index, chunk in enumerate(self.chunker.chunk(dl_doc=document)):
             if not isinstance(chunk, DocChunk):
-                raise TypeError(UNEXPECTED_CHUNK_TYPE.format(chunk_type=type(chunk).__name__))
+                raise TypeError(f"Unexpected chunk type: {type(chunk).__name__}")
 
             chunks.append(
                 {

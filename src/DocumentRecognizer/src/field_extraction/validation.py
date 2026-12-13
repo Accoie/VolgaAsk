@@ -4,7 +4,6 @@ from template_management.template_models import TemplateField
 
 from ..schemas import Confirmation, ExtractedFields
 
-UNKNOWN_TEMPLATE_FIELDS = "В документе есть поля, отсутствующие в выбранном шаблоне."
 REQUIRED_FIELD_MISSING = "Заполните обязательное поле."
 
 
@@ -24,6 +23,6 @@ def validate_fields(fields: list[TemplateField], document: Confirmation) -> Extr
                 errors[field.key] = str(error)
         values[field.key] = value
     if document.values.keys() - values.keys():
-        raise ValueError(UNKNOWN_TEMPLATE_FIELDS)
+        raise ValueError("В документе есть поля, отсутствующие в выбранном шаблоне.")
     return ExtractedFields(template_id=document.template_id, revision=document.revision,
                            values=values, errors=errors, fields=fields)

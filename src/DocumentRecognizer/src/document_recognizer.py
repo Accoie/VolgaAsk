@@ -14,7 +14,6 @@ from .schemas import (
     PublishedTemplate, RecognitionResult,
 )
 
-RECOGNIZED_TEXT_TOO_LONG = "Слишком много текста. Загрузите фотографию одной страницы."
 PUBLISHED_TEMPLATE_REQUIRED = "Сначала опубликуйте шаблон в разделе управления документами."
 NO_OCR_TEXT = "Текст не распознан. Выберите шаблон и заполните поля вручную."
 TEMPLATE_SELECTION_REQUIRED = "Выберите подходящий шаблон."
@@ -34,7 +33,7 @@ class DocumentRecognizer:
         blocks = recognize_lines(photo)
         text = "\n".join(block.text for block in blocks)
         if len(text) > MAX_TEXT_LENGTH:
-            raise ValueError(RECOGNIZED_TEXT_TOO_LONG)
+            raise ValueError("Слишком много текста. Загрузите фотографию одной страницы.")
         result = RecognitionResult(templates=published_templates(), blocks=blocks, extracted=None)
         if not result.templates:
             result.notice = PUBLISHED_TEMPLATE_REQUIRED

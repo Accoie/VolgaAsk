@@ -10,7 +10,6 @@ from catalog_database import CatalogDocument, create_sessions, save_sync
 from catalog_update import PortalPdf, update_catalog
 from portal import PAGE, fetch, listing
 
-EMPTY_DOCUMENT_CATALOG = "На странице не найдено документов"
 
 SYNC_INTERVAL_SECONDS = 3600
 PORTAL_TIMEOUT_SECONDS = 30
@@ -47,7 +46,7 @@ def synchronize(sessions: sessionmaker[Session]) -> str | None:
     page.raise_for_status()
     portal_entries = listing(page.content)
     if not portal_entries:
-        raise ValueError(EMPTY_DOCUMENT_CATALOG)
+        raise ValueError("На странице не найдено документов")
 
     previous_versions = load_previous_versions(sessions)
     scanned_documents = {}

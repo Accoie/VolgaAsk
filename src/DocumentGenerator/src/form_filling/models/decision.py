@@ -37,13 +37,13 @@ class DialogDecision(BaseModel):
         replacement_keys = [replacement.key for replacement in self.replacements]
         keys = [*self.updates, *replacement_keys, *self.restore_fields]
         if len(keys) != len(set(keys)):
-            raise ValueError(messages.DUPLICATE_FIELD)
+            raise ValueError("Поле указано несколько раз.")
         if self.evidence.keys() - self.updates.keys():
             raise ValueError(messages.UNVERIFIED_UPDATE)
         if self.updates and self.action not in {DialogAction.ACCEPT_TEMPLATE, DialogAction.UPDATE}:
-            raise ValueError(messages.UPDATES_NOT_ALLOWED)
+            raise ValueError("Действие не допускает заполнения полей.")
         if self.replacements and self.action != DialogAction.UPDATE:
-            raise ValueError(messages.REPLACEMENTS_NOT_ALLOWED)
+            raise ValueError("Действие не допускает замен.")
         if self.restore_fields and self.action != DialogAction.RESTORE:
-            raise ValueError(messages.RESTORE_NOT_ALLOWED)
+            raise ValueError("Действие не допускает восстановления.")
         return self

@@ -5,8 +5,6 @@ from pydantic import AliasChoices, BaseModel, Field, model_validator
 from .field import TemplateField
 from .types import Identifier, Text
 
-INVALID_FIELD_KEYS = "Повторяющиеся или служебные ключи"
-
 
 class TemplateChoice(BaseModel):
     id: Identifier
@@ -25,5 +23,5 @@ class DocumentTemplate(TemplateChoice):
         """Проверяет ключи и служебные поля."""
         keys = {field.key for field in self.fields}
         if len(keys) != len(self.fields) or keys.intersection(self.protected_fields):
-            raise ValueError(INVALID_FIELD_KEYS)
+            raise ValueError("Повторяющиеся или служебные ключи")
         return self

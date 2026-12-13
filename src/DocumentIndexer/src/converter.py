@@ -9,7 +9,6 @@ from docling.document_converter import DocumentConverter, PdfFormatOption
 from docling.exceptions import ConversionError
 from docling_core.types.doc.document import DoclingDocument
 
-UNSUPPORTED_FILE_FORMAT = "Unsupported file format: '{filename}'. Allowed extensions: {extensions}"
 PDF_CONVERSION_TIMEOUT_SECONDS = 1_800
 
 logger = logging.getLogger(__name__)
@@ -47,9 +46,7 @@ class Converter:
         """Конвертирует PDF-файл в формат DoclingDocument."""
         if file_path.suffix.casefold() not in self.SUPPORTED_EXTENSIONS:
             raise ValueError(
-                UNSUPPORTED_FILE_FORMAT.format(
-                    filename=file_path.name, extensions=list(self.SUPPORTED_EXTENSIONS)
-                )
+                f"Unsupported file format: '{file_path.name}'. Allowed extensions: {list(self.SUPPORTED_EXTENSIONS)}"
             )
 
         logger.info("Converting %s", file_path.name)

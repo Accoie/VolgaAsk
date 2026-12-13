@@ -322,11 +322,12 @@ def test_unfinished_form_waits_for_data(generator, renderer, request_json, sessi
 
 
 @pytest.mark.parametrize(("response", "expected_message"), [
-    ({"action": "unexpected"}, messages.INVALID_MODEL_RESPONSE),
+    ({"action": "unexpected"}, "Не удалось разобрать ответ модели. Пожалуйста, повторите сообщение."),
     (decision("update", updates={"unknown": "012", "code": "012"}), messages.UNVERIFIED_UPDATE),
     (decision("update", updates={"person": "Выдумано", "code": "012"}), messages.UNVERIFIED_UPDATE),
-    (decision("generate", updates={"code": "012"}), messages.INVALID_MODEL_RESPONSE),
-    (decision("update", replacements=[{"key": "person", "old": "Иван", "new": "012"}]), messages.AMBIGUOUS_REPLACEMENT),
+    (decision("generate", updates={"code": "012"}), "Не удалось разобрать ответ модели. Пожалуйста, повторите сообщение."),
+    (decision("update", replacements=[{"key": "person", "old": "Иван", "new": "012"}]),
+     "Не удалось однозначно определить заменяемую часть поля."),
     (VolgatechError("Модель недоступна"), "Модель недоступна"),
 ])
 def test_failed_revision_preserves_generated_form(generator, renderer, request_json, session, response, expected_message):
@@ -431,7 +432,7 @@ def test_restore_rejects_unknown_key_before_changing_values(template, session):
     session.changes = [{"code": "123"}]
 
     # Act & Assert
-    with pytest.raises(ProviderError, match=messages.UNKNOWN_RESTORE_FIELD):
+    with pytest.raises(ProviderError, match="Модель предложила восстановить неизвестное поле."):
         RestoreHandler.restore_fields(session, template, ["code", "unknown"])
     assert session.values == {"code": "012"}
     assert session.changes == [{"code": "123"}]

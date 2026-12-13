@@ -8,7 +8,6 @@ from ..errors import ProviderError
 from ..instructions.template_selection import TEMPLATE_SELECTION_INSTRUCTION
 from .context import TemplateSelectionContext
 
-TEMPLATE_SELECTION_FAILED = "Не удалось выбрать документ. Пожалуйста, уточните, какой документ вам нужен."
 
 logger = logging.getLogger(__name__)
 
@@ -63,4 +62,4 @@ def _validate_selection_response(
         return selected_template, reply_text
 
     logger.warning("Ответ модели содержит некорректный идентификатор шаблона")
-    raise ProviderError(TEMPLATE_SELECTION_FAILED)
+    raise ProviderError("Не удалось выбрать документ. Пожалуйста, уточните, какой документ вам нужен.")

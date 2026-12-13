@@ -17,12 +17,6 @@ public sealed class KbFiles(IConfiguration configuration)
     private const string InvalidFilenameCharacters = "<>:\"/\\|?*";
     private const string DefaultPdfFilename = "document.pdf";
     private const string InvalidPortalAddress = "Некорректный адрес портала.";
-    private const string OutsideUniversityPortal = "Адрес загрузки находится за пределами портала университета.";
-    private const string PortalRedirectLimit = "Превышено число перенаправлений портала.";
-    private const string IncompletePdf = "Портал вернул неполный файл PDF.";
-    private const string OversizedPdf = "Слишком большой файл PDF.";
-    private const string EmptyPdf = "Получен пустой файл PDF.";
-    private const string InvalidPdf = "Портал вернул файл, который не является PDF.";
     private static readonly Regex InvalidPercentEscape = new(@"%(?![0-9A-Fa-f]{2})", RegexOptions.Compiled);
     private static readonly Regex ReservedDeviceName = new(
         @"^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -86,11 +80,11 @@ public sealed class KbFiles(IConfiguration configuration)
                 continue;
             }
             response.EnsureSuccessStatusCode();
-            if (response.StatusCode == HttpStatusCode.PartialContent) throw new HttpRequestException(IncompletePdf);
+            if (response.StatusCode == HttpStatusCode.PartialContent) throw new HttpRequestException("Портал вернул неполный файл PDF.");
             await using var pdf = await response.Content.ReadAsStreamAsync(timeout.Token);
             return await readPdf(pdf, timeout.Token);
         }
-        throw new HttpRequestException(PortalRedirectLimit);
+        throw new HttpRequestException("Превышено число перенаправлений портала.");
     }
 
     public async Task<string> Save(Guid id, Stream pdf, CancellationToken ct)
@@ -130,7 +124,7 @@ public sealed class KbFiles(IConfiguration configuration)
         {
             await CopyPdf(pdf, preview, ct);
             if (!preview.GetBuffer().AsSpan(0, (int)preview.Length).StartsWith("%PDF-"u8))
-                throw new InvalidDataException(InvalidPdf);
+                throw new InvalidDataException("Портал вернул файл, который не является PDF.");
             preview.Position = 0;
             return preview;
         }
@@ -149,11 +143,11 @@ public sealed class KbFiles(IConfiguration configuration)
         while ((bytesRead = await pdf.ReadAsync(buffer, ct)) != 0)
         {
             size += bytesRead;
-            if (size > MaxPdfBytes) throw new InvalidDataException(OversizedPdf);
+            if (size > MaxPdfBytes) throw new InvalidDataException("Слишком большой файл PDF.");
             await output.WriteAsync(buffer.AsMemory(0, bytesRead), ct);
             checksum?.AppendData(buffer, 0, bytesRead);
         }
-        if (size == 0) throw new InvalidDataException(EmptyPdf);
+        if (size == 0) throw new InvalidDataException("Получен пустой файл PDF.");
     }
 
     private static void ValidatePortalAddress(Uri address)
@@ -163,6 +157,6 @@ public sealed class KbFiles(IConfiguration configuration)
         var invalidCharacters = address.OriginalString.Contains('\\') || address.OriginalString.Any(char.IsControl);
         if (!universityHost || address.Scheme != Uri.UriSchemeHttps || !address.IsDefaultPort ||
             address.UserInfo.Length != 0 || invalidCharacters)
-            throw new HttpRequestException(OutsideUniversityPortal);
+            throw new HttpRequestException("Адрес загрузки находится за пределами портала университета.");
     }
 }

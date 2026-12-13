@@ -5,10 +5,6 @@ from pydantic import AliasChoices, BaseModel, Field, model_validator
 from .constraints import FieldConstraints
 from .types import FieldType, FieldValue, Identifier, Text
 
-MISSING_CHOICE_OPTIONS = "Для поля выбора нужны варианты"
-OPTIONS_REQUIRE_CHOICE = "Варианты доступны только для поля выбора"
-DUPLICATE_CHOICE_OPTIONS = "Варианты выбора повторяются"
-
 
 class TemplateField(BaseModel):
     key: Identifier = Field(validation_alias=AliasChoices("key", "name"))
@@ -26,11 +22,11 @@ class TemplateField(BaseModel):
         """Проверяет варианты выбора."""
         options = {value.casefold() for value in self.options}
         if self.type == FieldType.CHOICE and not options:
-            raise ValueError(MISSING_CHOICE_OPTIONS)
+            raise ValueError("Для поля выбора нужны варианты")
         if self.type != FieldType.CHOICE and options:
-            raise ValueError(OPTIONS_REQUIRE_CHOICE)
+            raise ValueError("Варианты доступны только для поля выбора")
         if len(options) != len(self.options):
-            raise ValueError(DUPLICATE_CHOICE_OPTIONS)
+            raise ValueError("Варианты выбора повторяются")
         return self
 
     @property

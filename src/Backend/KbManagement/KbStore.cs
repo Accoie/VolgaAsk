@@ -10,7 +10,6 @@ public sealed record PortalSync(DateTime? Refreshed, string? Error);
 
 public sealed class KbStore(DbContextOptions<KbStore> options, KbFiles files) : DbContext(options)
 {
-    private const string StoredPdfMissing = "Сохранённый PDF недоступен для регистрации.";
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder model)
@@ -62,7 +61,7 @@ public sealed class KbStore(DbContextOptions<KbStore> options, KbFiles files) : 
     {
         await using var transaction = await Database.BeginTransactionAsync(ct);
         await LockDocumentFiles(id, ct);
-        if (!File.Exists(files.Original(id))) throw new FileNotFoundException(StoredPdfMissing);
+        if (!File.Exists(files.Original(id))) throw new FileNotFoundException("Сохранённый PDF недоступен для регистрации.");
         var catalogId = catalog?.Id;
         var source = catalog?.Url;
         var inserted = await Database.ExecuteSqlInterpolatedAsync($"""

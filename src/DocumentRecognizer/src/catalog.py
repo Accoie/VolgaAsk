@@ -6,8 +6,6 @@ from template_management.models import Form, sessions
 
 from .schemas import PublishedTemplate
 
-PUBLISHED_TEMPLATE_UNAVAILABLE = "Шаблон изменился или снят с публикации. Загрузите фотографию ещё раз."
-
 
 class TemplateUnavailable(ValueError):
     """Выбранная редакция больше не опубликована."""
@@ -29,6 +27,6 @@ def load_template(template_id: str, revision: int) -> tuple[str, list[TemplateFi
             Form.id == template_id, Form.revision == revision, Form.deleted_at.is_(None), Form.revision > 0
         ))
         if title is None:
-            raise TemplateUnavailable(PUBLISHED_TEMPLATE_UNAVAILABLE)
+            raise TemplateUnavailable("Шаблон изменился или снят с публикации. Загрузите фотографию ещё раз.")
         fields = [TemplateField.model_validate(item["field"]) for item in bindings(db, template_id, revision)]
         return title, fields

@@ -13,7 +13,6 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
     private const string AnswerFailed = "Не удалось завершить ответ. Попробуйте ещё раз.";
     private const string RevisionDocumentRequired = "Укажите документ, который хотите исправить.";
     private const string ChatAnswerInProgress = "Дождитесь завершения ответа в этом чате.";
-    private const string EmptyRagAnswer = "RAG вернул пустой ответ.";
     private const string RoutingQuestionAlreadyResolved = "Уточнение уже завершено.";
 
     private IQueryable<Chat> Owned => db.Chats.Where(x => x.OwnerId == User.AccountId());
@@ -177,7 +176,7 @@ public sealed class ChatsController(AppDb db, RagClient rag, Documents documents
             await Emit("token", item.Text, ct);
         }
         if (answer.Length == 0)
-            throw new InvalidDataException(EmptyRagAnswer);
+            throw new InvalidDataException("RAG вернул пустой ответ.");
         return answer.ToString();
     }
 

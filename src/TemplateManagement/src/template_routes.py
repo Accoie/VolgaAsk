@@ -13,11 +13,6 @@ from .template_models import FieldType, TemplateField
 
 TEMPLATE_NOT_FOUND = "Шаблон не найден."
 COMPONENT_NOT_FOUND = "Компонент не найден."
-COMPONENT_USED_IN_PUBLISHED_TEMPLATE = "Компонент используется в опубликованном шаблоне. Сначала уберите его из шаблона и сохраните изменения."
-CONCURRENT_TEMPLATE_UPDATE = "Другой сотрудник сохранил изменения. Откройте шаблон заново."
-UNKNOWN_COMPONENT = "Неизвестный компонент."
-UNKNOWN_DOCUMENT_COMPONENT = "Документ содержит неизвестный компонент."
-TEMPLATE_COMPONENT_REQUIRED = "Добавьте в бланк хотя бы один компонент."
 
 router = APIRouter(prefix="/templates")
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -71,7 +66,9 @@ def remove_component(key: str):
         if key not in template_repository.components(db):
             raise HTTPException(404, COMPONENT_NOT_FOUND)
         if not template_repository.remove_component(db, key):
-            raise HTTPException(409, COMPONENT_USED_IN_PUBLISHED_TEMPLATE)
+            raise HTTPException(
+                409, "Компонент используется в опубликованном шаблоне. Сначала уберите его из шаблона и сохраните изменения."
+            )
     return Response(status_code=204)
 
 
@@ -130,17 +127,17 @@ def prepare_edited_form(db, key, data: TemplateInput, lock=False):
     """Проверяет версию и вносит изменения в копию DOCX."""
     row = get_form(db, key, lock)
     if row["revision"] != data.revision:
-        raise HTTPException(409, CONCURRENT_TEMPLATE_UPDATE)
+        raise HTTPException(409, "Другой сотрудник сохранил изменения. Откройте шаблон заново.")
     form = DocxEditor(row["content"])
     components = available_fields(db, key, data.revision)
     try:
         for change in data.fields:
             if change.key not in components:
-                raise ValueError(UNKNOWN_COMPONENT)
+                raise ValueError("Неизвестный компонент.")
             components[change.key] = build_field_definition(components[change.key], change)
         form.apply_paragraph_edits(data.edits, components)
         if set(form.keys()) - components.keys():
-            raise ValueError(UNKNOWN_DOCUMENT_COMPONENT)
+            raise ValueError("Документ содержит неизвестный компонент.")
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     return form, components
@@ -172,7 +169,7 @@ def publish(key: str, data: TemplateInput):
         form, configured = prepare_edited_form(db, key, data, lock=True)
         keys = form.keys()
         if not keys:
-            raise HTTPException(422, TEMPLATE_COMPONENT_REQUIRED)
+            raise HTTPException(422, "Добавьте в бланк хотя бы один компонент.")
         shared = template_repository.components(db)
         fields = [(key, {k: v for k, v in configured[key].items() if v != shared[key].get(k)}) for key in keys]
         template_repository.version(db, key, data.revision + 1, data.title, form.serialize(), fields)

@@ -7,9 +7,6 @@ public sealed class RagException(string message) : Exception(message);
 
 public sealed class RagClient(HttpClient http)
 {
-    private const string RagStreamError = "Ошибка потока RAG.";
-    private const string RagStreamInterrupted = "Оборвался поток RAG.";
-
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public async IAsyncEnumerable<RagEvent> Answer(string question, string history,
@@ -32,9 +29,9 @@ public sealed class RagClient(HttpClient http)
             if (item?.Type == "error" && !string.IsNullOrWhiteSpace(item.Text))
                 throw new RagException(item.Text);
             if (item?.Type != "token" || item.Text is null)
-                throw new InvalidDataException(RagStreamError);
+                throw new InvalidDataException("Ошибка потока RAG.");
             yield return item;
         }
-        throw new EndOfStreamException(RagStreamInterrupted);
+        throw new EndOfStreamException("Оборвался поток RAG.");
     }
 }

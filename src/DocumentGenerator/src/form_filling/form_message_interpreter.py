@@ -4,7 +4,6 @@ from pydantic import ValidationError
 from ..errors import ProviderError
 from ..instructions.form_filling import FORM_FILLING_INSTRUCTION
 from .context import FormFillingContext
-from .messages import INVALID_MODEL_RESPONSE
 from .models import DialogDecision
 
 
@@ -20,4 +19,4 @@ class FormMessageInterpreter:
         try:
             return DialogDecision.model_validate(raw)
         except ValidationError as error:
-            raise ProviderError(INVALID_MODEL_RESPONSE) from error
+            raise ProviderError("Не удалось разобрать ответ модели. Пожалуйста, повторите сообщение.") from error

@@ -1,6 +1,5 @@
 from ...errors import ProviderError
 from template_management.template_models import DocumentTemplate
-from .. import messages
 from ..models import DialogSession
 
 
@@ -9,7 +8,7 @@ class RestoreHandler:
     def restore_fields(session: DialogSession, template: DocumentTemplate, field_keys: list[str]) -> None:
         """Восстанавливает последний шаг или последнее изменение каждого названного поля."""
         if set(field_keys) - {field.key for field in template.fields}:
-            raise ProviderError(messages.UNKNOWN_RESTORE_FIELD)
+            raise ProviderError("Модель предложила восстановить неизвестное поле.")
         if not session.changes:
             return
 

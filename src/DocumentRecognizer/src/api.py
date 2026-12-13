@@ -9,7 +9,6 @@ from .schemas import Confirmation, ExtractionRequest
 from .document_recognizer import DocumentRecognizer
 from .field_extraction.validation import validate_fields
 
-PHOTO_SIZE_EXCEEDED = "Фотография превышает 12 МБ."
 
 app = FastAPI(title="DocumentRecognizer")
 recognizer = DocumentRecognizer(VolgatechProvider.for_recognition())
@@ -21,7 +20,7 @@ async def recognize(request: Request):
     content = bytearray()
     async for chunk in request.stream():
         if len(content) + len(chunk) > MAX_IMAGE_BYTES:
-            raise HTTPException(413, PHOTO_SIZE_EXCEEDED)
+            raise HTTPException(413, "Фотография превышает 12 МБ.")
         content.extend(chunk)
     return await run_in_threadpool(recognizer.recognize, bytes(content))
 

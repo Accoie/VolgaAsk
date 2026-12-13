@@ -4,9 +4,6 @@ from tempfile import TemporaryDirectory
 
 from .docx_parts import read_parts
 
-PDF_CONVERSION_FAILED = "Не удалось преобразовать PDF-бланк в DOCX."
-MISSING_EDITABLE_PDF_TEXT = "В PDF нет редактируемого текста."
-
 
 def convert_pdf(content):
     """Готовит редактируемую копию PDF-бланка."""
@@ -21,9 +18,9 @@ def convert_pdf(content):
                 converter.convert(str(target), ignore_page_error=False)
             result = target.read_bytes()
         except Exception as error:
-            raise ValueError(PDF_CONVERSION_FAILED) from error
+            raise ValueError("Не удалось преобразовать PDF-бланк в DOCX.") from error
     if not has_editable_text(result):
-        raise ValueError(MISSING_EDITABLE_PDF_TEXT)
+        raise ValueError("В PDF нет редактируемого текста.")
     return result
 
 
