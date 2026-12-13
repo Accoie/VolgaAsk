@@ -1,0 +1,50 @@
+"""Контракт общего сервиса и клиентов без загрузки весов."""
+
+from unittest.mock import Mock
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from llm import embeddings
+from src import api
+
+
+def test_query_and_documents_share_one_model(monkeypatch):
+    model = Mock()
+    vector = [1.0] * embeddings.EMBEDDING_DIMENSIONS
+    model.encode.side_effect = [np.array([vector]), np.array([vector, vector])]
+    load = Mock(return_value=model)
+    monkeypatch.setattr(api, "load_model", load)
+
+    with TestClient(api.app) as client:
+        def post(url, *, json, **kwargs):
+            return client.post(url, json=json)
+
+        monkeypatch.setattr(embeddings.httpx, "post", post)
+        embedder = embeddings.Embedder()
+        assert embedder.embed_text("Отпуск") == vector
+        model.encode.assert_called_with(["Отпуск"], prompt_name="search_query")
+        assert embedder.embed_batch(["А", "Б"]) == [vector, vector]
+        model.encode.assert_called_with(["А", "Б"], prompt_name="search_document")
+    load.assert_called_once_with()
+
+
+@pytest.mark.parametrize("texts,prompt", [
+    ([], "search_query"),
+    (["текст"] * 33, "search_document"),
+    (["текст"], "unknown"),
+])
+def test_invalid_requests_are_rejected(texts, prompt):
+    response = TestClient(api.app).post("/encode", json={"texts": texts, "prompt": prompt})
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("vectors", [[], [[0.0]], [[float("nan")] * 768]])
+def test_client_rejects_invalid_vectors(monkeypatch, vectors):
+    response = Mock()
+    response.json.return_value = vectors
+    monkeypatch.setattr(embeddings.httpx, "post", Mock(return_value=response))
+
+    with pytest.raises(ValueError):
+        embeddings.Embedder().embed_text("Отпуск")

@@ -1,0 +1,41 @@
+"""Клиент общего сервиса векторизации USER2."""
+
+import math
+import os
+
+import httpx
+
+EMBEDDING_DIMENSIONS = 768
+TIMEOUT_SECONDS = 120
+QUERY_PROMPT = "search_query"
+DOCUMENT_PROMPT = "search_document"
+
+
+class Embedder:
+    """Кодирует запросы и документы в одном пространстве поиска."""
+
+    def embed_text(self, text: str) -> list[float]:
+        """Векторизует поисковый запрос."""
+        return self._encode([text], QUERY_PROMPT)[0]
+
+    def embed_batch(self, texts: list[str]) -> list[list[float]]:
+        """Векторизует документы в порядке входного списка."""
+        return self._encode(texts, DOCUMENT_PROMPT)
+
+    @staticmethod
+    def _encode(texts: list[str], prompt: str) -> list[list[float]]:
+        url = os.getenv("EMBEDDINGS_URL", "http://127.0.0.1:8010")
+        response = httpx.post(
+            f"{url}/encode", json={"texts": texts, "prompt": prompt},
+            timeout=TIMEOUT_SECONDS, trust_env=False,
+        )
+        response.raise_for_status()
+        vectors = response.json()
+        if not isinstance(vectors, list) or len(vectors) != len(texts):
+            raise ValueError("Число векторов не соответствует числу текстов")
+        for vector in vectors:
+            if not isinstance(vector, list) or len(vector) != EMBEDDING_DIMENSIONS:
+                raise ValueError("Неверная размерность вектора")
+            if not all(type(value) in (float, int) and math.isfinite(value) for value in vector):
+                raise ValueError("Недопустимое значение вектора")
+        return vectors

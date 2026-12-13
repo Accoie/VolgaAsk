@@ -1,0 +1,55 @@
+"""Общий CPU-сервис эмбеддингов для поиска документов и шаблонов."""
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+from threading import Lock
+from typing import Literal
+
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
+
+MODEL_NAME = "deepvk/USER2-base"
+MODEL_PATH = Path("/models") / MODEL_NAME.replace("/", "--")
+MAX_BATCH_SIZE = 32
+inference_lock = Lock()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Загружает одну модель до приёма запросов."""
+    app.state.model = load_model()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+class EncodeRequest(BaseModel):
+    """Пакет текстов одного назначения."""
+
+    texts: list[str] = Field(min_length=1, max_length=MAX_BATCH_SIZE)
+    prompt: Literal["search_query", "search_document"]
+
+
+@app.post("/encode")
+def encode(request: EncodeRequest) -> list[list[float]]:
+    """Сохраняет порядок документов и режим кодирования USER2."""
+    with inference_lock:
+        return app.state.model.encode(request.texts, prompt_name=request.prompt).tolist()
+
+
+@app.get("/health")
+def health():
+    """Подтверждает готовность модели."""
+    return {"model": MODEL_NAME}
+
+
+def load_model():
+    """Использует локальный каталог или заполняет его при первом запуске."""
+    from sentence_transformers import SentenceTransformer
+
+    if (MODEL_PATH / "modules.json").is_file():
+        return SentenceTransformer(str(MODEL_PATH), device="cpu", local_files_only=True)
+    model = SentenceTransformer(MODEL_NAME, device="cpu")
+    model.save_pretrained(str(MODEL_PATH))
+    return model

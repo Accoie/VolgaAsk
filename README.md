@@ -20,6 +20,7 @@
 | `src/RagService/` | Поиск по базе знаний и генерация ответов |
 | `src/DocumentIndexer/` | Обработка, проверка и индексация PDF |
 | `src/DocumentActualizer/` | Обновление каталога нормативных PDF |
+| [`src/Embeddings/`](src/Embeddings/README.md) | Общий сервис векторизации запросов, документов и шаблонов |
 | `src/TemplateManagement/` | Каталог МФЦ, импорт бланков, редактор, компоненты и публикация шаблонов |
 | `src/DocumentGenerator/` | Диалоговое заполнение и создание DOCX |
 | `src/DocumentReview/` | Проверка и анализ готовых документов |
