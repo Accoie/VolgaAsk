@@ -104,7 +104,6 @@ def models():
     """Загружает компоненты один раз на воркер."""
     from chunker import Chunker
     from converter import Converter
-    from encoder import Embedder, load_embedding_model
+    from llm.embeddings import Embedder
 
-    return (Converter(), Chunker(ModelsConfig.TOKENIZER),
-            Embedder(load_embedding_model(ModelsConfig.EMBEDDER)))
+    return Converter(), Chunker(ModelsConfig.TOKENIZER), Embedder()

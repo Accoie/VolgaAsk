@@ -12,7 +12,6 @@ class PathsConfig:
 
 
 class ModelsConfig:
-    """Модели разбиения текста и записи в поисковый индекс."""
+    """Модель для разбиения текста."""
 
-    EMBEDDER = "deepvk/USER2-base"
     TOKENIZER = "sergeyzh/rubert-tiny-sts-v2"

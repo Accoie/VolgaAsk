@@ -15,7 +15,6 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "pypdfium2>=4.30",
     "pydantic>=2,<3",
-    "sentence-transformers>=3.0",
     "sqlalchemy>=2.0",
     "tesserocr>=2.9,<3",
     "transformers>=4.40",
@@ -27,7 +26,7 @@ test = ["pytest>=8,<10", "pytest-asyncio>=1,<2"]
 [tool.setuptools]
 packages = ["database"]
 py-modules = [
-    "chunker", "consumer", "converter", "encoder", "indexer", "instructions",
+    "chunker", "consumer", "converter", "indexer", "instructions",
     "main", "pipeline", "schemas", "settings", "storage",
 ]
 package-dir = { "" = "src" }

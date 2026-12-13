@@ -2,6 +2,8 @@ services:
   kb-init:
     build:
       context: .
+      dockerfile: ../Embeddings/Dockerfile
+      target: indexer
       additional_contexts:
         llm: ../llm
     image: volgaask-document-indexer
@@ -20,6 +22,7 @@ services:
     image: volgaask-document-indexer
     pull_policy: never
     environment:
+      EMBEDDINGS_URL: http://embeddings:8000
       <<: *kb_environment
       INDEXER_MODELS_DIR: /models
       RABBITMQ_HOST: rabbitmq
@@ -34,6 +37,8 @@ services:
       - model_cache:/root/.cache
       - ../../storage/models:/models
     depends_on:
+      embeddings:
+        condition: service_healthy
       kb-init:
         condition: service_completed_successfully
     restart: unless-stopped
