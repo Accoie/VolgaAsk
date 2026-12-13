@@ -8,7 +8,7 @@ from document_review.anonymization.anonymizer import Anonymizer
 from document_review.anonymization.replacements import validate_replacements
 from document_review.docx_input.text_extraction import extract_text
 from document_review.instructions.personal_data import PERSONAL_DATA_INSTRUCTION
-from document_review.schemas import AnonymizationError
+from document_review.schemas import AnonymizationError, REPLACEMENTS_RESPONSE_SCHEMA
 
 
 @pytest.mark.asyncio
@@ -24,56 +24,6 @@ async def test_anonymize_returns_new_list_and_preserves_empty_paragraphs(name_re
     # Assert
     assert before[0] == "Заявитель: Петров Пётр"
     assert after == ["Заявитель: Соколов Антон", "", "Сумма: 15000 рублей"]
-
-
-@pytest.mark.asyncio
-async def test_component_replacements_leave_free_text_for_model(tmp_path):
-    # Arrange
-    document = Document()
-    paragraph = document.add_paragraph()
-    label = "{urn:volgaask:component:v1}label"
-    paragraph.add_run("Иванов Иван Иванович")._r.t_lst[0].set(label, "ФИО полностью")
-    paragraph.add_run(" обратился к Петрову")
-    document.add_table(1, 1).cell(0, 0).paragraphs[0].add_run("123456789012")._r.t_lst[0].set(label, "ИНН")
-    source = tmp_path / "components.docx"
-    document.save(source)
-    model = Mock(request_json_async=AsyncMock())
-    model.request_json_async.return_value = {"items": [
-        {"paragraph_index": 0, "original": "Петрову", "replacement": "Соколову"},
-    ]}
-
-    # Act
-    original = extract_text(BytesIO(source.read_bytes()))
-    copy = await Anonymizer(model).anonymize(original.paragraphs, components=original.components)
-
-    # Assert
-    assert model.request_json_async.call_args.args[1] == [{"paragraph_index": 0, "text": " обратился к Петрову"}]
-    name, inn = copy
-    assert name.endswith(" обратился к Соколову")
-    assert "Иван" not in name
-    assert inn.isdecimal() and len(inn) == 12 and inn != "123456789012"
-    assert extract_text(BytesIO(source.read_bytes())).paragraphs[0].startswith("Иванов Иван Иванович")
-
-
-@pytest.mark.asyncio
-async def test_component_marked_as_passport_preserves_financial_amount():
-    # Arrange
-    document = Document()
-    paragraph = document.add_paragraph("Сумма: ")
-    paragraph.add_run("150000")._r.t_lst[0].set("{urn:volgaask:component:v1}label", "Паспорт")
-    paragraph.add_run(" рублей")
-    stream = BytesIO()
-    document.save(stream)
-    model = Mock(request_json_async=AsyncMock())
-    model.request_json_async.return_value = {"items": []}
-
-    # Act
-    original = extract_text(stream)
-    copy = await Anonymizer(model).anonymize(original.paragraphs, components=original.components)
-
-    # Assert
-    assert copy == ["Сумма: 150000 рублей"]
-    model.request_json_async.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -93,8 +43,7 @@ async def test_anonymize_replaces_free_text_and_preserves_surrounding_text(tmp_p
     anonymizer = Anonymizer(model)
 
     # Act
-    with source.open("rb") as stream:
-        result = await anonymizer.anonymize(extract_text(stream).paragraphs)
+    result = await anonymizer.anonymize(extract_text(BytesIO(source.read_bytes())))
 
     # Assert
     assert result == [
@@ -103,7 +52,7 @@ async def test_anonymize_replaces_free_text_and_preserves_surrounding_text(tmp_p
         "(подпись)(расшифровка подписи)",
         "Сумма материальной помощи: 123456 рублей",
     ]
-    assert extract_text(BytesIO(source.read_bytes())).paragraphs[0] == "Заявитель: Петров Пётр"
+    assert extract_text(BytesIO(source.read_bytes()))[0] == "Заявитель: Петров Пётр"
     assert Document(source).paragraphs[0].runs[1].bold
     model.request_json_async.assert_awaited_once()
     assert model.request_json_async.call_args.args[0] == PERSONAL_DATA_INSTRUCTION
@@ -117,35 +66,64 @@ async def test_anonymizer_explains_rejected_replacement_on_retry(applicant_docx,
     model.request_json_async.side_effect = [invalid, name_replacement]
 
     # Act
-    copy = await Anonymizer(model).anonymize(extract_text(BytesIO(applicant_docx.read_bytes())).paragraphs)
+    copy = await Anonymizer(model).anonymize(extract_text(BytesIO(applicant_docx.read_bytes())))
 
     # Assert
     assert copy == ["Заявитель: Соколов Антон"]
-    retry_prompt = model.request_json_async.call_args.args[0]
+    assert model.request_json_async.await_count == 2
+    first_request, retry_request = model.request_json_async.await_args_list
+    assert first_request.args[1] == retry_request.args[1]
+    retry_prompt = retry_request.args[0]
     assert "В абзаце 0 замена совпала" in retry_prompt
 
 
 @pytest.mark.asyncio
-async def test_anonymize_replaces_structured_fields_without_model(tmp_path):
+async def test_model_receives_all_paragraphs_and_replaces_labelled_and_unlabelled_data():
     # Arrange
-    document = Document()
-    document.add_paragraph("Контактный телефон: +7 (900) 123-45-67")
-    document.add_table(1, 1).cell(0, 0).text = "ИНН: 123456789012"
-    document.add_paragraph("Номер паспорта: 123456")
-    source = tmp_path / "fields.docx"
-    document.save(source)
-    model = Mock(request_json_async=AsyncMock())
-    anonymizer = Anonymizer(model)
+    paragraphs = ["Контактный телефон: +7 (900) 000-00-01", "ИНН: 123456789012", "", "Петров Пётр", "Сумма: 15000 рублей"]
+    replacements = {"items": [
+        {"paragraph_index": 0, "original": "+7 (900) 000-00-01", "replacement": "+7 (900) 000-00-02"},
+        {"paragraph_index": 1, "original": "123456789012", "replacement": "987654321098"},
+        {"paragraph_index": 3, "original": "Петров Пётр", "replacement": "Соколов Антон"},
+    ]}
+    model = Mock(request_json_async=AsyncMock(return_value=replacements))
 
     # Act
-    original = extract_text(BytesIO(source.read_bytes())).paragraphs
-    copy = await anonymizer.anonymize(original)
+    result = await Anonymizer(model).anonymize(paragraphs)
 
     # Assert
-    assert copy[0].startswith("Контактный телефон: +7 (")
-    assert copy[1].startswith("ИНН: ")
-    assert copy[2].startswith("Номер паспорта: ")
-    assert all(value != replacement for value, replacement in zip(original, copy, strict=True))
+    model.request_json_async.assert_awaited_once_with(
+        PERSONAL_DATA_INSTRUCTION,
+        [{"paragraph_index": index, "text": text} for index, text in enumerate(paragraphs)],
+        REPLACEMENTS_RESPONSE_SCHEMA,
+    )
+    assert result == [
+        "Контактный телефон: +7 (900) 000-00-02", "ИНН: 987654321098", "", "Соколов Антон", "Сумма: 15000 рублей",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_anonymizer_accepts_document_at_character_limit():
+    # Arrange
+    paragraphs = ["а" * 4999, "б" * 5000]
+    model = Mock(request_json_async=AsyncMock(return_value={"items": []}))
+
+    # Act
+    result = await Anonymizer(model).anonymize(paragraphs)
+
+    # Assert
+    assert result == paragraphs
+    model.request_json_async.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_anonymizer_rejects_empty_text():
+    # Arrange
+    model = Mock(request_json_async=AsyncMock())
+
+    # Act & Assert
+    with pytest.raises(ValueError, match="нет доступного текста"):
+        await Anonymizer(model).anonymize(["", "  "])
     model.request_json_async.assert_not_awaited()
 
 

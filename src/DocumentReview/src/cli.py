@@ -16,7 +16,8 @@ def main() -> None:
         if args.allow_external:
             print(asyncio.run(service.review(args.source, allow_external=True)))
             return
-        print(asyncio.run(service.check(args.source)))
+        asyncio.run(service.anonymize_text(args.source))
+        print("Обезличивание выполнено.")
     except (OSError, ValueError, ReviewError) as error:
         parser.exit(1, f"Проверка прервана: {error}\n")
 

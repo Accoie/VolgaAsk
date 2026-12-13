@@ -19,6 +19,7 @@ def synthetic_application(tmp_path):
     document.add_paragraph("Заявитель: Озерцов Платон Ильич")
     document.add_paragraph("ИНН: 123456789012")
     document.add_paragraph("Прошу выплатить 150 000 рублей.")
+    document.add_paragraph("Основание: справка о социальной помощи № 45126 от 12.11.2026.")
     path = tmp_path / "synthetic_application.docx"
     document.save(path)
     return path
@@ -31,7 +32,7 @@ async def test_qwen_replaces_name_and_preserves_amount(synthetic_application):
     anonymizer = DocumentReviewService().anonymizer
 
     # Act
-    before = extract_text(BytesIO(original)).paragraphs
+    before = extract_text(BytesIO(original))
     after = await anonymizer.anonymize(before)
 
     # Assert
@@ -39,6 +40,9 @@ async def test_qwen_replaces_name_and_preserves_amount(synthetic_application):
     assert all(part not in after[0] for part in ("Озерцов", "Платон", "Ильич"))
     assert after[1].startswith("ИНН: ") and after[1] != before[1]
     assert after[2] == before[2]
+    assert "45126" not in after[3]
+    assert after[3].startswith("Основание: справка о социальной помощи № ")
+    assert after[3].endswith(" от 12.11.2026.")
 
 
 @pytest.mark.asyncio

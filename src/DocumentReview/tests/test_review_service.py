@@ -21,6 +21,9 @@ def service(monkeypatch):
 @pytest.mark.asyncio
 async def test_review_sends_anonymized_text_and_returns_report(service, applicant_docx, name_replacement):
     # Arrange
+    document = Document(applicant_docx)
+    document.add_paragraph("Сумма: 150 000 рублей")
+    document.save(applicant_docx)
     service.model.request_json_async.return_value = name_replacement
     service.gateway.generate_async.return_value = "Приложите квитанцию."
 
@@ -30,19 +33,21 @@ async def test_review_sends_anonymized_text_and_returns_report(service, applican
     # Assert
     assert report == "Приложите квитанцию."
     service.model.request_json_async.assert_awaited_once()
-    service.gateway.generate_async.assert_awaited_once_with(REVIEW_REQUEST.format(text="Заявитель: Соколов Антон"))
+    service.gateway.generate_async.assert_awaited_once_with(
+        REVIEW_REQUEST.format(text="Заявитель: Соколов Антон\nСумма: 150 000 рублей")
+    )
 
 
 @pytest.mark.asyncio
-async def test_check_anonymizes_without_calling_gigachat(service, applicant_docx, name_replacement):
+async def test_anonymize_text_returns_text_without_calling_gigachat(service, applicant_docx, name_replacement):
     # Arrange
     service.model.request_json_async.return_value = name_replacement
 
     # Act
-    result = await service.check(applicant_docx)
+    result = await service.anonymize_text(applicant_docx)
 
     # Assert
-    assert result == "Обезличивание выполнено."
+    assert result == "Заявитель: Соколов Антон"
     service.model.request_json_async.assert_awaited_once()
     service.gateway.generate_async.assert_not_awaited()
 
@@ -107,6 +112,22 @@ async def test_review_blocks_when_anonymization_model_fails(service, applicant_d
         await service.review(applicant_docx, allow_external=True)
 
     # Assert
+    service.gateway.generate_async.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_review_rejects_document_over_combined_character_limit(service, tmp_path):
+    # Arrange
+    source = tmp_path / "long.docx"
+    document = Document()
+    document.add_paragraph("а" * 5000)
+    document.add_paragraph("б" * 5000)
+    document.save(source)
+
+    # Act & Assert
+    with pytest.raises(AnonymizationError, match="превышает лимит обезличивания"):
+        await service.review(source, allow_external=True)
+    service.model.request_json_async.assert_not_awaited()
     service.gateway.generate_async.assert_not_awaited()
 
 

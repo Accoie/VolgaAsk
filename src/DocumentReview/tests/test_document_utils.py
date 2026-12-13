@@ -57,7 +57,6 @@ def test_extract_text_preserves_text_tables_and_headers_without_metadata(tmp_pat
         result = extract_text(stream)
 
     # Assert
-    assert result.paragraphs == [
+    assert result == [
         "Заявление", "Сумма: 150 000 рублей", "Итого", "Верхний колонтитул", "Нижний колонтитул",
     ]
-    assert "Сумма: 150 000 рублей\tИтого" in result.format(result.paragraphs)
