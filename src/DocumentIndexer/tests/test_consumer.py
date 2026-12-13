@@ -1,8 +1,8 @@
-from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import Mock, call
+import asyncio
+from threading import Event
+from unittest.mock import AsyncMock, Mock, call
 from uuid import uuid4
 
-import pika
 import pytest
 from pydantic import ValidationError
 
@@ -22,8 +22,9 @@ def test_indexing_command_requires_file_path():
         ProcessingCommand(message_id=uuid4(), message_type="index_document", document_id=uuid4())
 
 
+@pytest.mark.asyncio
 @pytest.mark.parametrize("message_type", ["index_document", "delete_document"])
-def test_consumer_routes_valid_command_and_acks_delivery(message_type):
+async def test_consumer_routes_valid_command_and_acks_delivery(message_type):
     # Arrange
     document_id = uuid4()
     file_path = f"raw/{document_id}.pdf"
@@ -31,24 +32,24 @@ def test_consumer_routes_valid_command_and_acks_delivery(message_type):
         message_id=uuid4(), message_type=message_type, document_id=document_id, file_path=file_path,
     )
     indexer = Mock(spec=DocumentIndexer)
-    consumer = Consumer(indexer, pika.ConnectionParameters())
-    connection, channel = Mock(), Mock()
+    message = Mock(body=command.model_dump_json().encode(), ack=AsyncMock())
     expected_calls = {
         "index_document": call.index_document(document_id, file_path),
         "delete_document": call.delete_document(document_id),
     }
 
     # Act
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        consumer._process_delivery(connection, channel, 1, command.model_dump_json().encode(), executor)
+    await Consumer(indexer)._process_delivery(message)
 
     # Assert
     assert indexer.method_calls == [expected_calls[message_type]]
-    assert channel.method_calls == [call.basic_ack(1)]
+    message.ack.assert_awaited_once_with()
 
 
-def test_consumer_requeues_delivery_when_indexing_raises():
+@pytest.mark.asyncio
+async def test_consumer_requeues_delivery_when_indexing_raises(monkeypatch):
     # Arrange
+    monkeypatch.setattr("consumer.RETRY_DELAY_SECONDS", 0)
     document_id = uuid4()
     command = ProcessingCommand(
         message_id=uuid4(), message_type="index_document", document_id=document_id,
@@ -56,12 +57,44 @@ def test_consumer_requeues_delivery_when_indexing_raises():
     )
     indexer = Mock(spec=DocumentIndexer)
     indexer.index_document.side_effect = OSError("Temporary storage outage")
-    consumer = Consumer(indexer, pika.ConnectionParameters())
-    connection, channel = Mock(), Mock()
+    message = Mock(body=command.model_dump_json().encode(), ack=AsyncMock(), nack=AsyncMock())
 
     # Act
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        consumer._process_delivery(connection, channel, 1, command.model_dump_json().encode(), executor)
+    await Consumer(indexer)._process_delivery(message)
 
     # Assert
-    assert channel.method_calls == [call.basic_nack(1, requeue=True)]
+    message.nack.assert_awaited_once_with(requeue=True)
+    message.ack.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_cancellation_waits_for_indexing_thread_before_releasing_delivery():
+    # Arrange
+    loop = asyncio.get_running_loop()
+    started = asyncio.Event()
+    finish = Event()
+    command = ProcessingCommand(message_id=uuid4(), message_type="delete_document", document_id=uuid4())
+    indexer = Mock(spec=DocumentIndexer)
+    message = Mock(body=command.model_dump_json().encode(), ack=AsyncMock(), nack=AsyncMock())
+
+    def delete(_document_id):
+        loop.call_soon_threadsafe(started.set)
+        assert finish.wait(timeout=5)
+
+    indexer.delete_document.side_effect = delete
+    delivery = asyncio.create_task(Consumer(indexer)._process_delivery(message))
+
+    # Act
+    try:
+        await asyncio.wait_for(started.wait(), timeout=5)
+        delivery.cancel()
+        await asyncio.sleep(0)
+        assert not delivery.done()
+    finally:
+        finish.set()
+
+    # Assert
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(delivery, timeout=5)
+    message.ack.assert_not_awaited()
+    message.nack.assert_not_awaited()
