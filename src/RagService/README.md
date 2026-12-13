@@ -32,6 +32,7 @@ docker compose exec rag python -m scripts.search "Кто избирает рек
 Тесты и оценка поиска работают без PostgreSQL. Хранилище в памяти считает косинусную близость и отдаёт связь устава с приказом № 528. Поиск использует модели эмбеддингов и реранкинга из `storage/models/`. Полнотекстовые выдержки PostgreSQL в этой оценке отсутствуют. Для запуска pytest из корня проекта в PowerShell:
 
 ```powershell
+docker compose up -d --wait embeddings
 cd src/RagService
 .\.venv\Scripts\python.exe -m pip install -e ../llm
 $env:PYTHONPATH = "src"

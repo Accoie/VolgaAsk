@@ -53,7 +53,7 @@ class FixtureSearch:
 
 
 def build_retriever(store):
-    return Retriever(store, ModelsConfig.EMBEDDER, ModelsConfig.RERANKER)
+    return Retriever(store, ModelsConfig.RERANKER)
 
 
 def load_gold(store, documents, cases):

@@ -1,7 +1,7 @@
 from database.models import Chunk
 from database.search import SearchStore
-from processing.embedder import Embedder
-from utils.model_loader import ModelLoader
+from llm.embeddings import Embedder
+from utils.model_loader import load_cross_encoder
 
 
 class Retriever:
@@ -13,12 +13,11 @@ class Retriever:
     def __init__(
         self,
         store: SearchStore,
-        embedder_model_name: str,
         reranker_model_name: str,
     ) -> None:
         self.store = store
-        self.embedder = Embedder(ModelLoader.load_embedding_model(embedder_model_name))
-        self.reranker = ModelLoader.load_cross_encoder(reranker_model_name)
+        self.embedder = Embedder()
+        self.reranker = load_cross_encoder(reranker_model_name)
 
     def search(self, question: str, top_k: int = 5) -> list[Chunk]:
         """Найти top_k чанков: быстрый поиск + rerank."""

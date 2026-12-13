@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 async def main(top_k: int):
     engine = create_db_engine()
-    retriever = Retriever(PostgresSearch(engine), ModelsConfig.EMBEDDER, ModelsConfig.RERANKER)
+    retriever = Retriever(PostgresSearch(engine), ModelsConfig.RERANKER)
     generator = Generator(VolgatechProvider())
 
     try:

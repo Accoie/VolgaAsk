@@ -12,5 +12,4 @@ class PathsConfig:
 
 class ModelsConfig:
     """Все имена моделей."""
-    EMBEDDER = "deepvk/USER2-base"
     RERANKER = "sshalimov04/ru-reranker-edge-150m"

@@ -27,7 +27,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _create_retriever(engine: Engine) -> Retriever:
-    return Retriever(PostgresSearch(engine), ModelsConfig.EMBEDDER, ModelsConfig.RERANKER)
+    return Retriever(PostgresSearch(engine), ModelsConfig.RERANKER)
 
 
 def _search(engine: Engine, query: str, top_k: int) -> list[dict[str, object]]:

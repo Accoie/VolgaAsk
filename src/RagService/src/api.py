@@ -25,7 +25,7 @@ async def lifespan(app: FastAPI):
     """Подключает индекс и модели поиска."""
     engine = create_db_engine()
     try:
-        app.state.search = Retriever(PostgresSearch(engine), ModelsConfig.EMBEDDER, ModelsConfig.RERANKER)
+        app.state.search = Retriever(PostgresSearch(engine), ModelsConfig.RERANKER)
         app.state.generation = Generator(VolgatechProvider())
         app.state.model_lock = asyncio.Lock()
         yield
