@@ -1,15 +1,18 @@
 services:
   template-management:
-    build: .
+    build:
+      context: .
+      additional_contexts:
+        llm: ../llm
     environment:
+      EMBEDDINGS_URL: http://embeddings:8000
       TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
-      TEMPLATE_EMBEDDING_MODEL_PATH: /models/deepvk--USER2-base
       PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
     volumes:
       - ../../storage/templates:/storage/templates
-      - ../../storage/models:/models:ro
-      - model_cache:/root/.cache
     depends_on:
+      embeddings:
+        condition: service_healthy
       kb-init:
         condition: service_completed_successfully
     healthcheck:

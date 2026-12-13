@@ -81,6 +81,6 @@ python -m unittest discover -s tests -q
 Для тестов каталога бланков МФЦ установите TemplateManagement и запустите его набор тестов из корня проекта.
 
 ```powershell
-python -m pip install -e "./src/TemplateManagement[api,test]" --config-settings editable_mode=strict lxml-stubs
+python -m pip install -e ./src/llm -e "./src/TemplateManagement[api,test]" --config-settings editable_mode=strict lxml-stubs
 python -m pytest -q src/TemplateManagement/tests
 ```

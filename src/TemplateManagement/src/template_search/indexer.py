@@ -3,7 +3,7 @@ from sqlalchemy import ForeignKey, Text
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from ..models import Base, Form
-from .embeddings import EMBEDDING_DIMENSIONS, TITLE_PROMPT, embedding_model
+from llm.embeddings import EMBEDDING_DIMENSIONS, Embedder
 
 
 class TemplateTitleEmbedding(Base):
@@ -22,7 +22,7 @@ class TemplateIndexer:
         if indexed_title is not None and indexed_title.title == title:
             return
 
-        embedding = embedding_model().encode(title, prompt_name=TITLE_PROMPT).tolist()
+        embedding = Embedder().embed_batch([title])[0]
         if indexed_title is None:
             db.add(TemplateTitleEmbedding(template_id=template_id, title=title, embedding=embedding))
             return

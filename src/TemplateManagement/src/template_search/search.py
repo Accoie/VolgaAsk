@@ -3,7 +3,7 @@ from sqlalchemy import select
 
 from ..models import Form, sessions
 from ..template_models import TemplateChoice
-from .embeddings import QUERY_PROMPT, embedding_model
+from llm.embeddings import Embedder
 from .indexer import TemplateTitleEmbedding
 
 TEMPLATE_SEARCH_LIMIT = 5
@@ -30,7 +30,7 @@ class TemplateSearch:
         if not query.strip() or limit <= 0:
             return []
 
-        query_embedding = embedding_model().encode(query, prompt_name=QUERY_PROMPT).tolist()
+        query_embedding = Embedder().embed_text(query)
         distance = TemplateTitleEmbedding.embedding.cosine_distance(query_embedding)
         candidates = (
             select(Form.id, Form.revision, Form.title, Form.description, Form.aliases)

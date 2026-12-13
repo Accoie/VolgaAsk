@@ -1,17 +1,16 @@
 from unittest.mock import MagicMock, Mock
 
-import numpy as np
 from sqlalchemy.dialects import postgresql
 
 from template_management.template_search import TemplateIndexer, TemplateSearch, indexer, search
-from template_management.template_search.embeddings import EMBEDDING_DIMENSIONS
+from llm.embeddings import EMBEDDING_DIMENSIONS
 
 
 def test_retrieval_uses_pgvector_distance_and_filters_unpublished_rows(monkeypatch):
     # Arrange
     model = Mock()
-    model.encode.return_value = np.ones(EMBEDDING_DIMENSIONS)
-    monkeypatch.setattr(search, "embedding_model", lambda: model)
+    model.embed_text.return_value = [1.0] * EMBEDDING_DIMENSIONS
+    monkeypatch.setattr(search, "Embedder", lambda: model)
     db = Mock()
     db.execute.return_value.mappings.return_value = []
     session_factory = MagicMock()
@@ -22,7 +21,7 @@ def test_retrieval_uses_pgvector_distance_and_filters_unpublished_rows(monkeypat
     result = TemplateSearch().search("нужен отпуск", limit=2)
 
     # Assert
-    model.encode.assert_called_once_with("нужен отпуск", prompt_name="search_query")
+    model.embed_text.assert_called_once_with("нужен отпуск")
     statement = db.execute.call_args.args[0].compile(dialect=postgresql.dialect())
     sql = str(statement)
     assert result == []
@@ -38,8 +37,8 @@ def test_indexer_reuses_embedding_until_title_changes(monkeypatch):
     indexed = indexer.TemplateTitleEmbedding(template_id="leave", title="Отпуск", embedding=[0.0])
     db.get.return_value = indexed
     model = Mock()
-    model.encode.return_value = np.ones(EMBEDDING_DIMENSIONS)
-    monkeypatch.setattr(indexer, "embedding_model", lambda: model)
+    model.embed_batch.return_value = [[1.0] * EMBEDDING_DIMENSIONS]
+    monkeypatch.setattr(indexer, "Embedder", lambda: model)
 
     # Act
     template_indexer = TemplateIndexer()
@@ -47,7 +46,7 @@ def test_indexer_reuses_embedding_until_title_changes(monkeypatch):
     template_indexer.index_template_title(db, "leave", "Академический отпуск")
 
     # Assert
-    model.encode.assert_called_once_with("Академический отпуск", prompt_name="search_document")
+    model.embed_batch.assert_called_once_with(["Академический отпуск"])
     assert indexed.title == "Академический отпуск"
     assert indexed.embedding == [1.0] * EMBEDDING_DIMENSIONS
     db.add.assert_not_called()
