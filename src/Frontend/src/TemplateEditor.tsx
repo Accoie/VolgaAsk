@@ -64,7 +64,7 @@ function ComponentForm({ initial, values, remember, save, cancel }: {
     <label>Название поля<input name="label" required maxLength={160} defaultValue={values?.label ?? initial?.label} autoFocus /></label>
     <label>Вопрос заявителю (необязательно)<input name="question" maxLength={500} defaultValue={values?.question ?? initial?.question ?? ''} /></label>
     <label className="check-field"><input type="checkbox" name="required" defaultChecked={values ? 'required' in values : initial?.required ?? true} />Обязательное поле</label>
-    <label>Тип поля<select value={type} onChange={e => setType(e.target.value as FieldType)}>
+    <label>Тип поля<select name="type" value={type} onChange={e => setType(e.target.value as FieldType)}>
       {(Object.keys(types) as FieldType[]).map(value => <option key={value} value={value}>{types[value]}</option>)}
     </select></label>
     {(allowBounds || allowOptions) && <fieldset><legend>Ограничения</legend>
@@ -197,8 +197,8 @@ export function TemplateEditor({ initial, storageKey, close }: { initial: Editor
     <div className="editor-heading"><button className="back-button" disabled={busy} onClick={() =>
       cursor || title !== initial.title || Object.keys(configured).length || formValues ? setDiscard(true) : closeDraft()}>К шаблонам</button>
       <h1>Редактор шаблона</h1><div className="actions">
-        <button disabled={busy || !title.trim()} onClick={() => submit('preview')}>Предпросмотр</button>
-        <button className="primary" disabled={busy || !title.trim()} onClick={() => submit('publish')}>Сохранить</button>
+        <button disabled={busy || !!fieldForm || !title.trim()} onClick={() => submit('preview')}>Предпросмотр</button>
+        <button className="primary" disabled={busy || !!fieldForm || !title.trim()} onClick={() => submit('publish')}>Опубликовать</button>
       </div></div>
     {error && <p role="alert">{error}</p>}
     {discard && <div className="actions" role="alert">Выйти без сохранения?
@@ -212,9 +212,13 @@ export function TemplateEditor({ initial, storageKey, close }: { initial: Editor
         <a href={'/api/' + prefix + '/source'} download={initial.filename}>Скачать оригинал</a>
       </div>
       <WordLayout file={layout?.file} blocks={layout?.blocks ?? []} labels={new Map(Array.from(components, ([key, field]) => [key, field.label]))}
-        select={setSelection} change={changeText} /></section>
-      <section className="component-panel"><h2>Компоненты</h2>
-        <p>Нажмите на текст, чтобы редактировать или вставить компонент. Выделите текст, чтобы заменить его компонентом.</p>
+        select={setSelection} change={changeText} activeField={fieldForm} configure={key => {
+          if (busy || deletingField || fieldForm || !components.has(key)) return
+          setSelection(undefined)
+          openFieldForm(key)
+        }} /></section>
+      <section className="component-panel"><h2>Поля документа</h2>
+        <p>Нажмите на поле в документе для настройки. Чтобы вставить поле, поставьте курсор или выделите текст и выберите компонент ниже.</p>
         {deleteField && <div role="group" aria-label="Подтверждение удаления компонента">
           <p>Удалить «{deleteField.label}» из библиотеки?</p>
           <div className="actions">
@@ -223,11 +227,19 @@ export function TemplateEditor({ initial, storageKey, close }: { initial: Editor
             <button type="button" disabled={deletingField} onClick={() => setDeleteField(undefined)}>Отмена</button>
           </div>
         </div>}
+        {!fieldForm && used.size > 0 && <div className="bound-fields">
+          {Array.from(used).map(key => {
+            const field = components.get(key)
+            return field && <button key={key} disabled={busy || deletingField} onClick={() => openFieldForm(key)}>
+              {field.label}{field.required && ' *'}<span aria-hidden="true">›</span>
+            </button>
+          })}
+        </div>}
         {fieldForm && fieldForm !== 'new' && <p>{used.has(fieldForm) ? 'Настройки для этого шаблона' : 'Настройки в библиотеке'}</p>}
         {fieldForm ? <ComponentForm key={fieldForm} initial={components.get(fieldForm)} save={saveField}
           values={formValues} remember={setFormValues} cancel={() => openFieldForm('')} />
-          : <button onClick={() => openFieldForm('new')}>＋ Создать компонент</button>}
-        <label className="component-search">Поиск компонентов<input type="search" placeholder="По названию или ключу"
+          : <button onClick={() => openFieldForm('new')}>＋ Добавить поле</button>}
+        {!fieldForm && <><label className="component-search">Библиотека компонентов<input type="search" placeholder="По названию или ключу"
           value={componentSearch} onChange={event => setComponentSearch(event.target.value)} /></label>
         <div className="component-list">{visibleComponents.length ? visibleComponents.map(field => <div className="component-row" key={field.key}>
           <button disabled={!selection || deletingField}
@@ -243,7 +255,7 @@ export function TemplateEditor({ initial, storageKey, close }: { initial: Editor
               setDeleteField(field)
             }} /></div>
         </div>)
-          : <p>{components.size ? 'Компоненты не найдены.' : 'Компонентов пока нет.'}</p>}</div>
+          : <p>{components.size ? 'Компоненты не найдены.' : 'Компонентов пока нет.'}</p>}</div></>}
       </section></div>
     {preview && <DocumentPreview file={preview} title={title} close={() => setPreview(undefined)} />}
   </main>

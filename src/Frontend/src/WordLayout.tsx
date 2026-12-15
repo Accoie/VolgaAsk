@@ -68,6 +68,8 @@ function decorate(row: HTMLElement, labels: Map<string, string>) {
     chip.className = 'word-component'
     chip.contentEditable = 'false'
     chip.dataset.marker = match[0]
+    chip.dataset.key = match[1]
+    chip.title = 'Настроить поле'
     chip.textContent = labels.get(match[1]) || match[1]
     range.deleteContents()
     range.insertNode(chip)
@@ -112,14 +114,16 @@ type Props = {
   file?: Blob
   blocks: string[]
   labels: Map<string, string>
+  activeField: string
+  configure: (key: string) => void
   select: (value?: WordSelection) => void
   change: (edit: WordEdit) => void
 }
 
-export function WordLayout({ file, blocks, labels, select, change }: Props) {
+export function WordLayout({ file, blocks, labels, select, change, activeField, configure }: Props) {
   const rendered = useRef<HTMLElement>(null)
-  const current = useRef({ blocks, labels, select, change })
-  current.current = { blocks, labels, select, change }
+  const current = useRef({ blocks, labels, select, change, activeField, configure })
+  current.current = { blocks, labels, select, change, activeField, configure }
   function prepareEditing(body: HTMLElement) {
     rendered.current = body
     for (const bookmark of body.querySelectorAll<HTMLElement>('[id^="va_edit_para_"]')) {
@@ -130,7 +134,15 @@ export function WordLayout({ file, blocks, labels, select, change }: Props) {
       const text = current.current.blocks[Number(row.dataset.paragraph)]
       if (rowText(row) === text) enableEditing(row, text, edit => current.current.change(edit))
     }
-    body.onpointerup = event => current.current.select(selected() ?? emptyParagraph(event.target))
+    body.onpointerup = event => {
+      const field = (event.target as HTMLElement)?.closest?.<HTMLElement>('[data-key]')
+      if (field?.dataset.key && body.ownerDocument.getSelection()?.isCollapsed !== false) {
+        current.current.configure(field.dataset.key)
+        return
+      }
+      current.current.select(selected() ?? emptyParagraph(event.target))
+    }
+    highlightField(body, current.current.activeField)
     body.onkeyup = () => current.current.select(selected())
     body.oninput = () => current.current.select(selected())
 
@@ -159,7 +171,14 @@ export function WordLayout({ file, blocks, labels, select, change }: Props) {
         if (chip.textContent !== label) chip.textContent = label
       }
     }
-  }, [labels])
+    if (rendered.current) highlightField(rendered.current, activeField)
+  }, [labels, activeField])
 
   return <DocxViewer file={file} title="Макет шаблона DOCX" className="word-layout" onRender={prepareEditing} />
+}
+
+function highlightField(body: HTMLElement, key: string) {
+  for (const chip of body.querySelectorAll<HTMLElement>('.word-component')) {
+    chip.classList.toggle('active', chip.dataset.key === key)
+  }
 }

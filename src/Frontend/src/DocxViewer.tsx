@@ -4,11 +4,11 @@ const DOCX_RENDER_FAILED = 'Не удалось показать макет DOCX
 
 const frameDocument = `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline'">
-  <style>body{margin:0;background:#e2e8f0;color:#191e28}.word-component{background:#e7e7f2;color:#404080;border-radius:3px}
+  <style>body{margin:0;background:#e2e8f0;color:#191e28}.word-component{background:#eeeaff;color:#5744bb;border-radius:4px;cursor:pointer}.word-component:is(:hover,.active){background:#6252cc;color:white}
   p[data-paragraph]{cursor:text}p[contenteditable]:focus{outline:none}</style><body></body>`
 
-export function DocxViewer({ file, title, className, onRender }: {
-  file?: Blob | ArrayBuffer; title: string; className?: string; onRender?: (body: HTMLElement) => void
+export function DocxViewer({ file, title, className, onRender, thumbnail = false }: {
+  file?: Blob | ArrayBuffer; title: string; className?: string; thumbnail?: boolean; onRender?: (body: HTMLElement) => void
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const afterRender = useRef(onRender)
@@ -19,19 +19,31 @@ export function DocxViewer({ file, title, className, onRender }: {
     const page = frame.current?.contentDocument
     if (!file || !ready || !page) return
     const body = page.createElement('div')
-    const styles = page.createElement('div')
+    const styleContainer = page.createElement('div')
+    let observer: ResizeObserver | undefined
     let active = true
     setFailed(false)
-    page.body.replaceChildren(styles, body)
+    page.body.replaceChildren(styleContainer, body)
     void import('docx-preview').then(async ({ renderAsync }) => {
       if (!active) return
-      await renderAsync(file, body, styles, { experimental: true, useBase64URL: true, renderAltChunks: false })
-      if (active) afterRender.current?.(body)
+      await renderAsync(file, body, styleContainer, { experimental: true, useBase64URL: true, renderAltChunks: false })
+      if (!active) return
+      if (thumbnail) {
+        const sheet = body.querySelector<HTMLElement>('section.docx')
+        if (sheet) {
+          page.documentElement.style.overflow = 'hidden'
+          const fit = () => { body.style.zoom = String(page.documentElement.clientWidth / (sheet.offsetWidth + 60)) }
+          observer = new ResizeObserver(fit)
+          observer.observe(page.documentElement)
+          fit()
+        }
+      }
+      afterRender.current?.(body)
     }).catch(() => { if (active) setFailed(true) })
-    return () => { active = false; body.remove(); styles.remove() }
-  }, [file, ready])
+    return () => { active = false; observer?.disconnect(); body.remove(); styleContainer.remove() }
+  }, [file, ready, thumbnail])
 
   return <>{failed && <p role="alert">{DOCX_RENDER_FAILED}</p>}
-    <iframe className={className} title={title} ref={frame} sandbox="allow-same-origin"
+    <iframe tabIndex={thumbnail ? -1 : undefined} className={className} title={title} ref={frame} sandbox="allow-same-origin"
       onLoad={() => setReady(true)} srcDoc={frameDocument} /></>
 }

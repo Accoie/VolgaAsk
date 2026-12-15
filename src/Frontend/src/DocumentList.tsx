@@ -11,6 +11,7 @@ export function DocumentRow({ title, href, onOpen, disabled, details, titleActio
       if (href) window.open(href, '_blank', 'noopener,noreferrer')
       else onOpen?.()
     } : undefined}>
+    <span className="file-mark" aria-hidden="true">PDF</span>
     <div className="document-list-content">
       <div className="document-list-heading">
         <ExpandableTitle title={title} href={href} onActivate={onOpen} disabled={disabled} />
@@ -22,9 +23,8 @@ export function DocumentRow({ title, href, onOpen, disabled, details, titleActio
   </div>
 }
 
-export function DocumentAction({ icon, label, showLabel = false, href, onClick, disabled }: {
-  icon: 'edit' | 'download' | 'delete' | 'preview' | 'upload'; label: string; href?: string; onClick?: () => void; disabled?: boolean
-  showLabel?: boolean
+export function DocumentAction({ icon, label, href, onClick, disabled }: {
+  icon: 'edit' | 'download' | 'delete' | 'preview'; label: string; href?: string; onClick?: () => void; disabled?: boolean
 }) {
   const props = { className: 'document-icon-action document-icon-action--' + icon, title: label, 'aria-label': label }
   const image = icon === 'preview'
@@ -35,8 +35,8 @@ export function DocumentAction({ icon, label, showLabel = false, href, onClick, 
     </svg>
     : <span aria-hidden="true" />
   return href
-    ? <a {...props} href={href} target="_blank" rel="noreferrer" download={icon === 'download'}>{image}{showLabel && label}</a>
-    : <button {...props} type="button" disabled={disabled} onClick={onClick}>{image}{showLabel && label}</button>
+    ? <a {...props} href={href} target="_blank" rel="noreferrer" download={icon === 'download'}>{image}</a>
+    : <button {...props} type="button" disabled={disabled} onClick={onClick}>{image}</button>
 }
 
 export function ExpandableTitle({ title, href, onActivate, disabled = false }: {

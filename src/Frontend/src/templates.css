@@ -1,28 +1,66 @@
-.management-tabs {
-  display: flex; gap: 12px; margin: 0 0 24px;
+.management.document-workspace {
+  min-width: 0; padding: clamp(20px, 3vw, 40px) max(20px, calc((100% - 1180px)/2));
 }
+.management-heading, .management-tabs, .document-tools, .management-tabs button, .document-tools .primary {
+  display: flex; align-items: center; gap: 10px;
+}
+.management-heading { justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 26px }
+.management-heading h1 { margin: 0; text-wrap: balance }
+.management-tabs { padding: 4px; background: var(--blue-soft); border-radius: 14px; gap: 4px }
 .management-tabs button {
-  flex: 1; border: 0; border-bottom: 3px solid var(--line); border-radius: 0;
-  background: transparent; padding: 12px 4px; color: #52627a;
+  flex: 1; justify-content: center; white-space: nowrap; border: 0; min-height: 40px;
+  background: transparent; color: var(--muted); font-weight: 500; font-size: 14px;
 }
-.management-tabs button[aria-pressed="true"] { border-color: var(--blue); color: var(--blue); font-weight: 600 }
+.management-tabs button[aria-pressed=true] { background: var(--surface); color: var(--blue); box-shadow: 0 2px 6px #19192b12 }
+.document-tools { margin-bottom: 18px; gap: 14px; font-size: 14px }
+.document-tools .history-search { flex: 1; min-width: 0 }
+.document-tools .primary { min-height: 44px; justify-content: center; font-weight: 500 }
+.document-workspace .library-tabs { margin-bottom: 16px }
+.knowledge-list { background: var(--surface); border-radius: 16px; border: 1px solid var(--line); overflow: hidden }
+.knowledge-list .document-list-row { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 16px; padding: 18px; align-items: center }
+.knowledge-list .document-list-row:last-child { border-bottom: 0 }
+.knowledge-list .document-list-content { gap: 4px; grid-template-columns: minmax(0,1fr) }
+.knowledge-list .file-mark { font-size: 11px; font-weight: 650; background: var(--blue-soft); border: 0 }
+.knowledge-list .expandable-title__text, .knowledge-list .expandable-title__measure { font-size: 15px; font-weight: 550 }
+.knowledge-list .document-list-heading { align-items: center }
+.knowledge-list small { font-size: 13px }
+.knowledge-list .import-pdf { color: var(--blue); background: var(--blue-light); border: 0; font-size: 14px; font-weight: 500 }
+.document-state { display: inline-flex; gap: 6px; align-items: center }
+.document-state::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--blue) }
+.document-state.state-ready::before { background: #29996e }
+.document-state.state-failed::before, .document-state.state-deleting::before { background: var(--document-delete) }
+.document-state.state-indexing::before, .document-state.state-queued::before { background: #ce9135 }
+.document-empty { text-align: center; padding: 32px 0; color: var(--muted) }
+.kb-upload input[type=file] { width: 100% }
+@media (max-width: 760px) {
+  .management.document-workspace { padding: 20px 14px }
+  .management-tabs { width: 100% }
+  .management-tabs button { padding: 8px; gap: 6px }
+  .management-tabs svg, .knowledge-list .file-mark { display: none }
+  .management-heading { margin-bottom: 16px }
+  .document-tools { flex-direction: column; align-items: stretch; gap: 10px }
+  .knowledge-list .document-list-row { padding: 14px; grid-template-columns: minmax(0,1fr) }
+  .knowledge-list .document-list-heading { flex-wrap: wrap }
+  .knowledge-list .expandable-title { flex-basis: min(100%, 200px) }
+  .knowledge-list .document-title-actions .document-icon-action { width: 44px; height: 44px }
+}
 .template-editor { flex: 1; min-width: 0; overflow-y: auto; padding: 24px max(18px,calc((100% - 1200px)/2)) }
 .editor-heading, .editor-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
 .editor-heading { margin-bottom: 18px }
 .editor-heading h1 { font-size: 1.3rem; margin: 0 auto 0 4px }
 .template-editor label { display: grid; gap: 5px; font-weight: 500 }
-.template-editor input:not([type=checkbox]) { min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px }
+.template-editor input:not([type=checkbox]) { background: var(--surface); min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px }
 .editor-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 16px; margin-top: 16px; align-items: start }
-.editor-document { background: #e2e8f0; padding: 12px; border-radius: 12px; min-width: 0 }
-.editor-toolbar { background: white; border-radius: 8px; padding: 8px; margin-bottom: 8px }
+.editor-document { background: var(--blue-soft); padding: 12px; border-radius: 12px; min-width: 0 }
+.editor-toolbar { background: var(--surface); border-radius: 8px; padding: 8px; margin-bottom: 8px }
 .editor-toolbar a { margin-left: auto; font-size: .88rem }
 .word-layout { display: block; width: 100%; height: max(60vh, 380px); border: 0; border-radius: 8px }
-.component-panel { display: grid; gap: 10px; padding: 16px; background: white; border: 1px solid var(--line); border-radius: 12px }
+.component-panel { display: grid; gap: 10px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px }
 .component-panel h2 { margin: 0; font-size: 1.1rem }
-.component-panel p { margin: 0; font-size: .9rem; color: #53647d }
+.component-panel p { margin: 0; font-size: .9rem; color: var(--muted) }
 .component-list { display: grid; gap: 6px; max-height: 55vh; overflow-y: auto }
 .component-row > button:first-child { display: flex; justify-content: space-between; align-items: center; text-align: left; flex: 1; min-width: 0 }
-.component-list small { display: block; color: #52627a; font-size: .75rem }
+.component-list small { display: block; color: var(--muted); font-size: .75rem }
 .component-list b { color: var(--blue) }
 .component-row { display: flex; gap: 4px }
 .component-row .document-title-actions .document-icon-action {
@@ -32,13 +70,77 @@
   min-height: 36px;
   place-items: center;
 }
-.configure-field { color: #52627a; padding: 6px }
+.configure-field { color: var(--muted); padding: 6px }
 .component-form { display: grid; gap: 10px }
 .component-form fieldset { display: grid; gap: 8px; margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px }
-.component-form textarea { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; resize: vertical }
+.component-form textarea { background: var(--surface); padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; resize: vertical }
 .field-bounds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
 .component-form .check-field { display: flex; align-items: center; gap: 6px }
 @media (max-width: 760px) {
   .editor-layout { grid-template-columns: minmax(0,1fr) }
   .component-list { max-height: 240px }
+}
+
+.library-tabs, .template-row, .bound-fields button, .template-library .primary {
+  display: flex; align-items: center; gap: 10px;
+}
+.template-upload h2, .template-details h2 { margin: 0 }
+.template-library .primary { justify-content: center; font-size: 14px; min-height: 44px }
+.library-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(292px, 1fr); gap: clamp(20px,3vw,44px); align-items: start }
+.library-tabs { border-bottom: 1px solid var(--line); gap: 18px; flex-wrap: wrap }
+.library-tabs button {
+  display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 0 8px; border: 0;
+  background: transparent; border-radius: 0; font-size: 14px; color: var(--muted);
+}
+.library-tabs button span { font-size: 12px; padding: 2px 6px; background: var(--blue-soft); border-radius: 6px }
+.library-tabs button:hover:enabled { color: var(--blue); background: transparent; box-shadow: none }
+.library-tabs button[aria-pressed=true],
+.library-tabs button[aria-pressed=true]:hover { color: var(--blue); font-weight: 550; box-shadow: inset 0 -3px }
+.template-row {
+  margin-bottom: 3px; width: 100%; text-align: left; background: transparent; border: none;
+  padding: 14px 12px; line-height: 1.4; font-size: 15px; font-weight: 520; overflow-wrap: anywhere;
+}
+.template-row[aria-pressed=true] { background: var(--blue-light) }
+.file-mark {
+  display: grid; place-items: center; flex: none; width: 38px; height: 46px; border-radius: 9px;
+  color: var(--blue); background: var(--surface); border: 1px solid var(--line);
+}
+.template-row > svg { margin-left: auto; color: var(--muted) }
+.template-status { display: flex; align-items: center; gap: 6px; font-weight: 400; font-size: 13px }
+.template-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor }
+.template-status.published::before { background: #29996e }
+.template-details {
+  position: sticky; top: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: 16px;
+  background: var(--surface); padding: 20px; border: 1px solid var(--line);
+  border-radius: 18px; overflow-wrap: anywhere; max-height: calc(100dvh - 110px); overflow: auto;
+}
+.template-details h2 { font-size: 18px; line-height: 1.35 }
+.template-details small { font-size: 13px; margin-top: 6px }
+.template-details .primary { flex: 1 }
+.template-details a, .editor-toolbar a { color: var(--blue) }
+.template-thumbnail { position: relative; border-radius: 12px; overflow: hidden; background: var(--blue-soft) }
+.template-thumbnail iframe { display: block; width: 100%; height: clamp(180px,31vh,320px); border: 0; pointer-events: none }
+.template-thumbnail button { position: absolute; inset: 0; display: flex; justify-content: flex-end; align-items: start; border: none; padding: 8px; background: transparent }
+.template-thumbnail button:hover:enabled { background: var(--document-row-hover) }
+.template-thumbnail button:focus-visible { outline-offset: -3px }
+.template-thumbnail svg { background: var(--surface); color: var(--blue); border-radius: 8px; padding: 7px; width: 36px; height: 36px }
+.template-upload { width: min(94vw,460px); padding: 0; border: 0; border-radius: 18px; color: inherit }
+.template-upload::backdrop { background: #14142b66 }
+.template-upload input { width: 100% }
+.remove-template { color: var(--document-delete) }
+.bound-fields { display: grid; max-height: 24vh; overflow-y: auto; gap: 4px }
+.bound-fields button { justify-content: space-between; border: none; text-align: left; background: var(--blue-soft); color: var(--blue) }
+.component-panel { min-width: 0; overflow-wrap: anywhere; border-radius: 18px; gap: 14px }
+.component-panel p { line-height: 1.45 }
+.component-panel .component-search { padding-top: 14px; border-top: 1px solid var(--line) }
+.editor-layout { grid-template-columns: minmax(0,1fr) minmax(280px,32%); gap: 20px }
+@media (min-width: 761px) {
+  .editor-document { position: sticky; top: 0 }
+}
+@media (max-width: 760px) {
+  .library-layout, .editor-layout { grid-template-columns: minmax(0, 1fr) }
+  .template-details { position: static; max-height: none }
+  .library-tabs { gap: 10px }
+  .library-tabs button { font-size: 13px }
+  .template-row { padding: 10px 6px }
 }

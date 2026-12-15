@@ -1,8 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { api, post } from './api'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { api, post, request } from './api'
+import { WorkspaceIcon as Icon } from './WorkspaceIcon'
+import { DocxViewer } from './DocxViewer'
+import { DocumentPreview } from './DocumentPreview'
 import { KnowledgeBase } from './KnowledgeBase'
 import { TemplateEditor, type EditorData } from './TemplateEditor'
-import { DocumentAction, DocumentListSkeleton, DocumentRow } from './DocumentList'
+import { DocumentAction, DocumentListSkeleton } from './DocumentList'
 import { useSessionState } from './sessionState'
 import './templates.css'
 
@@ -37,12 +40,13 @@ export function DocumentManagement({ storageKey }: { storageKey: string }) {
     }}>Повторить</button></> : <p role="status">Загрузка редактора…</p>}
     <button className="back-button" onClick={closeEditor}>К шаблонам</button>
   </main>
-  return <main className="management"><div className="management-title-row">
-    <div className="management-title-block"><h1>Управление документами</h1></div>
-  </div>
-    <div className="management-tabs">
-      <button aria-pressed={section !== 'templates'} onClick={() => setSection('kb')}>База знаний</button>
-      <button aria-pressed={section === 'templates'} onClick={() => setSection('templates')}>Шаблоны документов</button>
+  return <main className="management document-workspace">
+    <div className="management-heading">
+      <h1>Управление документами</h1>
+      <div className="management-tabs" role="group" aria-label="Раздел документов">
+        <button aria-pressed={section === 'kb'} onClick={() => setSection('kb')}><Icon name="folder" />База знаний</button>
+        <button aria-pressed={section === 'templates'} onClick={() => setSection('templates')}><Icon name="doc" />Шаблоны</button>
+      </div>
     </div>
     {section !== 'templates' && <KnowledgeBase storageKey={storageKey} />}
     {section === 'templates' && <TemplateLibrary storageKey={storageKey} edit={data => {
@@ -77,6 +81,9 @@ function TemplateLibrary({ edit, storageKey }: { edit: (data: EditorData) => voi
   const [portalRequested, setPortalRequested] = useState(view !== 'library')
   const [search, setSearch] = useSessionState(storageKey + '.templates.search', '')
   const [opening, setOpening] = useState(false)
+  const [selectedId, setSelectedId] = useSessionState(storageKey + '.templates.selected', '')
+  const uploadDialog = useRef<HTMLDialogElement>(null)
+  const details = useRef<HTMLElement>(null)
   const [removing, setRemoving] = useState('')
   const [error, setError] = useState('')
   const library = useTemplateList<Template>('templates')
@@ -85,6 +92,7 @@ function TemplateLibrary({ edit, storageKey }: { edit: (data: EditorData) => voi
   const loading = visibleLists.some(list => list.loading)
 
   function selectView(next: typeof view) {
+    setRemoving('')
     setView(next)
     if (next !== 'library') setPortalRequested(true)
   }
@@ -117,7 +125,9 @@ function TemplateLibrary({ edit, storageKey }: { edit: (data: EditorData) => voi
     const form = event.currentTarget
     const body = new FormData(form)
     void change(async () => {
-      await api('templates/upload', { method: 'POST', body })
+      const uploaded = await api<{ id: string }>('templates/upload', { method: 'POST', body })
+      uploadDialog.current?.close()
+      setSelectedId(uploaded.id)
       form.reset()
       setSearch('')
       setView('library')
@@ -143,48 +153,126 @@ function TemplateLibrary({ edit, storageKey }: { edit: (data: EditorData) => voi
   const items = (view === 'library' ? libraryItems : view === 'portal' ? portalItems : [...libraryItems, ...portalItems])
     .sort((a, b) => titleCollator.compare(a.item.title, b.item.title) ||
       titleCollator.compare(a.item.filename, b.item.filename) || a.kind.localeCompare(b.kind))
-  const rows = items.map(entry => entry.kind === 'library'
-    ? <DocumentRow key={'library:' + entry.item.id} title={entry.item.title} disabled={opening}
-      onOpen={() => void open(entry.item.id)}
-      details={<small>{entry.item.filename} · {entry.item.revision
-        ? <span className="document-list-status">Доступен в чате</span> : 'Черновик'}</small>}
-      titleActions={<>
-        <DocumentAction icon="edit" label="Открыть редактор" disabled={opening} onClick={() => open(entry.item.id)} />
-        <DocumentAction icon="delete" label="Удалить" disabled={opening || removing === entry.item.id}
-          onClick={() => setRemoving(entry.item.id)} />
-      </>}
-      actions={removing === entry.item.id && <>
-        <button disabled={opening} onClick={() => remove(entry.item.id)}>Подтвердить удаление</button>
-        <button disabled={opening} onClick={() => setRemoving('')}>Отмена</button>
-      </>} />
-    : <DocumentRow key={'catalog:' + entry.item.id} title={entry.item.title} href={entry.item.url}
-      details={<small>{entry.item.filename}</small>}
-      titleActions={<>
-        <DocumentAction icon="download" label="Скачать бланк" href={entry.item.url} />
-        <DocumentAction icon="edit" label="Составить шаблон" disabled={opening} onClick={() => open('', entry.item)} />
-      </>} />)
-  return <section className="kb">
-    <div className="actions">
-      <button disabled={opening} aria-pressed={view === 'library'} onClick={() => selectView('library')}>В библиотеке</button>
-      <button disabled={opening} aria-pressed={view === 'portal'} onClick={() => selectView('portal')}>Бланки МФЦ</button>
-      <button disabled={opening} aria-pressed={view === 'all'} onClick={() => selectView('all')}>Все</button>
+  const selected = items.find(entry => entry.item.id === selectedId) ?? items[0]
+  const tabs = [
+    { key: 'library', label: 'Библиотека', count: libraryItems.length },
+    { key: 'portal', label: 'Бланки МФЦ', count: portalItems.length },
+    { key: 'all', label: 'Все', count: libraryItems.length + portalItems.length },
+  ] as const
+
+  return <section className="template-library">
+    <div className="document-tools">
+      <div className="history-search">
+        <Icon name="search" />
+        <input type="search" aria-label="Поиск шаблонов" placeholder="Поиск по названию или файлу"
+          value={search} onChange={event => { setRemoving(''); setSearch(event.target.value) }} />
+      </div>
+      <button className="primary" disabled={opening} onClick={() => {
+        setError('')
+        uploadDialog.current?.showModal()
+      }}><Icon name="plus" />Загрузить шаблон</button>
     </div>
-    <input className="kb-search" type="search" aria-label="Поиск шаблонов" placeholder="Поиск по названию или имени файла"
-      value={search} onChange={e => setSearch(e.target.value)} />
-    {error && <p role="alert">{error}</p>}
-    {view !== 'portal' && <details><summary>Загрузить свой шаблон</summary>
+    <dialog ref={uploadDialog} className="template-upload" aria-label="Загрузить шаблон"
+      onClose={() => setError('')} onCancel={event => { if (opening) event.preventDefault() }}>
       <form onSubmit={upload}>
+        <h2>Загрузить черновик</h2>
         <label>Название шаблона<input name="title" maxLength={500} required /></label>
-        <label>Файл DOCX или PDF до 12 МБ<input name="file" type="file" accept=".docx,.pdf" required /></label>
-        <button className="primary" disabled={opening}>Загрузить черновик</button>
+        <label>DOCX или PDF до 12 МБ<input name="file" type="file" accept=".docx,.pdf" required /></label>
+        {error && <p role="alert">{error}</p>}
+        <div className="actions">
+          <button className="primary" disabled={opening}>{opening ? 'Загрузка…' : 'Добавить в библиотеку'}</button>
+          <button type="button" disabled={opening} onClick={() => uploadDialog.current?.close()}>Отмена</button>
+        </div>
       </form>
-    </details>}
-    {view !== 'portal' && library.error && <p role="alert">Библиотека: {library.error} <button onClick={library.retry}>Повторить</button></p>}
-    {view !== 'library' && portal.error && <p role="alert">Бланки МФЦ: {portal.error} <button onClick={portal.retry}>Повторить</button></p>}
-    {rows}
-    {loading && <DocumentListSkeleton />}
-    {!loading && !items.length && visibleLists.every(list => !list.error) && <p>
-      {view === 'portal' && !query && portal.items.length ? 'Все бланки МФЦ уже добавлены.' : 'Документы не найдены.'}
-    </p>}
+    </dialog>
+    {error && !uploadDialog.current?.open && <p role="alert">{error}</p>}
+    <div className="library-layout">
+      <div>
+        <div className="library-tabs">
+          {tabs.map(tab => <button key={tab.key} disabled={opening} aria-pressed={tab.key === view}
+            onClick={() => selectView(tab.key)}>{tab.label}
+            {(tab.key === 'library' ? !library.loading : portalRequested && !portal.loading && !portal.error) &&
+              <span>{tab.count}</span>}
+          </button>)}
+        </div>
+        {view !== 'portal' && library.error && <p role="alert">{library.error} <button onClick={library.retry}>Повторить</button></p>}
+        {view !== 'library' && portal.error && <p role="alert">{portal.error} <button onClick={portal.retry}>Повторить</button></p>}
+        {loading && <DocumentListSkeleton />}
+        {!loading && !items.length && visibleLists.every(list => !list.error) && <p>
+          {view === 'portal' && !query && portal.items.length ? 'Все бланки МФЦ уже добавлены.' : 'Документы не найдены.'}
+        </p>}
+        {items.map(entry => <button className="template-row" key={entry.item.id}
+          aria-pressed={entry === selected} disabled={opening} onClick={() => {
+            setSelectedId(entry.item.id)
+            setRemoving('')
+            setError('')
+            const panel = details.current
+            const view = panel?.closest('main')
+            if (panel && view && window.matchMedia('(max-width: 760px)').matches) {
+              view.scrollTop += panel.getBoundingClientRect().top - view.getBoundingClientRect().top - 12
+            }
+          }}>
+          <span className="file-mark"><Icon name="doc" /></span>
+          <span>{entry.item.title}<TemplateStatus entry={entry} /></span>
+          <Icon name="next" />
+        </button>)}
+      </div>
+      {selected && <section ref={details} className="template-details" aria-label="Выбранный шаблон">
+        <TemplateStatus entry={selected} />
+        {selected.kind === 'library' && <TemplateThumbnail key={selected.item.id + ':' + selected.item.revision} template={selected.item} />}
+        <div><h2>{selected.item.title}</h2><small>{selected.item.filename}</small></div>
+        {selected.kind === 'catalog' ? <>
+          <a href={selected.item.url} target="_blank" rel="noreferrer">Открыть бланк МФЦ</a>
+          <button className="primary" disabled={opening} onClick={() => open('', selected.item)}>
+            <Icon name="plus" />Создать по бланку
+          </button>
+        </> : <>
+          <div className="actions document-title-actions">
+            <button className="primary" disabled={opening} onClick={() => open(selected.item.id)}>
+              <Icon name="edit" />Редактировать
+            </button>
+            <DocumentAction icon="delete" label="Удалить шаблон" disabled={opening || removing === selected.item.id}
+              onClick={() => setRemoving(selected.item.id)} />
+          </div>
+          {removing === selected.item.id && <div className="actions">
+            <button className="remove-template" disabled={opening} onClick={() => remove(selected.item.id)}>Подтвердить удаление</button>
+            <button disabled={opening} onClick={() => setRemoving('')}>Отмена</button>
+          </div>}
+        </>}
+      </section>}
+    </div>
   </section>
+}
+
+function TemplateStatus({ entry }: { entry: TemplateListItem }) {
+  const published = entry.kind === 'library' && entry.item.revision > 0
+  return <small className={'template-status' + (published ? ' published' : '')}>
+    {entry.kind === 'catalog' ? 'Бланк МФЦ' : published ? 'Доступен в чате' : 'Черновик'}
+  </small>
+}
+
+function TemplateThumbnail({ template }: { template: Template }) {
+  const [file, setFile] = useState<Blob>()
+  const [expanded, setExpanded] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const { id, title, revision } = template
+
+  useEffect(() => {
+    const controller = new AbortController()
+    request(`templates/${id}/preview`, { ...post({ title, revision, edits: [], fields: [] }), signal: controller.signal })
+      .then(response => response.blob())
+      .then(blob => { if (!controller.signal.aborted) setFile(blob) })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true) })
+    return () => controller.abort()
+  }, [id, title, revision])
+
+  if (failed) return <p role="alert">Предпросмотр недоступен. Откройте редактор для проверки шаблона.</p>
+  if (!file) return <div className="loading" role="status"><span className="spinner" />Готовлю предпросмотр…</div>
+  return <>
+    <div className="template-thumbnail">
+      <DocxViewer file={file} title={title} thumbnail />
+      <button aria-label="Предпросмотр" title="Открыть предпросмотр" onClick={() => setExpanded(true)}><Icon name="expand" /></button>
+    </div>
+    {expanded && <DocumentPreview file={file} title={title} close={() => setExpanded(false)} />}
+  </>
 }

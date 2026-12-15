@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, post } from './api'
 import { DocumentAction, DocumentListSkeleton, DocumentRow } from './DocumentList'
+import { WorkspaceIcon as Icon } from './WorkspaceIcon'
 import { DocumentPreview } from './DocumentPreview'
 import { useSessionState } from './sessionState'
 
@@ -123,7 +124,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
       ? () => setPreview({ path: `kb/documents/${doc.id}/file`, title: doc.title }) : undefined
     return <DocumentRow key={'library:' + doc.id} title={doc.title} onOpen={openPreview} details={<>
       <small className="kb-filename" title={doc.filename}>{doc.filename}</small>
-      <small>{doc.date || doc.effectiveDate || 'Дата не указана'} · <span className={openPreview ? 'document-list-status' : undefined}>
+      <small>{doc.date || doc.effectiveDate || 'Дата не указана'} · <span className={'document-state state-' + doc.status}>
         {states[doc.status]}</span></small>
       {doc.errorCode && <p role="alert">{errors[doc.errorCode] || DOCUMENT_PROCESSING_FAILED}</p>}
       {doc.date && doc.effectiveDate && doc.date !== doc.effectiveDate && <small>Вступает в силу {doc.effectiveDate}</small>}
@@ -143,36 +144,47 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
     const openPreview = () => setPreview({ path: `kb/catalog/${doc.id}/file`, title: doc.title })
     return <DocumentRow key={'portal:' + doc.id} title={doc.title} onOpen={openPreview} details={<>
       <small className="kb-filename" title={doc.filename}>{doc.filename}</small>
+      <small><span className="document-state">Портал</span></small>
       {doc.otherCopy && <small>В базе есть другая редакция этого документа.</small>}
-    </>} titleActions={<DocumentAction icon="preview" label="Просмотреть документ" onClick={openPreview} />}
-    actions={
-      <button disabled={busy || !doc.checksum}
+    </>} titleActions={<>
+      <DocumentAction icon="preview" label="Просмотреть документ" onClick={openPreview} />
+      <button className="import-pdf" disabled={busy || !doc.checksum}
         onClick={() => openForm(doc)}>{doc.checksum ? 'Добавить' : 'PDF не проверен'}</button>
-    } />
+    </>} />
   }
-  const libraryList = loading ? <DocumentListSkeleton /> : filteredEntries.length
-    ? filteredEntries.map(entryRow)
-    : <p>{entries.length ? 'Документы не найдены.' : 'Документов пока нет.'}</p>
-  const portalList = loading ? <DocumentListSkeleton /> : portalCandidates.length
-    ? portalCandidates.map(candidateRow)
-    : <p>{!catalog.documents.length ? 'Каталог портала пока не загружен.' : 'Все документы уже добавлены.'}</p>
-  const allList = loading ? <DocumentListSkeleton /> : allItems.length
-    ? allItems.map(doc => 'url' in doc ? candidateRow(doc) : entryRow(doc))
-    : <p>{!entries.length && !catalog.documents.length ? 'Документов пока нет.' : 'Документы не найдены.'}</p>
+  const visible = tab === 'library' ? filteredEntries : tab === 'portal' ? portalCandidates : allItems
+  const filters = [
+    { key: 'library', label: 'В базе', count: filteredEntries.length },
+    { key: 'portal', label: 'С портала', count: portalCandidates.length },
+    { key: 'all', label: 'Все', count: allItems.length },
+  ] as const
+
+  function emptyMessage() {
+    if (query) return 'Документы не найдены.'
+    if (tab !== 'portal') return 'Документов пока нет.'
+    return catalog.documents.length ? 'Все документы уже добавлены.' : 'Каталог портала пока не загружен.'
+  }
 
   return <section className="kb">
     {preview && <DocumentPreview key={preview.path} path={preview.path} title={preview.title}
       format="pdf" close={() => setPreview(undefined)} />}
-    <div className="actions"><button aria-pressed={tab === 'library'} onClick={() => setTab('library')}>В базе</button>
-      <button aria-pressed={tab === 'portal'} onClick={() => setTab('portal')}>Доступные с портала</button>
-      <button aria-pressed={tab === 'all'} onClick={() => setTab('all')}>Все</button></div>
-    <input className="kb-search" type="search" aria-label="Поиск по документам"
-      placeholder="Поиск по названию или имени файла" value={search}
-      onChange={event => setSearch(event.target.value)} />
+    <div className="document-tools">
+      <div className="history-search">
+        <Icon name="search" />
+        <input type="search" aria-label="Поиск по документам" placeholder="Поиск по названию или файлу"
+          value={search} onChange={event => { setRemoving(''); setSearch(event.target.value) }} />
+      </div>
+      <button className="primary" disabled={busy} onClick={() => openForm('upload')}>
+        <Icon name="plus" />Добавить PDF
+      </button>
+    </div>
+    <div className="library-tabs" role="group" aria-label="Источник документов">
+      {filters.map(filter => <button key={filter.key} aria-pressed={tab === filter.key}
+        onClick={() => { setRemoving(''); setTab(filter.key) }}>
+        {filter.label}{!loading && <span>{filter.count}</span>}
+      </button>)}
+    </div>
     {error && !adding && <p role="alert">{error}</p>}
-    {tab !== 'portal' && <div className="document-title-actions kb-upload-action">
-      <DocumentAction icon="upload" label="Загрузить свой файл" showLabel disabled={busy} onClick={() => openForm('upload')} />
-    </div>}
     <dialog ref={dialog} className="kb-upload" aria-labelledby="kb-upload-title"
       onClose={() => setAdding(null)} onCancel={event => { if (busy) event.preventDefault() }}>
       {adding && <form onSubmit={upload}>
@@ -195,14 +207,9 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
           <button className="primary" disabled={busy}>Добавить</button></div>
       </form>}
     </dialog>
-    {tab === 'library' && libraryList}
-    {tab === 'portal' && <>
-      {catalog.sync?.error && <p role="status">{catalog.sync.error}</p>}
-      {portalList}
-    </>}
-    {tab === 'all' && <>
-      {catalog.sync?.error && <p role="status">{catalog.sync.error}</p>}
-      {allList}
-    </>}
+    {tab !== 'library' && catalog.sync?.error && <p role="status">{catalog.sync.error}</p>}
+    {loading ? <DocumentListSkeleton /> : visible.length
+      ? <div className="knowledge-list">{visible.map(doc => 'url' in doc ? candidateRow(doc) : entryRow(doc))}</div>
+      : <p className="document-empty">{emptyMessage()}</p>}
   </section>
 }
