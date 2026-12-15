@@ -3,7 +3,6 @@ from io import BytesIO
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 
-MAX_IMAGE_BYTES = 12 * 1024 * 1024
 MAX_IMAGE_PIXELS = 24_000_000
 
 

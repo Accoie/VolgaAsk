@@ -4,25 +4,26 @@ from llm.volgatech import VolgatechProvider
 from starlette.concurrency import run_in_threadpool
 
 from .catalog import TemplateUnavailable, load_template
-from .ocr.photo import MAX_IMAGE_BYTES
 from .schemas import Confirmation, ExtractionRequest
 from .document_recognizer import DocumentRecognizer
 from .field_extraction.validation import validate_fields
 
 
+MAX_FILE_BYTES = 12 * 1024 * 1024
 app = FastAPI(title="DocumentRecognizer")
 recognizer = DocumentRecognizer(VolgatechProvider.for_recognition())
 
 
 @app.post("/recognize")
 async def recognize(request: Request):
-    """Принимает байты фотографии из Backend."""
+    """Принимает файл заявления из Backend."""
     content = bytearray()
     async for chunk in request.stream():
-        if len(content) + len(chunk) > MAX_IMAGE_BYTES:
-            raise HTTPException(413, "Фотография превышает 12 МБ.")
+        if len(content) + len(chunk) > MAX_FILE_BYTES:
+            raise HTTPException(413, "Файл превышает 12 МБ.")
         content.extend(chunk)
-    return await run_in_threadpool(recognizer.recognize, bytes(content))
+    media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+    return await run_in_threadpool(recognizer.recognize, bytes(content), media_type)
 
 
 @app.post("/extract")

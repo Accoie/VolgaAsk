@@ -32,6 +32,19 @@ def fields(monkeypatch):
     return definitions
 
 
+def test_txt_uses_same_template_and_evidence_as_photos(template, fields):
+    model = Mock()
+    model.request_json.side_effect = [
+        {"template_id": template.id},
+        {"items": [{"key": "group", "value": "Г-11", "evidence": "Г-11"}]},
+    ]
+
+    result = DocumentRecognizer(model).recognize("Заявление\nГ-11".encode(), "text/plain")
+
+    assert result.extracted.values["group"] == "Г-11"
+    assert result.extracted.source_lines["group"] == [1]
+
+
 def test_recognizes_fields_of_published_revision(monkeypatch, template, fields):
     # Arrange
     block = TextBlock(text="Г-11 2 курс", confidence=0.95, corners=[(0, 0), (30, 0), (30, 20), (0, 20)])

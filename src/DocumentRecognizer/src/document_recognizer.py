@@ -4,6 +4,7 @@ from template_management.template_models import TemplateField
 from template_management.template_search import TemplateSearch
 
 from .catalog import load_template, published_templates
+from .document_text import read_document
 from .field_extraction.evidence import extract_verified_values
 from .field_extraction.validation import validate_fields
 from .instructions.field_extraction import FIELD_EXTRACTION_INSTRUCTION
@@ -22,18 +23,21 @@ FIELD_EXTRACTION_FAILED = "Не удалось извлечь значения �
 
 
 class DocumentRecognizer:
-    """Распознаёт фотографию и готовит поля для проверки сотрудником."""
+    """Распознаёт заявление и готовит поля для проверки сотрудником."""
 
     def __init__(self, model: BaseLLMProvider):
         self.model = model
         self.template_search = TemplateSearch()
 
-    def recognize(self, photo: bytes) -> RecognitionResult:
-        """Определяет шаблон и извлекает значения после одного прохода OCR."""
-        blocks = recognize_lines(photo)
+    def recognize(self, content: bytes, media_type: str = "image/jpeg") -> RecognitionResult:
+        """Определяет шаблон и извлекает значения из текста заявления."""
+        if media_type in ("image/jpeg", "image/png"):
+            blocks = recognize_lines(content)
+        else:
+            blocks = read_document(content, media_type)
         text = "\n".join(block.text for block in blocks)
         if len(text) > MAX_TEXT_LENGTH:
-            raise ValueError("Слишком много текста. Загрузите фотографию одной страницы.")
+            raise ValueError(f"В заявлении должно быть не более {MAX_TEXT_LENGTH} символов.")
         result = RecognitionResult(templates=published_templates(), blocks=blocks, extracted=None)
         if not result.templates:
             result.notice = PUBLISHED_TEMPLATE_REQUIRED

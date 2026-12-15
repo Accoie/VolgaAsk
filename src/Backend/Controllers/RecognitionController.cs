@@ -18,17 +18,18 @@ public sealed record CheckedFields(JsonElement Values, Dictionary<string, string
 [ApiController, Route("api/recognition"), Authorize(Roles = "Admin,Employee")]
 public sealed class RecognitionController(IHttpClientFactory clients, AppDb db) : ControllerBase
 {
-    private const string InvalidPhoto = "Выберите фотографию JPEG или PNG до 12 МБ.";
+    private const string InvalidFile = "Выберите файл JPEG, PNG, DOCX, PDF или TXT до 12 МБ.";
+    private const string Docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     private const string RecognitionFailed = "Не удалось выполнить распознавание. Повторите попытку.";
     private const string ApplicationAlreadySaved = "Эта запись уже сохранена с другими значениями.";
 
-    private const int PhotoLimit = 12 * 1024 * 1024;
+    private const int FileLimit = 12 * 1024 * 1024;
 
-    [HttpPost, Consumes("image/jpeg", "image/png"), RequestSizeLimit(PhotoLimit)]
+    [HttpPost, Consumes("image/jpeg", "image/png", Docx, "application/pdf", "text/plain"), RequestSizeLimit(FileLimit)]
     public async Task<IActionResult> Recognize(CancellationToken ct)
     {
-        if (Request.ContentLength is 0 or > PhotoLimit)
-            return BadRequest(InvalidPhoto);
+        if (Request.ContentLength is 0 or > FileLimit)
+            return BadRequest(InvalidFile);
         using var content = new StreamContent(Request.Body);
         content.Headers.ContentType = MediaTypeHeaderValue.Parse(Request.ContentType!);
         return await Forward("recognize", content, ct);

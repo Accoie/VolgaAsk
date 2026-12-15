@@ -24,7 +24,7 @@
 | `src/TemplateManagement/` | Каталог МФЦ, импорт бланков, редактор, компоненты и публикация шаблонов |
 | `src/DocumentGenerator/` | Диалоговое заполнение и создание DOCX |
 | `src/DocumentReview/` | Проверка и анализ готовых документов |
-| `src/DocumentRecognizer/` | Распознавание фотографий заявлений по опубликованным шаблонам |
+| `src/DocumentRecognizer/` | Распознавание заявлений из JPEG, PNG, DOCX, PDF и TXT по опубликованным шаблонам |
 
 Сервисы запускаются через Docker Compose из корня репозитория. Корневой `docker-compose.yml` определяет RabbitMQ и подключает конфигурации приложений из `src/`. Очередь `document_processing` обрабатывает индексацию и удаление PDF базы знаний. DocumentReview получает задания из `document_review`, а Backend сохраняет отчёты из `document_review_results`.
 

@@ -1,5 +1,7 @@
 from threading import Lock
 
+from PIL import Image
+
 from ..schemas import TextBlock
 from .cyrillic_engine import load_engine
 from .photo import open_photo
@@ -9,8 +11,13 @@ _engine_lock = Lock()
 
 def recognize_lines(content: bytes) -> list[TextBlock]:
     """Распознаёт строки и их положение на фотографии с учётом ориентации камеры."""
+    with open_photo(content) as image:
+        return recognize_image(image)
+
+
+def recognize_image(image: Image.Image) -> list[TextBlock]:
+    """Распознаёт фотографию или отрисованную страницу PDF."""
     with _engine_lock:
-        image = open_photo(content)
         result = load_engine()(image)
     if not result.txts:
         return []
