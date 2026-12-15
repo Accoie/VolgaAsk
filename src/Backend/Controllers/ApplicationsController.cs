@@ -6,7 +6,9 @@ using Microsoft.EntityFrameworkCore;
 namespace VolgaAsk;
 
 public sealed record ApplicationField(string Key, string Caption, JsonElement Value);
-public sealed record ApplicationDetails(Guid Id, string Title, DateTimeOffset CreatedAt, List<ApplicationField> Fields);
+public sealed record SourceDetails(string Filename, string ContentType, string Transcript);
+public sealed record ApplicationDetails(Guid Id, string Title, DateTimeOffset CreatedAt, List<ApplicationField> Fields,
+    SourceDetails? Source = null);
 public sealed record ArchivedField(string TemplateId, int Revision, string Title, string Key, string Caption);
 
 [ApiController, Route("api/applications"), Authorize(Roles = "Admin,Employee")]
@@ -29,9 +31,22 @@ public sealed class ApplicationsController(AppDb db, KbStore catalog) : Controll
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)
     {
-        var document = await OwnDocuments().SingleOrDefaultAsync(row => row.Id == id, ct);
-        if (document is null) return NotFound();
-        return Ok(Describe(document, await Definitions([document], ct)));
+        var result = await OwnDocuments().Where(row => row.Id == id).Select(row => new {
+            Document = row,
+            Source = row.Source == null ? null : new SourceDetails(row.Source.Filename, row.Source.ContentType, row.Source.Transcript)
+        }).SingleOrDefaultAsync(ct);
+        if (result is null) return NotFound();
+        var details = Describe(result.Document, await Definitions([result.Document], ct));
+        return Ok(details with { Source = result.Source });
+    }
+
+    [HttpGet("{id:guid}/source")]
+    public async Task<IActionResult> Source(Guid id, CancellationToken ct)
+    {
+        var source = await OwnDocuments().Where(row => row.Id == id).Select(row => row.Source).SingleOrDefaultAsync(ct);
+        if (source is null) return NotFound();
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(source.Content, source.ContentType, source.Filename);
     }
 
     [HttpDelete("{id:guid}")]

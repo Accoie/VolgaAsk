@@ -38,6 +38,7 @@ public static class Auth
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDb>();
         await db.Database.EnsureCreatedAsync();
+        await db.MigrateApplicationSources();
         await db.MigrateReviewOutbox();
         if (await db.Accounts.AnyAsync())
             return;

@@ -49,8 +49,39 @@ public sealed class RecognitionController(IHttpClientFactory clients, AppDb db) 
         return await Forward("validate", content, ct);
     }
 
+    [HttpPut("{id:guid}/source"), Consumes("multipart/form-data"), RequestSizeLimit(FileLimit + 1024 * 1024)]
+    public async Task<IActionResult> ConfirmWithSource(Guid id, [FromForm] IFormFile file,
+        [FromForm, MaxLength(512 * 1024)] string fields, [FromForm, MaxLength(60000)] string? transcript, CancellationToken ct)
+    {
+        if (file.Length is 0 or > FileLimit ||
+            file.ContentType is not ("image/jpeg" or "image/png" or Docx or "application/pdf" or "text/plain"))
+            return BadRequest(InvalidFile);
+
+        var filename = Path.GetFileName(file.FileName);
+        if (string.IsNullOrWhiteSpace(filename) || filename.Length > 255 || filename.Any(char.IsControl) ||
+            transcript?.Contains('\0') == true) return BadRequest(InvalidFile);
+        RecognitionFields? input;
+        try
+        {
+            input = JsonSerializer.Deserialize<RecognitionFields>(fields, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        }
+        catch (JsonException) { return BadRequest(); }
+        if (input is null || !TryValidateModel(input)) return BadRequest();
+
+        var content = new byte[file.Length];
+        await using var stream = file.OpenReadStream();
+        await stream.ReadExactlyAsync(content, ct);
+        var source = new ApplicationSource {
+            Id = id, Filename = filename, ContentType = file.ContentType, Content = content, Transcript = transcript ?? ""
+        };
+        return await Save(id, input, source, ct);
+    }
+
     [HttpPut("{id:guid}"), RequestSizeLimit(512 * 1024)]
-    public async Task<IActionResult> Confirm(Guid id, RecognitionFields input, CancellationToken ct)
+    public Task<IActionResult> Confirm(Guid id, RecognitionFields input, CancellationToken ct) =>
+        Save(id, input, null, ct);
+
+    private async Task<IActionResult> Save(Guid id, RecognitionFields input, ApplicationSource? source, CancellationToken ct)
     {
         using var client = clients.CreateClient("document-recognizer");
         using var response = await client.PostAsJsonAsync("validate", input, ct);
@@ -61,7 +92,7 @@ public sealed class RecognitionController(IHttpClientFactory clients, AppDb db) 
 
         var document = new RecognizedDocument {
             Id = id, TemplateId = input.TemplateId, Revision = input.Revision,
-            Values = checkedFields.Values.GetRawText(), CreatedBy = User.AccountId()
+            Values = checkedFields.Values.GetRawText(), CreatedBy = User.AccountId(), Source = source
         };
         db.RecognizedDocuments.Add(document);
         try
@@ -70,9 +101,14 @@ public sealed class RecognitionController(IHttpClientFactory clients, AppDb db) 
         }
         catch (DbUpdateException error) when (error.InnerException is Npgsql.PostgresException { SqlState: "23505" })
         {
-            var alreadySaved = await db.RecognizedDocuments.AsNoTracking().AnyAsync(row =>
+            var existing = db.RecognizedDocuments.AsNoTracking().Where(row =>
                 row.Id == id && row.CreatedBy == document.CreatedBy && row.TemplateId == document.TemplateId &&
-                row.Revision == document.Revision && row.Values == document.Values, ct);
+                row.Revision == document.Revision && row.Values == document.Values);
+            var alreadySaved = source is null
+                ? await existing.AnyAsync(row => row.Source == null, ct)
+                : await existing.AnyAsync(row => row.Source != null && row.Source.Content == source.Content &&
+                    row.Source.Filename == source.Filename && row.Source.ContentType == source.ContentType &&
+                    row.Source.Transcript == source.Transcript, ct);
             if (!alreadySaved) return Conflict(ApplicationAlreadySaved);
         }
         return Ok(new { id });

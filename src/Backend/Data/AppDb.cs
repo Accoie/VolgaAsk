@@ -24,6 +24,16 @@ public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
         }
     }
 
+    internal Task MigrateApplicationSources() => Database.ExecuteSqlRawAsync("""
+        CREATE TABLE IF NOT EXISTS "ApplicationSources" (
+            "Id" uuid PRIMARY KEY REFERENCES "RecognizedDocuments" ("Id") ON DELETE CASCADE,
+            "Filename" text NOT NULL,
+            "ContentType" text NOT NULL,
+            "Content" bytea NOT NULL,
+            "Transcript" text NOT NULL
+        );
+        """);
+
     internal Task MigrateReviewOutbox() => Database.ExecuteSqlRawAsync("""
         DO $$
         BEGIN
@@ -49,6 +59,9 @@ public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<Account>().HasIndex(x => x.Login).IsUnique();
+        model.Entity<ApplicationSource>().ToTable("ApplicationSources");
+        model.Entity<RecognizedDocument>().HasOne(x => x.Source).WithOne()
+            .HasForeignKey<ApplicationSource>(x => x.Id).OnDelete(DeleteBehavior.Cascade);
         model.Entity<RecognizedDocument>().HasOne<Account>().WithMany().HasForeignKey(x => x.CreatedBy)
             .OnDelete(DeleteBehavior.Restrict);
         model.Entity<Account>().Property(x => x.Role).HasConversion<string>();
