@@ -11,7 +11,7 @@ type Source = { id: string; title: string; filename: string; url: string; templa
 type TemplateListItem = { kind: 'library'; item: Template } | { kind: 'catalog'; item: Source }
 const titleCollator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true })
 
-export function DocumentManagement({ back, storageKey }: { back: () => void; storageKey: string }) {
+export function DocumentManagement({ storageKey }: { storageKey: string }) {
   const [section, setSection] = useSessionState<'kb' | 'templates'>(storageKey + '.section', 'kb')
   const [editorId, setEditorId] = useSessionState(storageKey + '.editor', '')
   const [editor, setEditor] = useState<EditorData>()
@@ -39,7 +39,6 @@ export function DocumentManagement({ back, storageKey }: { back: () => void; sto
   </main>
   return <main className="management"><div className="management-title-row">
     <div className="management-title-block"><h1>Управление документами</h1></div>
-    <div className="management-back-block"><button className="back-button" onClick={back}>К чату</button></div>
   </div>
     <div className="management-tabs">
       <button aria-pressed={section !== 'templates'} onClick={() => setSection('kb')}>База знаний</button>

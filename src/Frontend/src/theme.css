@@ -1,127 +1,67 @@
-.theme-toggle {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 34px;
-  height: 34px;
-  margin-left: auto;
-  padding: 0;
-  font-size: 20px;
-  line-height: 1;
-}
-.header-user-controls .theme-toggle { margin-left: 0 }
-.theme-moon {
-  width: 16px;
-  height: 16px;
-  background: currentColor;
-  mask: url('./assets/moon.png') center / contain no-repeat;
-}
-
-.guest-sign-in { color: var(--blue); font-weight: 600 }
-.guest-shell .greeting .brand { font-size: clamp(38px, 6vw, 56px) }
-.guest-shell .greeting {
-  width: min(100%, 840px);
-  margin-inline: auto;
-  padding-inline: 22px;
-}
-.guest-shell .greeting .actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: 100%;
-}
-.guest-shell .greeting .actions button {
-  min-width: 0;
-  border-radius: 16px;
-  padding: 18px 8px;
-  gap: 8px;
-}
-.guest-shell .greeting .actions .guest-document { color: var(--muted, #627186); background: var(--hover) }
-.guest-shell .greeting .guest-document .greeting-action-icon { opacity: .48 }
-.guest-shell .greeting .greeting-action-icon { width: 36px; height: 36px }
-.guest-shell .greeting small { font-weight: 400 }
-@media (max-width: 760px) {
-  .guest-shell .greeting { padding-inline: 12px }
-}
-
 :root[data-theme="dark"] {
   color-scheme: dark;
-  color: #f1edf6;
-  --page-background: #1d1927;
-  --page-background-image: url('./assets/chat-background-dark.png');
-  --blue: #cbb8eb;
-  --blue-hover: #e2d3f6;
-  --blue-light: #30283e;
-  --blue-soft: #262131;
-  --blue-border: #5a496e;
-  --inline-code-bg: #49306b;
-  --inline-code-text: #efdfff;
-  --line: #40354f;
-  --surface: var(--blue-light);
-  --hover: #3a304a;
-  --primary-action: #694f86;
-  --panel-shadow-color: color-mix(in srgb, var(--primary-action) 45%, transparent);
-  --primary-action-hover: #765a95;
-  --user-message: var(--hover);
+  color: #f4f3fc;
+  --page-background: #191923;
+  --surface: #262635;
+  --blue: #b7aaff;
+  --blue-hover: #d4cbff;
+  --blue-light: #373252;
+  --blue-soft: #20202e;
+  --blue-border: #504b68;
+  --inline-code-bg: #403668;
+  --inline-code-text: #e3dcff;
+  --line: #3a394d;
+  --hover: #302f43;
+  --shadow: 0 12px 40px #08080e42;
+  --user-message: var(--blue-light);
   --checkbox-accent: var(--primary-action);
-  --chat-scroll-thumb: #766389;
-  --chat-scroll-hover: #a48fba;
-  --document-row-hover: #cbb8eb19;
-  --muted: #b9aec8;
-  --selection: #49395f;
-  --history-background: var(--page-background);
-  --history-hover: var(--hover);
-  --history-selected: var(--selection);
-  --history-selected-text: var(--blue-hover);
+  --chat-scroll-thumb: #766d93;
+  --chat-scroll-hover: #a49ac3;
+  --document-row-hover: #b7aaff19;
+  --muted: #b0afc6;
   --document-delete: #ff8290;
 }
 
-[data-theme="dark"] header { background: var(--blue-soft) }
+[data-theme="dark"] dialog { background: var(--surface) }
 [data-theme="dark"] .brand { color: inherit }
-[data-theme="dark"] .question { color: #f5f5fb }
-[data-theme="dark"] :is(button, .card, .management form, .document-card, dialog,
-  .editor-toolbar, .component-panel) { background: var(--surface) }
-[data-theme="dark"] :is(nav button, .tools button, .mode-buttons button, .management-tabs button) {
-  background: transparent;
-}
-[data-theme="dark"] button:hover:enabled { background: var(--hover) }
-[data-theme="dark"] .expandable-title button:is(.expandable-title__open, .expandable-title__toggle) {
-  background: transparent;
-}
-[data-theme="dark"] .document-list-status { color: #70d998 }
+[data-theme="dark"] a { color: var(--blue) }
 [data-theme="dark"] .document-skeleton-line {
   background: linear-gradient(90deg, var(--surface) 25%, var(--hover) 50%, var(--surface) 75%);
   background-size: 200% 100%;
 }
-[data-theme="dark"] :is(.avatar, .kb [aria-pressed="true"], .mode-buttons button[aria-pressed="true"]) {
-  background: var(--selection);
-  color: var(--blue);
-  border-color: var(--blue-border);
-}
-[data-theme="dark"] .tools .management-link:hover:enabled { color: var(--blue) }
-[data-theme="dark"] .compose form { background: var(--surface); border-color: var(--line) }
-[data-theme="dark"] .compose textarea { color: inherit }
-[data-theme="dark"] .compose textarea::placeholder,
-[data-theme="dark"] input::placeholder { color: var(--muted) }
-[data-theme="dark"] :is(.send, .primary) { background: var(--primary-action) }
-[data-theme="dark"] :is(.send, .primary):hover:enabled { background: var(--primary-action-hover) }
-[data-theme="dark"] :is(small, aside h2, .loading, .mode-buttons button, .component-panel p, .configure-field,
-  .management-tabs button:not([aria-pressed="true"])) { color: var(--muted) }
-[data-theme="dark"] :is(label input:not([type=checkbox]), select, .kb-search, .template-editor input:not([type=checkbox])) {
-  color: inherit;
-  background: var(--surface);
-  border-color: var(--line);
-}
 [data-theme="dark"] [role="alert"] { color: #ffa4a9 }
-[data-theme="dark"] .history-item .delete-chat { color: #ffa4a9 }
-[data-theme="dark"] .history-item .delete-chat:hover:enabled { background: #51242a }
 [data-theme="dark"] .delete-dialog .danger { background: #aa3443 }
 [data-theme="dark"] .delete-dialog .danger:hover:enabled { background: #bb4050 }
-[data-theme="dark"] .profile .logout-button:hover:enabled { background: var(--hover) }
-[data-theme="dark"] a { color: var(--blue) }
-[data-theme="dark"] .editor-document { background: var(--blue-soft) }
 [data-theme="dark"] :is(.preview-dialog, .delete-dialog)::backdrop { background: #000a }
-[data-theme="dark"] .shell > header {
-  background: linear-gradient(110deg, var(--blue-soft) 62%, var(--surface));
+[data-theme="dark"] :is(input, select, textarea) { color: inherit }
+
+/* Сохраняем системное управление выбором и клавиатурой. */
+.shell select {
+  color: inherit; background-color: var(--surface); border: 1px solid var(--line);
+  border-radius: 10px; min-height: 44px; font: inherit; font-weight: 400; max-width: 100%;
 }
-[data-theme="dark"] .menu { background: transparent; color: var(--blue-hover) }
-[data-theme="dark"] .theme-toggle { background: var(--surface) }
+.shell select:enabled { cursor: pointer }
+.shell select:enabled:hover, .shell select:focus-visible { border-color: var(--blue) }
+.shell select:disabled { opacity: .6 }
+.shell option { color: inherit; background-color: var(--surface) }
+@supports (appearance: base-select) {
+  .shell select, .shell select::picker(select) { appearance: base-select }
+  .shell select { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+  .shell select::picker-icon {
+    content: ''; width: 8px; height: 8px; flex: none; margin: 0 5px 4px auto;
+    border: solid var(--blue); border-width: 0 2px 2px 0; transform: rotate(45deg);
+    transition: transform .18s;
+  }
+  .shell select:open::picker-icon { transform: rotate(225deg); margin-block: 4px 0 }
+  .shell select::picker(select) {
+    background: var(--surface); color: inherit; padding: 5px; margin-block: 5px;
+    box-shadow: var(--shadow); border: 1px solid var(--line); border-radius: 14px;
+    max-height: min(340px,45dvh); overflow: auto; scrollbar-width: thin;
+    max-width: calc(100vw - 24px); width: anchor-size(width);
+  }
+  .shell option { padding: 10px; min-height: 40px; gap: 8px; border-radius: 9px; white-space: normal; overflow-wrap: anywhere }
+  .shell option:is(:hover, :focus-visible) { background: var(--hover) }
+  .shell option:checked { background: var(--blue-light); color: var(--blue); font-weight: 550 }
+  .shell option::checkmark { order: 1; margin-left: auto; color: var(--blue) }
+  .shell option:disabled { color: var(--muted) }
+}

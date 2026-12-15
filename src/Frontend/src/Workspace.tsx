@@ -1,30 +1,31 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { api, post, roles, stream, type Account, type Chat, type IntentChoice, type Turn } from './api'
-import { Brand } from './Brand'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { api, post, stream, type Account, type Chat, type IntentChoice, type Turn } from './api'
+import { WorkspaceNavigation, type Page } from './WorkspaceNavigation'
+import { WorkspaceIcon as Icon } from './WorkspaceIcon'
+import university from './assets/volgatech.jpg'
 import { Management } from './Management'
 import { DocumentManagement } from './DocumentManagement'
 import { DocumentRecognition, type PendingApplication } from './DocumentRecognition'
 import { DocumentCard } from './DocumentCard'
 import { MarkdownText } from './MarkdownText'
 import { useSessionState } from './sessionState'
-import questionIcon from './assets/baffled.png'
-import documentIcon from './assets/ai-document.png'
-import managementIcon from './assets/management.png'
-import logoutIcon from './assets/quit.png'
-
 const modes = [
-  { value: 'auto', label: 'Автоматически', icon: '✦' },
-  { value: 'question', label: 'Вопрос об университете', icon: '?' },
-  { value: 'document', label: 'Оформление документа', icon: <span className="compose-document-icon" aria-hidden="true" /> },
-]
+  { value: 'auto', label: 'Авто', icon: 'auto' },
+  { value: 'question', label: 'Вопрос', icon: 'help' },
+  { value: 'document', label: 'Документ', icon: 'doc' },
+] as const
+
+const suggestions = [
+  { mode: 'document', text: 'Хочу оформить заявление на материальную помощь' },
+  { mode: 'question', text: 'Как рассчитывается оценка по системе РИТМ?' },
+  { mode: 'question', text: 'Где заказать справку о месте обучения?' },
+] as const
 
 export function Workspace({ account, signedOut, signIn, themeToggle }: {
   account: Account | null; signedOut: () => void; signIn: () => void; themeToggle: ReactNode
 }) {
-  const [sidebar, setSidebar] = useState(false)
-  const sidebarDrag = useRef<{ pointerId: number; x: number; y: number } | null>(null)
   const storageKey = 'volgaask.management.' + (account?.id ?? 'guest')
-  const [savedPage, setPage] = useSessionState<'chat' | 'accounts' | 'kb' | 'applications'>(storageKey + '.page', 'chat')
+  const [savedPage, setPage] = useSessionState<Page>(storageKey + '.page', 'chat')
   const [applications, setApplications] = useState<PendingApplication[]>([])
   const page = (savedPage === 'kb' || savedPage === 'applications') && account && account.role !== 'User' ? savedPage
     : savedPage === 'accounts' && account?.role === 'Admin' ? 'accounts' : 'chat'
@@ -37,14 +38,14 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
   const [mode, setMode] = useState('auto')
   const [revision, setRevision] = useState<Turn | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
-  const composeArea = useRef<HTMLDivElement>(null)
+  const conversation = useRef<HTMLElement>(null)
   const [streams, setStreams] = useState<Record<string, { turn: Turn; status: string }>>({})
   const pending = streams[id]?.turn
   const status = streams[id]?.status
   const [error, setError] = useState('')
   const [loading, setBusy] = useState(false)
   const busy = loading || !!pending
-  const end = useRef<HTMLDivElement>(null)
+  const welcome = !turns.length && !pending && !loading
   const active = useRef(new Map<string, AbortController>())
   const selected = useRef('')
   const historyVersion = useRef(0)
@@ -53,17 +54,10 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
     if (account) refresh().catch(e => setError(e.message))
     return () => { for (const controller of active.current.values()) controller.abort() }
   }, [])
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [turns, pending])
-  useLayoutEffect(() => {
-    const area = composeArea.current
-    const chat = area?.parentElement
-    if (!area || !chat) return
-    const measure = () => chat.style.setProperty('--compose-height', `${area.offsetHeight}px`)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(area)
-    return () => observer.disconnect()
-  }, [page])
+  useEffect(() => {
+    const view = conversation.current
+    if (view) view.scrollTop = view.scrollHeight
+  }, [turns, pending, page])
   useEffect(() => {
     if (deleteTarget && !deleteDialog.current?.open) deleteDialog.current?.showModal()
   }, [deleteTarget])
@@ -79,7 +73,6 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
       const history = chatId ? await api<Turn[]>(`chats/${chatId}/messages`) : []
       if (version !== historyVersion.current) return
       setTurns(history)
-      if (window.innerWidth < 760) setSidebar(false)
     } catch (e) { if (version === historyVersion.current) setError((e as Error).message) }
     finally { if (version === historyVersion.current) setBusy(false) }
   }
@@ -155,78 +148,23 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
     }
   }
 
-  return <div className={account ? 'shell' : 'shell guest-shell'}><header>
-    {account && <button className="menu" aria-label="Боковая панель" aria-expanded={sidebar} onClick={() => setSidebar(!sidebar)}>☰</button>}
-    <Brand showEmblem />
-    <div className="header-user-controls">
-      {account ? <div className="profile">
-        <div className="profile-user"><span className="avatar" aria-hidden="true">{Array.from(account.name)[0]?.toUpperCase()}</span>
-          <span>{account.name}<small>{roles[account.role]}</small></span></div>
-        <button className="logout-button" aria-label="Выйти" title="Выйти"
-          onClick={() => api('auth/logout', post()).then(signedOut).catch(e => setError(e.message))}>
-          <span className="accent-icon logout-icon" style={{ maskImage: `url(${logoutIcon})` }} aria-hidden="true" />
-        </button>
-      </div> : <button className="guest-sign-in" type="button" onClick={signIn}>Войти в аккаунт</button>}
-      {themeToggle}
-    </div></header>
-    <div className="layout">{account && sidebar && <aside><button className="new" disabled={loading} onClick={() => open('')}>＋ Новый чат</button>
-      {account.role !== 'User' && <div className="workspace-links"><h2>Рабочее пространство</h2>
-        <button aria-current={page === 'chat' ? 'page' : undefined} onClick={() => setPage('chat')}>Чаты</button>
-        <button aria-current={page === 'applications' ? 'page' : undefined} onClick={() => {
-          setPage('applications'); if (window.innerWidth < 760) setSidebar(false)
-        }}>Обработка заявлений</button>
-      </div>}
-      {page === 'chat' && <><h2>История</h2><nav>{chats.map(c => <div className="history-item" key={c.id}>
-        <button disabled={loading} className={id === c.id ? 'selected' : ''} onClick={() => open(c.id)}>{c.title}</button>
-        <button className="delete-chat" disabled={busy || !!streams[c.id]} aria-label={`Удалить чат «${c.title}»`}
-          title="Удалить чат" onClick={() => setDeleteTarget(c)}>×</button>
-      </div>)}</nav></>}
-      <div className="tools">
-        {page !== 'chat' && <h2>Управление</h2>}
-        {account.role !== 'User' && <button className="management-link" disabled={busy}
-          onClick={() => {setPage('kb'); setSidebar(false)}}>
-          <span className="accent-icon management-icon" style={{ maskImage: `url(${managementIcon})` }} aria-hidden="true" />
-          Управление документами
-        </button>}
-        {account.role === 'Admin' && <button disabled={busy} onClick={() => {setPage('accounts'); setSidebar(false)}}>Пользователи</button>}</div>
-      <div className="sidebar-handle" aria-hidden="true"
-        onPointerDown={event => {
-          if (!event.isPrimary || event.button !== 0) return
-          event.currentTarget.setPointerCapture(event.pointerId)
-          sidebarDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY }
-        }}
-        onPointerMove={event => {
-          const start = sidebarDrag.current
-          if (start?.pointerId !== event.pointerId) return
-          const left = start.x - event.clientX
-          const vertical = Math.abs(start.y - event.clientY)
-          if (left >= 32 && left > vertical) {
-            sidebarDrag.current = null
-            setSidebar(false)
-          }
-        }}
-        onLostPointerCapture={event => {
-          if (sidebarDrag.current?.pointerId === event.pointerId) sidebarDrag.current = null
-        }} /></aside>}
-      {page === 'kb' ? <DocumentManagement storageKey={storageKey} back={() => setPage('chat')} /> :
-        page === 'applications' ? <DocumentRecognition pending={applications} setPending={setApplications}
-          onWorkspaceClick={() => setSidebar(false)} /> :
-        page === 'accounts' && account ? <Management account={account} back={() => setPage('chat')} /> :
-        <main className="chat" onClick={sidebar ? () => setSidebar(false) : undefined}><section className="conversation">
-        {!turns.length && !pending ? <div className="greeting"><Brand showEmblem />
-          <h1>Чем могу помочь{account && <>, <em>{account.name}</em></>}?</h1>
-          <div className="actions">{[
-            { value: 'document', label: 'Создать документ', icon: documentIcon },
-            { value: 'question', label: 'Задать вопрос', icon: questionIcon },
-          ].map(({ value, label, icon }) =>
-            <button key={value} className={!account && value === 'document' ? 'guest-document' : undefined}
-              onClick={() => {
-                if (!account && value === 'document') { signIn(); return }
-                setMode(value); composer.current?.focus()
-              }}>
-              <span className="accent-icon greeting-action-icon" style={{ maskImage: `url(${icon})` }} aria-hidden="true" />{label}
-              {!account && <small>{value === 'document' ? 'Требуется аккаунт' : 'Доступно без регистрации'}</small>}
-            </button>)}</div></div> :
+  return <div className="shell">
+    <WorkspaceNavigation account={account} themeToggle={themeToggle} signIn={signIn}
+      signOut={() => api('auth/logout', post()).then(signedOut).catch(e => setError(e.message))}
+      page={page} navigate={setPage} selectedId={id} chats={chats} loading={loading} busy={busy}
+      streaming={chatId => !!streams[chatId]} openChat={open} confirmDelete={setDeleteTarget} />
+    <div className="layout">
+      {page === 'kb' ? <DocumentManagement storageKey={storageKey} /> :
+        page === 'applications' ? <DocumentRecognition pending={applications} setPending={setApplications} /> :
+        page === 'accounts' && account ? <Management account={account} /> :
+        <main className={welcome ? 'chat start' : 'chat'}>
+        {welcome ? <div className="greeting">
+          <div>
+            <h1>{account ? <>Привет, <em>{account.name}!</em></> : <>Привет! Я <em>VolgaAsk</em></>}</h1>
+            <p>Что хотите узнать или оформить в Волгатехе?</p>
+          </div>
+          <div className="campus"><img src={university} alt="Волгатех" /></div>
+        </div> : <section className="conversation" ref={conversation}>
           <div className="thread">{[...turns, ...(pending ? [pending] : [])].map((t, i) =>
           <article key={i}><div className="question">{t.question}</div><div className="answer">
             {t.answer && <MarkdownText text={t.answer} />}
@@ -242,23 +180,42 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
             {t.fileId && <DocumentCard key={t.fileId} chatId={id} turn={t} busy={busy} revise={() => {
               setRevision(t); setMode('document'); composer.current?.focus()
             }} />}
-          </div></article>)}<div ref={end} /></div>}
-        </section><div className="compose-area" ref={composeArea}><div className="compose">{error && <p role="alert">{error}</p>}
+          </div></article>)}</div></section>}
+        <div className="compose-area"><div className="compose">{error && <p role="alert">{error}</p>}
           <form onSubmit={e => { e.preventDefault(); void send(draft.trim()) }}>
             {revision && <small>Доработка · {revision.documentTitle}</small>}
             <textarea ref={composer} aria-label="Сообщение" value={draft} maxLength={4000}
-            placeholder={revision ? 'Что нужно исправить в документе?' : 'Напишите сообщение…'} rows={2}
+            placeholder={revision ? 'Что нужно исправить в документе?' : welcome ? 'Например, как получить социальную стипендию?' : 'Напишите сообщение…'} rows={2}
             onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />
             <div className="compose-controls">
               <div className="mode-buttons" role="group" aria-label="Режим сообщения">
                 {account ? modes.map(({ value, label, icon }) => <button type="button" key={value} disabled={busy}
                   title={label} aria-label={label} aria-pressed={mode === value}
-                  onClick={() => { setMode(value); setRevision(null); composer.current?.focus() }}>{icon}</button>)
+                  onClick={() => { setMode(value); setRevision(null); composer.current?.focus() }}><Icon name={icon} />{mode === value && label}</button>)
                   : <small>Гость · история не сохраняется</small>}
               </div>
-              <button className="send" disabled={busy || !draft.trim()} aria-label="Отправить сообщение" />
+              <button className="send" disabled={busy || !draft.trim()} aria-label="Отправить сообщение">
+                <span>Отправить</span><Icon name="arrow" />
+              </button>
             </div>
-          </form></div></div></main>}
+          </form></div></div>
+        {welcome && <section className="suggestions">
+          <h2>С чего начать</h2>
+          {suggestions.map(example => {
+            const requiresLogin = !account && example.mode === 'document'
+            return <button key={example.text} onClick={() => {
+              if (requiresLogin) return signIn()
+              setDraft(example.text)
+              setMode(example.mode)
+              composer.current?.focus()
+            }}>
+              <Icon name={example.mode === 'document' ? 'doc' : 'help'} />
+              <span>{example.text}{requiresLogin && <small>Требуется аккаунт</small>}</span>
+              <Icon name="arrow" />
+            </button>
+          })}
+        </section>}
+        </main>}
     </div>
     <dialog className="delete-dialog" ref={deleteDialog} aria-labelledby="delete-chat-title"
       aria-describedby="delete-chat-description" onClose={() => setDeleteTarget(null)}>

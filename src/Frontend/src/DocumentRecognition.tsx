@@ -12,9 +12,8 @@ export type PendingApplication = Recognition & { id: string; photo: File; create
 type Listing = { id: string; title: string; createdAt: string; applicant?: string }
 type Screen = 'list' | 'upload' | 'review' | 'saved'
 
-export function DocumentRecognition({ pending, setPending, onWorkspaceClick }: {
+export function DocumentRecognition({ pending, setPending }: {
   pending: PendingApplication[]; setPending: Dispatch<SetStateAction<PendingApplication[]>>
-  onWorkspaceClick: () => void
 }) {
   const [screen, setScreen] = useState<Screen>('list')
   const [selectedId, select] = useState('')
@@ -147,7 +146,7 @@ export function DocumentRecognition({ pending, setPending, onWorkspaceClick }: {
   ].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
   const visible = entries.filter(row => [row.title, row.applicant, new Date(row.createdAt).toLocaleDateString('ru-RU')]
     .join(' ').toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru')))
-  return <main className="application-workspace" onClick={onWorkspaceClick} onDragOver={dragPhoto}
+  return <main className="application-workspace" onDragOver={dragPhoto}
     onDragLeave={event => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
     }} onDrop={dropPhoto}><div className="application-content">

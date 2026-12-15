@@ -1,10 +1,13 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, post, type Account } from './api'
+import { SettingsButton } from './WorkspaceNavigation'
 import { Workspace } from './Workspace'
 import { Brand } from './Brand'
 import './styles.css'
 import './theme.css'
+import './workspace.css'
+import { WorkspaceIcon } from './WorkspaceIcon'
 
 function Login({ signedIn, back, themeToggle }: {
   signedIn: (account: Account) => void; back: () => void; themeToggle: ReactNode
@@ -22,8 +25,10 @@ function Login({ signedIn, back, themeToggle }: {
     } catch (e) { setError((e as Error).message) }
     finally { setBusy(false) }
   }
-  return <div className="shell"><header><Brand showEmblem />{themeToggle}</header><main className="login">
-    <form className="card" onSubmit={submit}><h1>{register ? 'Регистрация' : 'Вход в чат'}</h1>
+  return <div className="shell"><main className="login">
+    <form className="card" onSubmit={submit}>
+      <div className="login-brand"><Brand showEmblem /><SettingsButton>{themeToggle}</SettingsButton></div>
+      <h1>{register ? 'Регистрация' : 'Вход в чат'}</h1>
       <label>Логин<input autoFocus name="login" maxLength={64} required autoComplete="username" /></label>
       {register && <label>Имя<input name="name" required maxLength={80} autoComplete="given-name" /></label>}
       <label>Пароль<input name="password" type="password" required minLength={register ? 10 : undefined} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'} /></label>
@@ -53,7 +58,7 @@ function App() {
   const themeLabel = dark ? 'Включить светлую тему' : 'Включить тёмную тему'
   const themeToggle = <button type="button" className="theme-toggle" aria-label={themeLabel} title={themeLabel}
     onClick={() => setDark(value => !value)}>
-    {dark ? <span aria-hidden="true">☀</span> : <span className="theme-moon" aria-hidden="true" />}
+    <WorkspaceIcon name={dark ? 'sun' : 'moon'} />{themeLabel}
   </button>
   if (!account && showLogin) return <Login signedIn={user => { setAccount(user); setShowLogin(false) }}
     back={() => setShowLogin(false)} themeToggle={themeToggle} />

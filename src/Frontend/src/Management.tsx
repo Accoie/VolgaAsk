@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, post, roles, type Account, type Role } from './api'
 
-type Props = { account: Account; back: () => void }
+type Props = { account: Account }
 
-export function Management({ account, back }: Props) {
+export function Management({ account }: Props) {
   const [accounts, setAccounts] = useState<Account[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -28,7 +28,7 @@ export function Management({ account, back }: Props) {
   }
 
   const options = Object.entries(roles).map(([r, name]) => <option value={r} key={r}>{name}</option>)
-  return <main className="management"><button className="back-button" onClick={back}>К чату</button><h1>Пользователи</h1>
+  return <main className="management"><h1>Пользователи</h1>
     <form onSubmit={submit}>
       <label>Логин<input name="login" maxLength={64} required /></label>
       <label>Имя<input name="name" required maxLength={80} /></label>
