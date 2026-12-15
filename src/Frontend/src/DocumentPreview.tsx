@@ -6,13 +6,14 @@ const DOCUMENT_PREVIEW_LOAD_FAILED = 'Не удалось загрузить д�
 
 type Props = { title: string; close: () => void } & (
   { file: Blob | ArrayBuffer; path?: never; format?: 'docx' }
-  | { path: string; file?: never; format?: 'docx' | 'pdf' }
+  | { path: string; file?: never; format?: 'docx' | 'pdf' | 'image' | 'text' }
 )
 
 export function DocumentPreview({ file, path, title, close, format = 'docx' }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [downloaded, setDownloaded] = useState<Blob>()
-  const [pdfUrl, setPdfUrl] = useState<string>()
+  const [mediaUrl, setMediaUrl] = useState<string>()
+  const [text, setText] = useState<string>()
   const [failed, setFailed] = useState(false)
 
   useEffect(() => { dialog.current?.showModal() }, [])
@@ -26,9 +27,17 @@ export function DocumentPreview({ file, path, title, close, format = 'docx' }: P
         setDownloaded(blob)
         return
       }
-      if (blob.type !== 'application/pdf') throw new Error(DOCUMENT_PREVIEW_LOAD_FAILED)
+      if (format === 'text') {
+        return blob.arrayBuffer().then(bytes => {
+          const [first, second] = new Uint8Array(bytes)
+          const encoding = first === 255 && second === 254 ? 'utf-16le' : first === 254 && second === 255 ? 'utf-16be' : 'utf-8'
+          if (!controller.signal.aborted) setText(new TextDecoder(encoding).decode(bytes))
+        })
+      }
+      const allowedTypes = format === 'image' ? ['image/png', 'image/jpeg'] : ['application/pdf']
+      if (!allowedTypes.includes(blob.type)) throw new Error(DOCUMENT_PREVIEW_LOAD_FAILED)
       objectUrl = URL.createObjectURL(blob)
-      setPdfUrl(objectUrl)
+      setMediaUrl(objectUrl)
     }).catch(() => { if (!controller.signal.aborted) setFailed(true) })
     return () => {
       controller.abort()
@@ -41,13 +50,15 @@ export function DocumentPreview({ file, path, title, close, format = 'docx' }: P
     <div className="preview-heading">
       <strong>{title}</strong>
       <div className="actions">
-        {pdfUrl && path && <a href={`/api/${path}?download=true`}>Скачать PDF</a>}
+        {mediaUrl && format === 'pdf' && path && <a href={`/api/${path}?download=true`}>Скачать PDF</a>}
         <button type="button" onClick={close}>Закрыть</button>
       </div>
     </div>
     {docx && <DocxViewer file={docx} title={title} />}
-    {pdfUrl && <iframe src={pdfUrl} title={title} />}
-    {!docx && !pdfUrl && !failed && <div className="loading" role="status"><span className="spinner" aria-hidden="true" />Готовлю предпросмотр…</div>}
+    {text !== undefined && <pre className="original-text">{text}</pre>}
+    {mediaUrl && format === 'image' && <div className="original-photo"><img src={mediaUrl} alt={title} /></div>}
+    {mediaUrl && format === 'pdf' && <iframe src={mediaUrl} title={title} />}
+    {!docx && !mediaUrl && text === undefined && !failed && <div className="loading" role="status"><span className="spinner" aria-hidden="true" />Готовлю предпросмотр…</div>}
     {failed && <p role="alert">{DOCUMENT_PREVIEW_LOAD_FAILED}</p>}
   </dialog>
 }

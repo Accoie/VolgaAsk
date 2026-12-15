@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { DocumentPreview } from './DocumentPreview'
 import { api, post, type FieldType } from './api'
 import type { PendingApplication, TextBlock } from './DocumentRecognition'
 
@@ -11,7 +12,9 @@ export type Extraction = {
   errors: Record<string, string>; notice: string; source_lines?: Record<string, number[]>
 }
 type DisplayField = { key: string; caption: string; value: Value }
-export type SavedDetails = { id: string; title: string; createdAt: string; fields: DisplayField[] }
+export type SavedDetails = { id: string; title: string; createdAt: string; fields: DisplayField[]
+  source?: { filename: string; contentType: string; transcript: string } | null
+}
 
 export function ApplicationReview({ application, update, onSaved }: {
   application: PendingApplication; update: (draft: Extraction) => void; onSaved: () => void
@@ -80,8 +83,12 @@ export function ApplicationReview({ application, update, onSaved }: {
     if (!draft || !checked) return
     void run('Сохраняем заявление…', async signal => {
       const { template_id, revision, values } = draft
-      const result = await api<{ id?: string; errors?: Record<string, string> }>(`recognition/${application.id}`, {
-        ...post({ template_id, revision, values }), method: 'PUT', signal
+      const body = new FormData()
+      body.append('file', application.file)
+      body.append('fields', JSON.stringify({ template_id, revision, values }))
+      body.append('transcript', ocrText)
+      const result = await api<{ id?: string; errors?: Record<string, string> }>(`recognition/${application.id}/source`, {
+        body, method: 'PUT', signal
       })
       if (signal.aborted) return
       if (result.errors) { update({ ...draft, errors: result.errors }); setChecked(false) }
@@ -105,13 +112,13 @@ export function ApplicationReview({ application, update, onSaved }: {
         {application.templates.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
       </select>
     </label>}
-    {application.templates.length > 1 && !status && <small className="template-hint">При выборе другого шаблона поля заполнятся заново по этой фотографии.</small>}
+    {application.templates.length > 1 && !status && <small className="template-hint">При выборе другого шаблона поля заполнятся заново по тексту заявления.</small>}
     {status && <p role="status">{status}</p>}
     {error && <p role="alert">{error}</p>}
     {!switchingTo && (draft ? draft.notice : application.notice) && <p role="status">{draft ? draft.notice : application.notice}</p>}
     <div className="review-columns">
       <div className="review-column">
-        <SourcePhoto application={application} draft={draft} focused={focused} />
+        <SourceDocument application={application} draft={draft} focused={focused} />
         {draft && <label className="staff-check">
           <input type="checkbox" checked={checked} disabled={!!status} onChange={verify} />
           Данные проверены сотрудником
@@ -125,6 +132,7 @@ export function ApplicationReview({ application, update, onSaved }: {
         {warnings.length > 0 && <ul className="review-warnings" aria-label="Требуется проверка">
           {warnings.map(warning => <li key={warning}><span aria-hidden="true">⚠</span> {warning}</li>)}
         </ul>}
+        <small className="save-notice">Вместе с полями сохранятся исходный файл и распознанный текст.</small>
         <div className="review-actions"><CopyFields fields={fields} disabled={!checked || !!status} />
           <button className="action-primary" disabled={!checked || !!status} onClick={save}>Сохранить заявление</button>
         </div>
@@ -133,17 +141,31 @@ export function ApplicationReview({ application, update, onSaved }: {
   </section>
 }
 
-function SourcePhoto({ application, draft, focused }: { application: PendingApplication; draft: Extraction | null; focused: string }) {
+function SourceDocument({ application, draft, focused }: { application: PendingApplication; draft: Extraction | null; focused: string }) {
+  const markers = fieldMarkers(application.blocks, draft, focused)
+  if (application.blocks.some(block => block.corners.length) || !application.blocks.length) {
+    return <SourcePhoto file={application.file} markers={markers} />
+  }
+  return <figure className="source-sheet">
+    <figcaption>{application.file.name}</figcaption>
+    <div className="source-text">{application.blocks.map((block, index) => {
+      const marker = markers.get(block)
+      const state = marker?.missing ? 'missing' : 'matched'
+      return <div key={index} className={marker ? state + (marker.focused ? ' focused' : '') : ''}>{block.text}</div>
+    })}</div>
+  </figure>
+}
+
+function SourcePhoto({ file, markers }: { file: File; markers: ReturnType<typeof fieldMarkers> }) {
   const [url, setUrl] = useState('')
   const [size, setSize] = useState({ width: 0, height: 0 })
   useEffect(() => {
-    const source = URL.createObjectURL(application.photo)
+    const source = URL.createObjectURL(file)
     setUrl(source)
     return () => URL.revokeObjectURL(source)
-  }, [application.photo])
-  const markers = fieldMarkers(application.blocks, draft, focused)
+  }, [file])
   return <figure className="source-sheet"><div>
-    {url && <img src={url} alt={application.photo.name} onLoad={event => {
+    {url && <img src={url} alt={file.name} onLoad={event => {
       setSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
     }} />}
     {size.width > 0 && <svg aria-hidden="true" viewBox={`0 0 ${size.width} ${size.height}`}>
@@ -218,11 +240,46 @@ function FieldInput({ field, value, error, focus, change }: {
 }
 
 export function SavedApplication({ application }: { application: SavedDetails }) {
-  return <section className="application-panel saved-application"><h1>{application.title}</h1>
-    <p className="is-checked">Проверено · {new Date(application.createdAt).toLocaleDateString('ru-RU')}</p>
-    <dl>{application.fields.map(field => <div key={field.key}><dt>{field.caption}</dt><dd>{display(field.value) || '—'}</dd></div>)}</dl>
-    <CopyFields fields={application.fields} />
+  const [preview, setPreview] = useState(false)
+  const { source, fields } = application
+  const isPhoto = source?.contentType.startsWith('image/')
+  const path = `applications/${application.id}/source`
+  return <section className="saved-application">
+    <div className="application-list-heading">
+      <h1>{application.title}</h1>
+      <span className="is-checked">Проверено · {new Date(application.createdAt).toLocaleDateString('ru-RU')}</span>
+    </div>
+    <div className="review-columns">
+      <section className="application-panel">
+        <div className="application-list-heading"><h2>Исходник</h2>
+          {source && <button className="action-primary" onClick={() => setPreview(true)}>Открыть оригинал</button>}
+        </div>
+        {source ? <>
+          <div className="source-filename"><a href={'/api/' + path} download>{source.filename}</a></div>
+          {isPhoto && <button className="application-photo" onClick={() => setPreview(true)} aria-label="Увеличить фотографию">
+            <img src={'/api/' + path} alt={source.filename} />
+          </button>}
+          <details className="application-transcript" open={!isPhoto}>
+            <summary>Распознанный текст</summary>
+            <pre className="original-text">{source.transcript || 'Текст не распознан.'}</pre>
+          </details>
+          {preview && <DocumentPreview title={source.filename} path={path} format={previewFormat(source.contentType)}
+            close={() => setPreview(false)} />}
+        </> : <p>Оригинал этого заявления не сохранён.</p>}
+      </section>
+      <section className="application-panel">
+        <div className="application-list-heading"><h2>Проверенные данные</h2><CopyFields fields={fields} /></div>
+        <dl>{fields.map(field => <div key={field.key}><dt>{field.caption}</dt><dd>{display(field.value) || '—'}</dd></div>)}</dl>
+      </section>
+    </div>
   </section>
+}
+
+function previewFormat(contentType: string) {
+  if (contentType.startsWith('image/')) return 'image'
+  if (contentType === 'application/pdf') return 'pdf'
+  if (contentType === 'text/plain') return 'text'
+  return 'docx'
 }
 
 function CopyFields({ fields, disabled = false }: { fields: DisplayField[]; disabled?: boolean }) {
