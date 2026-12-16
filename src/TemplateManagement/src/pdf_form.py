@@ -2,7 +2,7 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .docx_parts import read_parts
+from template_contracts.docx_parts import read_parts
 
 
 def convert_pdf(content):

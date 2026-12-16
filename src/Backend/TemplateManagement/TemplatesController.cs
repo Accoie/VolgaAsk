@@ -9,12 +9,16 @@ namespace VolgaAsk;
 public enum FieldType { String, Date, Integer, Choice }
 public sealed record TemplateComponent([Required, MaxLength(160)] string Label, bool Required = true,
     [MaxLength(500)] string? Question = null, FieldType? Type = null, string[]? Options = null,
-    ComponentBounds? Constraints = null);
+    ComponentBounds? Constraints = null,
+    [property: JsonPropertyName("profile_key"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [MaxLength(100)] string? ProfileKey = null);
 public sealed record ParagraphEdit(int Paragraph, int Start, int End, string? Component, string Text = "",
     bool DeleteParagraph = false);
 public sealed record ComponentBounds(int? Min, int? Max, string? Pattern);
 public sealed record TemplateFieldSettings(string Key, string Label, bool Required, string? Question,
-    FieldType? Type = null, string[]? Options = null, ComponentBounds? Constraints = null);
+    FieldType? Type = null, string[]? Options = null, ComponentBounds? Constraints = null,
+    [property: JsonPropertyName("profile_key"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [MaxLength(100)] string? ProfileKey = null);
 public sealed record TemplateChanges([Required, MaxLength(500)] string Title, int Revision,
     [Required, MaxLength(2000)] List<ParagraphEdit> Edits,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<TemplateFieldSettings>? Fields = null);

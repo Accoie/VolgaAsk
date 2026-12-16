@@ -1,27 +1,11 @@
-from pydantic import BaseModel
 from sqlalchemy import select
 
 from ..models import Form, sessions
-from ..template_models import TemplateChoice
+from template_contracts.catalog import TemplateCandidate
 from llm.embeddings import Embedder
 from .indexer import TemplateTitleEmbedding
 
 TEMPLATE_SEARCH_LIMIT = 5
-
-
-class TemplateCandidate(BaseModel):
-    id: str
-    revision: int
-    title: str
-    description: str
-    aliases: list[str]
-
-    def published_choice(self) -> TemplateChoice:
-        """Представляет найденную редакцию в формате диалогового каталога."""
-        template_id = self.id
-        if self.revision != 1:
-            template_id = f"{template_id}__v{self.revision}"
-        return TemplateChoice(id=template_id, title=self.title, description=self.description, aliases=self.aliases)
 
 
 class TemplateSearch:

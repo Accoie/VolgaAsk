@@ -8,10 +8,11 @@ import { WordLayout, type WordEdit, type WordSelection } from './WordLayout'
 const DRAFT_COMPONENT_DELETED = 'Эта версия черновика содержит удалённый компонент.'
 
 type Constraints = { min?: number; max?: number; pattern?: string }
-type Component = { key: string; label: string; required: boolean; question?: string
+type ProfileSource = { key: string; label: string; type: FieldType }
+type Component = { key: string; profile_key?: string | null; label: string; required: boolean; question?: string
   type: FieldType; constraints?: Constraints; options?: string[] }
 type Block = { text: string; align?: string }
-export type EditorData = { id: string; title: string; filename: string; revision: number; blocks: Block[]; components: Component[] }
+export type EditorData = { id: string; title: string; filename: string; revision: number; blocks: Block[]; components: Component[]; profile_sources: ProfileSource[] }
 
 const marker = (key: string) => '{{ ' + key + ' }}'
 const fieldKeys = (blocks: Block[]) => new Set(blocks.flatMap(block =>
@@ -38,13 +39,16 @@ type EditorDraft = {
   componentSearch: string; fieldForm: string; formValues?: FormValues
 }
 
-function ComponentForm({ initial, values, remember, save, cancel }: {
+function ComponentForm({ initial, sources, values, remember, save, cancel }: {
+  sources: ProfileSource[]
   values?: FormValues; remember: (values: FormValues) => void
   initial?: Component; save: (data: FieldOptions) => Promise<void>; cancel: () => void
 }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [type, setType] = useState<FieldType>((values?.type as FieldType | undefined) ?? initial?.type ?? 'string')
+  const sourceType = type === 'choice' ? 'string' : type
+  const compatibleSources = sources.filter(source => source.type === sourceType)
   const allowBounds = type === 'string' || type === 'integer'
   const allowOptions = type === 'choice'
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -54,7 +58,7 @@ function ComponentForm({ initial, values, remember, save, cancel }: {
     try {
       const number = (name: string) => data.get(name) ? Number(data.get(name)) : undefined
       await save({ label: String(data.get('label')), required: data.has('required'), question: String(data.get('question') || ''),
-        type, constraints: { min: number('min'), max: number('max'), pattern: String(data.get('pattern') || '') },
+        type, profile_key: String(data.get('profile_key') ?? ''), constraints: { min: number('min'), max: number('max'), pattern: String(data.get('pattern') || '') },
         options: String(data.get('options') || '').split('\n').map(option => option.trim()).filter(Boolean) })
     } catch (e) { setError((e as Error).message) }
     finally { setBusy(false) }
@@ -67,6 +71,12 @@ function ComponentForm({ initial, values, remember, save, cancel }: {
     <label>Тип поля<select name="type" value={type} onChange={e => setType(e.target.value as FieldType)}>
       {(Object.keys(types) as FieldType[]).map(value => <option key={value} value={value}>{types[value]}</option>)}
     </select></label>
+    <label>Источник автозаполнения
+      <select name="profile_key" defaultValue={values?.profile_key ?? initial?.profile_key ?? ''}>
+        <option value="">Без автозаполнения</option>
+        {compatibleSources.map(source => <option key={source.key} value={source.key}>{source.label}</option>)}
+      </select>
+    </label>
     {(allowBounds || allowOptions) && <fieldset><legend>Ограничения</legend>
       {allowBounds && <div className="field-bounds">
         <label>Минимум{type === 'string' && ' символов'}<input type="number" name="min" step="1" defaultValue={values?.min ?? initial?.constraints?.min} /></label>
@@ -236,7 +246,7 @@ export function TemplateEditor({ initial, storageKey, close }: { initial: Editor
           })}
         </div>}
         {fieldForm && fieldForm !== 'new' && <p>{used.has(fieldForm) ? 'Настройки для этого шаблона' : 'Настройки в библиотеке'}</p>}
-        {fieldForm ? <ComponentForm key={fieldForm} initial={components.get(fieldForm)} save={saveField}
+        {fieldForm ? <ComponentForm key={fieldForm} sources={initial.profile_sources} initial={components.get(fieldForm)} save={saveField}
           values={formValues} remember={setFormValues} cancel={() => openFieldForm('')} />
           : <button onClick={() => openFieldForm('new')}>＋ Добавить поле</button>}
         {!fieldForm && <><label className="component-search">Библиотека компонентов<input type="search" placeholder="По названию или ключу"

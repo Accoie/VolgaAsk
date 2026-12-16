@@ -1,7 +1,9 @@
 import os
 from datetime import datetime
 from functools import cache
+from pathlib import Path
 
+from sqlalchemy import DDL, event
 from sqlalchemy import DateTime, ForeignKey, ForeignKeyConstraint, Text, UniqueConstraint, create_engine, func, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.engine import make_url
@@ -12,11 +14,13 @@ CATALOG_SCHEMA_LOCK = 384712981
 
 def initialize_catalog() -> None:
     """Подготавливает схему каталога перед запуском сервиса."""
-    from .template_search.migration import migrate_template_catalog
+    # Регистрирует таблицу векторов в Base.metadata до создания каталога.
+    from .template_search import indexer  # noqa: F401
 
     with sessions().begin() as db:
         db.execute(select(func.pg_advisory_xact_lock(CATALOG_SCHEMA_LOCK)))
-        migrate_template_catalog(db)
+        db.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        Base.metadata.create_all(db.connection())
 
 
 @cache
@@ -56,11 +60,27 @@ class FormVersion(Base):
     file_key: Mapped[str] = mapped_column(Text)
 
 
+class ProfileSource(Base):
+    """Доступное поле представления university.document_profile без персональных данных."""
+
+    __tablename__ = "form_profile_sources"
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    label: Mapped[str] = mapped_column(Text)
+    type: Mapped[str] = mapped_column(Text)
+
+
+event.listen(
+    ProfileSource.__table__, "after_create",
+    DDL(Path(__file__).with_name("profile_sources.sql").read_text(encoding="utf-8")),
+)
+
+
 class Component(Base):
     """Общее определение поля."""
 
     __tablename__ = "form_components"
     key: Mapped[str] = mapped_column(Text, primary_key=True)
+    profile_key: Mapped[str | None] = mapped_column(ForeignKey(ProfileSource.key))
     definition: Mapped[dict] = mapped_column(JSONB)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

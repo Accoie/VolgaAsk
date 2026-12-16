@@ -2,14 +2,14 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import ValidationError
 from sqlalchemy import and_, func, select, update
 from .filestorage import read_file
-from .models import Form, FormVersion, sessions
+from .models import Form, FormVersion, ProfileSource, sessions
 
 from .template_requests import ComponentInput, TemplateInput
-from .errors import FieldError
-from .field_validation import FieldValidator
+from template_contracts.errors import FieldError
+from template_contracts.field_validation import FieldValidator
 from . import template_repository
-from .docx_editor import DocxEditor
-from .template_models import FieldType, TemplateField
+from template_contracts.docx_editor import DocxEditor
+from template_contracts.template_models import FieldType, TemplateField
 
 TEMPLATE_NOT_FOUND = "Шаблон не найден."
 COMPONENT_NOT_FOUND = "Компонент не найден."
@@ -40,8 +40,8 @@ def remove(key: str):
 @router.post("/components")
 def add_component(data: ComponentInput):
     """Добавляет поле в общую библиотеку."""
-    definition = build_field_definition({"key": "new_component", "type": FieldType.STRING}, data)
     with sessions().begin() as db:
+        definition = build_field_definition(db, {"key": "new_component", "type": FieldType.STRING}, data)
         return template_repository.create_component(db, {k: v for k, v in definition.items() if k != "key"})
 
 
@@ -53,7 +53,7 @@ def update_component(key: str, data: ComponentInput):
         existing_definition = template_repository.components(db).get(key)
         if not existing_definition:
             raise HTTPException(404, COMPONENT_NOT_FOUND)
-        definition = build_field_definition(existing_definition, data)
+        definition = build_field_definition(db, existing_definition, data)
         template_repository.update_component(db, key, definition)
         return definition
 
@@ -72,12 +72,15 @@ def remove_component(key: str):
     return Response(status_code=204)
 
 
-def build_field_definition(existing_definition, field_settings):
+def build_field_definition(db, existing_definition, field_settings):
     """Проверяет тип и ограничения существующего поля."""
     updated_settings = field_settings.model_dump(exclude_none=True, exclude={"key"})
     values = {**existing_definition, **updated_settings, "question": field_settings.question or None}
+    if "profile_key" in field_settings.model_fields_set:
+        values["profile_key"] = field_settings.profile_key
     try:
         field = TemplateField.model_validate(values)
+        validate_source(db, field)
         if field.default is not None:
             try:
                 FieldValidator.resolve_field_default(field)
@@ -87,6 +90,16 @@ def build_field_definition(existing_definition, field_settings):
     except ValueError as error:
         message = error.errors()[0]["msg"] if isinstance(error, ValidationError) else str(error)
         raise HTTPException(422, message.removeprefix("Value error, ")) from error
+
+
+def validate_source(db, field: TemplateField) -> None:
+    """Разрешает только совместимые поля из справочника профиля."""
+    if field.profile_key is None:
+        return
+    source = db.get(ProfileSource, field.profile_key)
+    expected_type = FieldType.STRING if field.type == FieldType.CHOICE else field.type
+    if not source or source.type != expected_type:
+        raise ValueError("Выберите совместимый источник автозаполнения.")
 
 
 def get_form(db, key, lock=False):
@@ -111,8 +124,9 @@ def editor(key: str):
     with sessions().begin() as db:
         row = get_form(db, key)
         fields = available_fields(db, key, row["revision"])
+        sources = template_repository.profile_sources(db)
     form = DocxEditor(row.pop("content"))
-    return dict(row, blocks=form.blocks(), components=list(fields.values()))
+    return dict(row, blocks=form.blocks(), components=list(fields.values()), profile_sources=sources)
 
 
 def available_fields(db, key, revision):
@@ -134,7 +148,7 @@ def prepare_edited_form(db, key, data: TemplateInput, lock=False):
         for change in data.fields:
             if change.key not in components:
                 raise ValueError("Неизвестный компонент.")
-            components[change.key] = build_field_definition(components[change.key], change)
+            components[change.key] = build_field_definition(db, components[change.key], change)
         form.apply_paragraph_edits(data.edits, components)
         if set(form.keys()) - components.keys():
             raise ValueError("Документ содержит неизвестный компонент.")

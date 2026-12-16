@@ -7,12 +7,13 @@ from fastapi import FastAPI, APIRouter, HTTPException, Query, Request, Response
 from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from starlette.concurrency import run_in_threadpool
-from .docx_parts import read_parts
+from template_contracts.docx_parts import read_parts
 from .filestorage import read_file, save_file
 from .models import Form, FormVersion, initialize_catalog, sessions
 
 from .pdf_form import convert_pdf
 from .portal import PortalCatalog, download
+from .published import router as published_router
 from .template_repository import TemplateRepository
 from .template_routes import router as management_router
 
@@ -180,6 +181,7 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(router)
+app.include_router(published_router)
 app.include_router(management_router)
 
 

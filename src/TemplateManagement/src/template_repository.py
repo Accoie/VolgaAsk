@@ -4,9 +4,9 @@ from uuid import uuid4
 from sqlalchemy import and_, func, select, update
 
 from .filestorage import read_file, save_file
-from .models import Binding, Component, Form, FormVersion, sessions
-from .errors import DocumentError
-from .template_models import DocumentTemplate, TemplateChoice
+from .models import Binding, Component, Form, FormVersion, ProfileSource, sessions
+from template_contracts.errors import DocumentError
+from template_contracts.template_models import DocumentTemplate, TemplateChoice
 from .template_search import TemplateIndexer
 
 
@@ -55,19 +55,30 @@ def version(db, template_id, revision, title, content, fields):
     db.execute(update(Form).where(Form.id == template_id).values(title=title, revision=revision))
 
 
+def profile_sources(db):
+    """Возвращает только метаданные источников для редактора."""
+    query = select(ProfileSource.key, ProfileSource.label, ProfileSource.type).order_by(ProfileSource.label)
+    return db.execute(query).mappings().all()
+
+
 def components(db):
     """Возвращает действующую библиотеку полей."""
     query = select(Component).where(Component.deleted_at.is_(None)).order_by(
         Component.definition["label"].astext, Component.key)
-    return {field.key: field.definition for field in db.scalars(query)}
+    return {field.key: field.definition | {"profile_key": field.profile_key} for field in db.scalars(query)}
 
 
 def create_component(db, field):
     """Создаёт независимый ключ нового поля."""
     key = "field_" + uuid4().hex
     definition = dict(key=key, **field)
-    db.add(Component(key=key, definition=definition))
+    db.add(Component(key=key, profile_key=definition.get("profile_key"), definition=without_source(definition)))
     return definition
+
+
+def without_source(definition):
+    """Ключ источника хранится в отдельном столбце компонента."""
+    return {key: value for key, value in definition.items() if key != "profile_key"}
 
 
 def lock_components(db):
@@ -78,9 +89,11 @@ def lock_components(db):
 def update_component(db, key, definition):
     """Сохраняет прежние настройки опубликованных версий."""
     component = db.scalars(select(Component).where(Component.key == key)).one()
+    previous = component.definition | {"profile_key": component.profile_key}
     for binding in db.scalars(select(Binding).where(Binding.component_key == key)):
-        binding.overrides = component.definition | binding.overrides
-    component.definition = definition
+        binding.overrides = previous | binding.overrides
+    component.profile_key = definition.get("profile_key")
+    component.definition = without_source(definition)
 
 
 def remove_component(db, key):
@@ -94,7 +107,7 @@ def remove_component(db, key):
 
 def bindings(db, template_id, revision):
     """Объединяет общие настройки и переопределения версии."""
-    query = select(Binding.component_key, Component.definition, Binding.overrides).join(Component).where(
+    query = select(Binding.component_key, Component.definition, Component.profile_key, Binding.overrides).join(Component).where(
         Binding.template_id == template_id, Binding.revision == revision).order_by(Binding.position)
-    return [{"component_key": key, "field": definition | overrides}
-            for key, definition, overrides in db.execute(query)]
+    return [{"component_key": key, "field": definition | {"profile_key": profile_key} | overrides}
+            for key, definition, profile_key, overrides in db.execute(query)]

@@ -2,8 +2,8 @@ from io import BytesIO
 
 from docx import Document
 
-from template_management.template_models import Edit
-from template_management.docx_editor import DocxEditor
+from template_contracts.template_models import Edit
+from template_contracts.docx_editor import DocxEditor
 
 
 def test_component_in_formatted_text_and_table():

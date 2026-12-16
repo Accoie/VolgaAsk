@@ -3,6 +3,7 @@ services:
     build:
       context: .
       additional_contexts:
+        template_contracts: ../TemplateContracts
         llm: ../llm
     environment:
       EMBEDDINGS_URL: http://embeddings:8000

@@ -1,0 +1,65 @@
+from unittest.mock import Mock
+
+import pytest
+from fastapi import HTTPException
+
+from template_management.models import ProfileSource
+from template_management.template_repository import bindings
+from template_management.template_requests import ComponentInput, FieldSettings
+from template_management.template_routes import build_field_definition
+
+
+def test_choice_accepts_text_source():
+    db = Mock()
+    db.get.return_value = ProfileSource(key="study_form", type="string")
+    settings = ComponentInput(label="Форма", type="choice", options=["очная"], profile_key="study_form")
+
+    field = build_field_definition(db, {"key": "form"}, settings)
+
+    assert field["profile_key"] == "study_form"
+
+
+@pytest.mark.parametrize("source", [None, ProfileSource(key="birth_date", type="date")])
+def test_unknown_or_incompatible_source_is_rejected(source):
+    db = Mock()
+    db.get.return_value = source
+    settings = ComponentInput(label="Курс", type="integer", profile_key="birth_date")
+
+    with pytest.raises(HTTPException) as error:
+        build_field_definition(db, {"key": "year"}, settings)
+
+    assert error.value.status_code == 422
+
+
+@pytest.mark.parametrize("selection", ["", None])
+def test_template_can_disable_library_autofill(selection):
+    existing = {"key": "contact", "type": "string", "profile_key": "phone"}
+    change = FieldSettings(key="contact", label="Телефон", profile_key=selection)
+
+    field = build_field_definition(Mock(), existing, change)
+
+    assert field["profile_key"] is None
+    assert existing["profile_key"] == "phone"
+
+
+def test_omitting_source_keeps_previous_mapping():
+    db = Mock()
+    db.get.return_value = ProfileSource(key="phone", type="string")
+    existing = {"key": "contact", "type": "string", "profile_key": "phone"}
+
+    field = build_field_definition(db, existing, ComponentInput(label="Контакт"))
+
+    assert field["profile_key"] == "phone"
+
+@pytest.mark.parametrize(("overrides", "expected"), [
+    ({}, "phone"),
+    ({"profile_key": "email"}, "email"),
+    ({"profile_key": None}, None),
+])
+def test_published_template_resolves_library_source_and_overrides(overrides, expected):
+    db = Mock()
+    db.execute.return_value = [("contact", {"key": "contact"}, "phone", overrides)]
+
+    result = bindings(db, "application", 1)
+
+    assert result[0]["field"]["profile_key"] == expected

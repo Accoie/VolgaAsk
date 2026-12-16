@@ -1,16 +1,23 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from .template_models import FieldConstraints, Edit, FieldType, Identifier, Text
+from template_contracts.template_models import FieldConstraints, Edit, FieldType, Identifier, Text
 
 
 class ComponentInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
+    profile_key: Identifier | None = None
     label: str = Field(min_length=1, max_length=160)
     required: bool = True
     question: str | None = Field(default=None, max_length=500)
     type: FieldType | None = None
     options: list[Text] | None = Field(default=None, max_length=100)
     constraints: FieldConstraints | None = None
+
+    @field_validator("profile_key", mode="before")
+    @classmethod
+    def clear_source(cls, value):
+        """Пустой пункт списка отключает ранее назначенный источник."""
+        return None if value == "" else value
 
 
 class FieldSettings(ComponentInput):

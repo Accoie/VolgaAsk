@@ -3,7 +3,7 @@ from unittest.mock import Mock
 from fastapi.testclient import TestClient
 
 from template_management import api
-from template_management.template_models import TemplateChoice
+from template_contracts.template_models import TemplateChoice
 
 
 def test_published_catalog_uses_shared_repository(monkeypatch):
