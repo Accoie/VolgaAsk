@@ -2,7 +2,6 @@ UNVERIFIED_UPDATE = "Модель предложила поле или знач�
 UNVERIFIED_REPLACEMENT = "Не удалось проверить предложенную замену."
 FIELD_ERROR = "«{caption}». {error}"
 ASK_FIELD = "Укажите значение поля {caption}."
-BULK_FIELDS = "Можно заполнить все оставшиеся обязательные поля одним сообщением, в этом порядке:"
 CONFIRM_SUMMARY = "Проверьте данные и подтвердите создание DOCX.\n\n{{fields}}"
 DOCUMENT_GENERATED = "Документ сформирован."
 DOCUMENT_CANCELLED = "Создание документа отменено."

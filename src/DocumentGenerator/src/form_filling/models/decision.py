@@ -2,14 +2,13 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from template_management.template_models import FieldValue
+from template_contracts.template_models import FieldValue
 from .. import messages
 from .replacement import Replacement
 from .state import DialogState
 
 
 class DialogAction(StrEnum):
-    ACCEPT_TEMPLATE = "accept_template"
     UPDATE = "update"
     RESTORE = "restore"
     REPLY = "reply"
@@ -28,7 +27,6 @@ class DialogDecision(BaseModel):
     restore_fields: list[str]
     reply: str
     reply_state: DialogState = Field(strict=False)
-    document_request: str = ""
     question_key: str = ""
 
     @model_validator(mode="after")
@@ -40,7 +38,7 @@ class DialogDecision(BaseModel):
             raise ValueError("Поле указано несколько раз.")
         if self.evidence.keys() - self.updates.keys():
             raise ValueError(messages.UNVERIFIED_UPDATE)
-        if self.updates and self.action not in {DialogAction.ACCEPT_TEMPLATE, DialogAction.UPDATE}:
+        if self.updates and self.action != DialogAction.UPDATE:
             raise ValueError("Действие не допускает заполнения полей.")
         if self.replacements and self.action != DialogAction.UPDATE:
             raise ValueError("Действие не допускает замен.")

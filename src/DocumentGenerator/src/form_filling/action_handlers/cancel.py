@@ -8,7 +8,8 @@ def cancel_document(session: DialogSession, decision: DialogDecision) -> None:
     session.state = DialogState.CANCELLED
     session.template_id = None
     session.values.clear()
-    session.initial_messages.clear()
+    session.options.clear()
+    session.profile_keys.clear()
     session.recent_messages.clear()
     session.changes.clear()
     session.message = get_state_reply(decision, session.state) or messages.DOCUMENT_CANCELLED

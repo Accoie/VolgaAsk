@@ -1,8 +1,8 @@
 FROM python:3.12-slim AS generator
 WORKDIR /app
-COPY --from=template_management / /tmp/template_management
+COPY --from=template_contracts / /tmp/template_contracts
 COPY --from=llm / /tmp/llm
-RUN pip install --no-cache-dir /tmp/llm /tmp/template_management
+RUN pip install --no-cache-dir /tmp/llm /tmp/template_contracts
 COPY pyproject.toml README.md ./
 RUN python -c "import tomllib; p=tomllib.load(open('pyproject.toml','rb'))['project']; print(*p['dependencies'], *p['optional-dependencies']['api'], sep='\n')" > /tmp/requirements && pip install --no-cache-dir -r /tmp/requirements
 COPY src src

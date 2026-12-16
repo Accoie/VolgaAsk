@@ -1,4 +1,5 @@
-from template_management.template_models import DocumentTemplate, TemplateField
+from template_contracts.template_models import DocumentTemplate
+from ..fields import missing_required_fields
 from ..action_handlers import RestoreHandler, UpdateHandler, cancel_document
 from ..form_replies import build_form_reply
 from ..models import DialogAction, DialogDecision, DialogSession, DialogState
@@ -27,9 +28,5 @@ def advance_form_state(
     """Переходит к заполнению обязательных полей или подтверждению сводки."""
     missing = missing_required_fields(session, template)
     session.state = DialogState.COLLECTING_DATA if missing else DialogState.AWAITING_GENERATION_CONFIRMATION
+    session.options = list(missing[0].options) if missing else []
     session.message = build_form_reply(session, template, decision, missing, errors)
-
-
-def missing_required_fields(session: DialogSession, template: DocumentTemplate) -> list[TemplateField]:
-    """Находит обязательные поля, для которых ещё нет значения."""
-    return [field for field in template.fields if field.required and field.key not in session.values]

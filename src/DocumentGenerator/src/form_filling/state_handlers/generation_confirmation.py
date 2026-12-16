@@ -1,6 +1,7 @@
-from template_management.template_models import DocumentTemplate
+from template_contracts.template_models import DocumentTemplate
 from ..models import DialogAction, DialogDecision, DialogSession, DialogState
-from .form_transitions import handle_form_action, missing_required_fields
+from .form_transitions import handle_form_action
+from ..fields import missing_required_fields
 
 
 class GenerationConfirmationHandler:

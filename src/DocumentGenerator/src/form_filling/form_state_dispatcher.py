@@ -1,15 +1,15 @@
-from template_management.field_validation import FieldValidator
-from template_management.template_models import DocumentTemplate
-from .action_handlers import UpdateHandler
+from template_contracts.field_validation import FieldValidator
+from template_contracts.template_models import DocumentTemplate, FieldType
+from template_contracts.errors import FieldError
 from .context import build_form_context
 from .form_message_interpreter import FormMessageInterpreter
-from .models import DialogDecision, DialogSession, DialogState
+from .models import DialogAction, DialogDecision, DialogSession, DialogState
 from .state_handlers.form_transitions import advance_form_state
+from .fields import missing_required_fields
 from .state_handlers import (
     CollectingDataHandler,
     GenerationConfirmationHandler,
     StateHandler,
-    TemplateConfirmationHandler,
 )
 
 
@@ -18,33 +18,64 @@ class FormStateDispatcher:
         self._interpreter = interpreter
         generation_confirmation = GenerationConfirmationHandler()
         self._state_handlers: dict[DialogState, StateHandler] = {
-            DialogState.AWAITING_TEMPLATE_CONFIRMATION: TemplateConfirmationHandler(),
             DialogState.COLLECTING_DATA: CollectingDataHandler(),
             DialogState.AWAITING_GENERATION_CONFIRMATION: generation_confirmation,
             DialogState.GENERATED: generation_confirmation,
         }
 
-    def start_form(self, session: DialogSession, template: DocumentTemplate, initial_data: str) -> None:
-        """Применяет значения по умолчанию и проверенные данные первой реплики."""
-        values = FieldValidator.resolve_template_defaults(template)
-        errors = []
-        if initial_data:
-            draft = DialogSession(state=DialogState.COLLECTING_DATA, values=values)
-            context = build_form_context(template, draft, initial_data)
-            decision = self._interpreter.interpret_message(context)
-            updates, errors = UpdateHandler.validate_requested_updates(template, values, decision, [initial_data])
-            values.update(updates)
-
+    @staticmethod
+    def start_form(session: DialogSession, template: DocumentTemplate, profile: dict[str, str | int]) -> None:
+        """Подставляет только проверенные данные компонентов выбранного документа."""
         session.template_id = template.id
-        session.values = values
-        session.initial_messages.clear()
-        advance_form_state(session, template, None, errors)
+        session.values = FieldValidator.resolve_template_defaults(template)
+        session.profile_keys.clear()
+        for field in template.fields:
+            if not field.profile_key:
+                continue
+            value = profile.get(field.profile_key)
+            if value is None:
+                continue
+            try:
+                session.values[field.key] = FieldValidator.validate_value(field, value)
+            except FieldError:
+                continue
+            session.profile_keys.append(field.key)
+        advance_form_state(session, template, None, [])
 
     def dispatch_state(
-        self, session: DialogSession, template: DocumentTemplate, message: str
+        self, session: DialogSession, template: DocumentTemplate, message: str, *, confirm: bool = False
     ) -> DialogDecision | None:
         """Получает решение модели и передаёт его обработчику текущего состояния."""
         state_handler = self._state_handlers[session.state]
-        context = build_form_context(template, session, message)
-        decision = self._interpreter.interpret_message(context)
+        decision = self._decide(session, template, message, confirm)
         return state_handler.handle_state(session, template, decision, message)
+
+    def _decide(self, session: DialogSession, template: DocumentTemplate, message: str, confirm: bool) -> DialogDecision:
+        """Применяет однозначные ответы локально, остальные разбирает модель."""
+        if session.state == DialogState.AWAITING_GENERATION_CONFIRMATION and confirm:
+            return DialogDecision(
+                action=DialogAction.GENERATE, updates={}, replacements=[], restore_fields=[],
+                reply="", reply_state=DialogState.GENERATED,
+            )
+        if session.state == DialogState.COLLECTING_DATA:
+            answer = self._direct_answer(session, template, message)
+            if answer is not None:
+                return answer
+        return self._interpreter.interpret_message(build_form_context(template, session, message))
+
+    @staticmethod
+    def _direct_answer(session: DialogSession, template: DocumentTemplate, message: str) -> DialogDecision | None:
+        """Принимает только вариант текущего вопроса или явно введённую дату."""
+        missing = missing_required_fields(session, template)
+        if not missing:
+            return None
+        field = missing[0]
+        if field.type == FieldType.DATE:
+            if not all(char.isdecimal() or char in ".-" for char in message):
+                return None
+        elif message not in field.options:
+            return None
+        return DialogDecision(
+            action=DialogAction.UPDATE, updates={field.key: message}, replacements=[],
+            restore_fields=[], reply="", reply_state=session.state,
+        )

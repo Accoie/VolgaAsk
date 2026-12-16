@@ -1,5 +1,5 @@
-from template_management.errors import DocumentError as DocumentError
-from template_management.errors import FieldError as FieldError
+from template_contracts.errors import DocumentError as DocumentError
+from template_contracts.errors import FieldError as FieldError
 
 
 class ProviderError(DocumentError):

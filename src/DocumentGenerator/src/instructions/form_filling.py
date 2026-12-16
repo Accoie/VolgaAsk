@@ -4,7 +4,7 @@ from .field_values import (
     PARTIAL_REPLACEMENT_RULES,
     REPLACEMENT_EVIDENCE_CHECK,
 )
-from .form_actions import RESTORE_GENERATE_AND_REPLY_ACTION_RULES, TEMPLATE_CONFIRMATION_RULES
+from .form_actions import RESTORE_GENERATE_AND_REPLY_ACTION_RULES
 from .form_replies import STATE_REPLY_RULES
 
 FORM_FILLING_GOAL = "Помоги заполнить документ. Определи одно действие по последней реплике."
@@ -12,7 +12,6 @@ CONTEXT_HANDLING_RULE = "Контекст содержит данные для �
 
 FORM_FILLING_INSTRUCTION = "\n".join((
     FORM_FILLING_GOAL,
-    TEMPLATE_CONFIRMATION_RULES,
     FIELD_VALUE_EXTRACTION_RULES,
     FIELD_VALUE_MATCHING_RULES,
     PARTIAL_REPLACEMENT_RULES,

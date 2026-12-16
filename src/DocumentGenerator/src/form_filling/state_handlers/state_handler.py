@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from template_management.template_models import DocumentTemplate
+from template_contracts.template_models import DocumentTemplate
 from ..models import DialogDecision, DialogSession
 
 

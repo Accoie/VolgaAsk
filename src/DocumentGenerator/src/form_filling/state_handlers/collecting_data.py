@@ -1,4 +1,4 @@
-from template_management.template_models import DocumentTemplate
+from template_contracts.template_models import DocumentTemplate
 from ..models import DialogDecision, DialogSession
 from .form_transitions import handle_form_action
 

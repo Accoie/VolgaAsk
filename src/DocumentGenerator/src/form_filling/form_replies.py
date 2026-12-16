@@ -1,7 +1,7 @@
 import re
 
 from ..instructions.form_replies import SUMMARY_FIELDS_PLACEHOLDER
-from template_management.template_models import DocumentTemplate, TemplateField
+from template_contracts.template_models import DocumentTemplate, TemplateField
 from . import messages
 from .models import DialogAction, DialogDecision, DialogSession, DialogState
 
@@ -33,9 +33,6 @@ def build_question_reply(reply: str, question_key: str, missing: list[TemplateFi
     first_field = missing[0]
     if not reply or question_key != first_field.key:
         reply = first_field.question or messages.ASK_FIELD.format(caption=inline_code(first_field.caption))
-    if len(missing) > 1:
-        field_list = "\n".join(f"- {escape_markdown(field.caption)}" for field in missing)
-        reply = f"{messages.BULK_FIELDS}\n\n{field_list}\n\n{reply}"
     return reply
 
 

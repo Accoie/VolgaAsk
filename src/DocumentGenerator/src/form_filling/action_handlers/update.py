@@ -1,10 +1,11 @@
 import re
 
-from template_management.template_models import DocumentTemplate, FieldType, FieldValue, TemplateField
+from template_contracts.template_models import DocumentTemplate, FieldType, FieldValue, TemplateField
 from ...errors import FieldError, ProviderError
-from template_management.field_validation import FieldValidator
+from template_contracts.field_validation import FieldValidator
 from .. import messages
-from ..models import DialogDecision, DialogSession, Replacement
+from ..fields import missing_required_fields
+from ..models import DialogDecision, DialogSession, DialogState, Replacement
 
 
 LITERAL_FRAGMENT_PATTERN = r"(?<!\w){}(?!\w)"
@@ -17,7 +18,14 @@ class UpdateHandler:
         cls, session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
     ) -> list[str]:
         """Применяет проверенные правки и сохраняет прежние значения."""
+        requested = set(decision.updates) | {change.key for change in decision.replacements}
+        if requested.intersection(session.profile_keys):
+            return ["Данные из профиля нельзя изменить в чате."]
         validated_values, errors = cls.validate_requested_updates(template, session.values, decision, [message])
+        if session.state == DialogState.COLLECTING_DATA and requested - session.values.keys():
+            missing = missing_required_fields(session, template)
+            if not missing or requested != {missing[0].key}:
+                return ["Ответьте только на текущий вопрос.", *errors]
         values_before_update = {
             key: session.values.get(key)
             for key, value in validated_values.items()

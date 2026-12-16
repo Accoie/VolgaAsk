@@ -14,15 +14,15 @@ from document_generator.form_filling.models import DialogSession, DialogState
 from document_generator.instructions.form_filling import FORM_FILLING_INSTRUCTION
 from document_generator.errors import DocumentError, ProviderError
 from document_generator.form_filling.template_selector import TemplateSelection
-from template_management.template_models import DocumentTemplate
+from template_contracts.template_models import DocumentTemplate
 
 
 @pytest.fixture
 def template():
     return DocumentTemplate.model_validate({
         "id": "form", "title": "Анкета", "description": "Бланк",
-        "fields": [{"key": "person", "label": "ФИО", "type": "string", "question": "Укажи ФИО."},
-                   {"key": "code", "label": "Код", "type": "string", "question": "Укажи код.", "constraints": {"pattern": "[0-9]{3}"}}],
+        "fields": [{"key": "person", "profile_key": "full_name", "label": "ФИО", "type": "string", "question": "Укажи ФИО."},
+                   {"key": "code", "profile_key": "room_number", "label": "Код", "type": "string", "question": "Укажи код.", "constraints": {"pattern": "[0-9]{3}"}}],
     })
 
 
@@ -71,7 +71,6 @@ def decision(action, **fields):
 
 def test_form_context_sent_to_llm_preserves_json_contract(generator, request_json, template, session):
     session.values = {"code": "012"}
-    session.initial_messages = ["Хочу заполнить анкету"]
     session.recent_messages = ["Укажи код."]
     session.changes = [{"code": "001"}, {"code": None}]
     request_json.return_value = decision("reply")
@@ -85,7 +84,6 @@ def test_form_context_sent_to_llm_preserves_json_contract(generator, request_jso
         "missing": ["person"],
         "current_question": "Укажи ФИО.",
         "recent_messages": ["Укажи код."],
-        "initial_messages": ["Хочу заполнить анкету"],
         "changes": [{"code": None}],
         "message": message,
     }
@@ -138,32 +136,56 @@ def test_selected_template_immediately_asks_for_missing_fields(generator, templa
     request_json.assert_not_called()
 
 
-def test_first_message_skips_fields_already_provided(generator, template_selector, request_json):
+def test_start_uses_only_valid_profile_values_for_this_template(generator, template_selector, request_json):
     session = DialogSession()
-    template_selector.select_template.return_value = TemplateSelection("form", initial_data="код 012")
-    request_json.return_value = decision("update", updates={"code": "012"})
+    template_selector.select_template.return_value = TemplateSelection("form")
 
-    generator.process_message(session, "Хочу анкету, код 012")
+    generator.process_message(session, "Хочу анкету, Иван, 012",
+                              profile={"full_name": "Пётр", "room_number": "abc", "phone": "123"})
 
-    assert session.values == {"code": "012"}
-    assert session.message == "Заполняем `Анкета`.\n\nУкажи ФИО."
-    assert json.loads(request_json.call_args.args[1])["message"] == "код 012"
+    assert session.values == {"person": "Пётр"}
+    assert session.message == "Заполняем `Анкета`.\n\nУкажи код."
+    request_json.assert_not_called()
 
 
-def test_first_message_fills_fields_and_still_requires_generation_confirmation(
-    generator, template_selector, request_json, renderer,
-):
+def test_complete_profile_still_requires_confirmation(generator, template_selector, request_json, renderer):
     session = DialogSession()
-    template_selector.select_template.return_value = TemplateSelection("form", initial_data="Иван, код 012")
-    request_json.return_value = decision("update", updates={"person": "Иван", "code": "012"})
+    template_selector.select_template.return_value = TemplateSelection("form")
+    generator.process_message(session, "Хочу анкету", profile={"full_name": "Иван", "room_number": "012"})
 
-    result = generator.process_message(session, "Хочу анкету, Иван, код 012")
-
-    assert result is None
     assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
     assert "**ФИО**: Иван" in session.message and "**Код**: 012" in session.message
-    assert "подтвердите создание DOCX" in session.message
     renderer.render.assert_not_called()
+
+    request_json.return_value = decision("generate", reply_state="GENERATED")
+    renderer.render.return_value = b"docx"
+    generator.process_message(session, "да")
+    renderer.render.assert_called_once_with(generator.template_repository.get.return_value, session.values)
+    assert "Иван" not in request_json.call_args.args[1]
+
+
+def test_choice_buttons_follow_missing_fields_without_model(generator, template_selector, request_json):
+    session = DialogSession()
+    template_selector.select_template.return_value = TemplateSelection("form")
+    generator.template_repository.get.return_value = DocumentTemplate.model_validate({
+        "id": "form", "title": "Анкета", "description": "Бланк",
+        "fields": [
+            {"key": "group", "profile_key": "group", "type": "string"},
+            {"key": "purpose", "type": "choice", "options": ["А", "Б"]},
+            {"key": "method", "type": "choice", "options": ["Лично", "Почтой"]},
+        ],
+    })
+
+    generator.process_message(session, "Анкета", profile={"group": "ПС-43"})
+    assert session.options == ["А", "Б"]
+    generator.process_message(session, "Б")
+    assert session.options == ["Лично", "Почтой"]
+    generator.process_message(session, "Лично")
+
+    assert session.options == []
+    assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
+    assert session.values == {"group": "ПС-43", "purpose": "Б", "method": "Лично"}
+    request_json.assert_not_called()
 
 
 def test_unknown_template_asks_for_clarification(generator, template_selector, template_repository):
@@ -192,80 +214,19 @@ def test_completed_dialog_ignores_regular_message(generator, request_json, state
     request_json.assert_not_called()
 
 
-@pytest.mark.parametrize(("action", "state"), [("accept_template", DialogState.COLLECTING_DATA),
-                                              ("cancel", DialogState.CANCELLED)])
-def test_answer_to_offer(generator, template_repository, request_json, session, action, state):
-    # Arrange
-    session.state = DialogState.AWAITING_TEMPLATE_CONFIRMATION
-    session.initial_messages = ["хочу анкету, код 012"]
-    request_json.return_value = decision(
-        action, reply="Оформление отменено.", document_request="хочу анкету", updates={"code": "012"} if action == "accept_template" else {})
-    # Act
-    generator.process_message(session, "да" if action == "accept_template" else "нет")
-    # Assert
-    assert session.state == state
-    assert session.values == ({"code": "012"} if action == "accept_template" else {})
-    assert "одним сообщением" not in session.message
-    template_repository.get.assert_called_once_with("form")
-    request_json.assert_called_once()
-
-
-def test_offers_bulk_fill_in_template_order_after_confirmation(generator, request_json, session):
-    # Arrange
-    session.state = DialogState.AWAITING_TEMPLATE_CONFIRMATION
-    request_json.return_value = decision("accept_template", reply="Укажи ФИО.")
-
-    # Act
-    generator.process_message(session, "да")
-
-    # Assert
-    assert session.state == DialogState.COLLECTING_DATA
-    assert "одним сообщением" in session.message
-    assert "- ФИО\n- Код" in session.message
-    assert session.message.endswith("Укажи ФИО.")
-    request_json.assert_called_once()
-
-
-def test_old_template_offer_continues_without_repeating_confirmation(generator, request_json, session):
-    session.state = DialogState.AWAITING_TEMPLATE_CONFIRMATION
-    request_json.return_value = decision(
-        "reply", reply="Это анкета для заявителя.", reply_state=DialogState.AWAITING_TEMPLATE_CONFIRMATION,
-    )
-
-    generator.process_message(session, "Что это за анкета?")
-
-    assert session.state == DialogState.COLLECTING_DATA
-    assert session.message.startswith("Продолжаем оформление: `Анкета`.")
-    assert "Это анкета для заявителя." in session.message
-    assert session.message.endswith("Укажи ФИО.")
-
-
-def test_request_cannot_be_used_as_field(generator, request_json, session):
-    # Arrange
-    session.state = DialogState.AWAITING_TEMPLATE_CONFIRMATION
-    session.initial_messages = ["хочу оформить анкету"]
-    request_json.return_value = decision("accept_template", document_request=session.initial_messages[0],
-                                                                updates={"person": session.initial_messages[0]})
-    # Act
-    document = generator.process_message(session, "да")
-
-    # Assert
-    assert document is None
-    assert session.message == messages.UNVERIFIED_UPDATE
-    assert session.values == {} and session.state == DialogState.AWAITING_TEMPLATE_CONFIRMATION
-
-
 def test_several_fields_then_confirm_latest_summary(generator, renderer, template_repository, request_json, session):
     # Arrange
     request_json.side_effect = [
-        decision("update", updates={"person": "Тестов Иван", "code": "012"},
+        decision("update", updates={"person": "Тестов Иван"}),
+        decision("update", updates={"code": "012"},
                  reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
         decision("update", updates={"person": "Тестов Пётр"},
                  reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
         decision("generate", reply="Готово.", reply_state="GENERATED"),
     ]
     # Act
-    generator.process_message(session, "Тестов Иван, 012")
+    generator.process_message(session, "Тестов Иван")
+    generator.process_message(session, "012")
     generator.process_message(session, "Запиши ФИО целиком: Тестов Пётр")
     # Assert
     assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION and "Тестов Пётр" in session.message
@@ -275,7 +236,7 @@ def test_several_fields_then_confirm_latest_summary(generator, renderer, templat
     # Assert
     assert session.state == DialogState.GENERATED
     renderer.render.assert_called_once_with(template_repository.get.return_value, {"person": "Тестов Пётр", "code": "012"})
-    assert request_json.call_count == 3
+    assert request_json.call_count == 4
 
 
 def test_partial_revision_and_restore(generator, renderer, request_json, session):
@@ -491,7 +452,6 @@ def test_restore_rejects_unknown_key_before_changing_values(template, session):
 def test_cancel_action_clears_draft_and_history(session):
     # Arrange
     session.values = {"code": "012"}
-    session.initial_messages = ["Хочу заполнить анкету"]
     session.recent_messages = ["Укажи код."]
     session.changes = [{"code": None}]
     cancellation = DialogDecision.model_validate(
@@ -506,7 +466,7 @@ def test_cancel_action_clears_draft_and_history(session):
     assert session.template_id is None
     assert session.message == "Оформление отменено."
     assert session.values == {}
-    assert session.initial_messages == session.recent_messages == session.changes == []
+    assert session.recent_messages == session.changes == []
 
 
 def test_normalized_values_require_grounded_quotes(generator, template_repository, request_json, session, template):
@@ -521,23 +481,24 @@ def test_normalized_values_require_grounded_quotes(generator, template_repositor
     })
     template_repository.get.return_value = template
     response = decision(
-        "update", updates={"count": 2, "accepted": "да", "delivery": "Самовывоз"},
-        evidence={"count": "две копии", "accepted": "согласен", "delivery": "заберу сам"},
+        "update", updates={"count": 2},
+        evidence={"count": "две копии"},
         reply="Сверь данные.\n{{fields}}\nПодтверждаешь?", reply_state="AWAITING_GENERATION_CONFIRMATION",
     )
     request_json.return_value = response
 
     # Act
-    generator.process_message(session, "две копии, согласен, заберу сам")
+    generator.process_message(session, "две копии")
+    generator.process_message(session, "да")
+    generator.process_message(session, "Самовывоз")
 
     # Assert
     assert session.values == {"count": 2, "accepted": "да", "delivery": "Самовывоз"}
-    assert session.message.startswith("Сверь данные.")
     assert "**count**: 2" in session.message
     request_json.assert_called_once()
 
 
-def test_rejected_update_disregards_model_summary(generator, request_json, session):
+def test_bulk_update_cannot_fill_multiple_fields(generator, request_json, session):
     # Arrange
     request_json.return_value = decision(
         "update", updates={"person": "Тестов Иван", "code": "абв"},
@@ -549,8 +510,8 @@ def test_rejected_update_disregards_model_summary(generator, request_json, sessi
 
     # Assert
     assert session.state == DialogState.COLLECTING_DATA
-    assert session.values == {"person": "Тестов Иван"}
-    assert "Укажи код." in session.message
+    assert session.values == {}
+    assert "Укажи ФИО." in session.message
     assert "Все поля готовы" not in session.message
     request_json.assert_called_once()
 
@@ -570,3 +531,73 @@ def test_normalized_integer_without_quote_is_rejected(generator, template_reposi
     assert document is None
     assert session.message == messages.UNVERIFIED_UPDATE
     assert session.values == {}
+
+
+def test_profile_values_cannot_be_overwritten_by_model(generator, template_selector, request_json):
+    session = DialogSession()
+    template_selector.select_template.return_value = TemplateSelection("form")
+    generator.process_message(session, "Анкета", profile={"full_name": "Пётр"})
+    request_json.return_value = decision("update", updates={"person": "Иван"})
+
+    generator.process_message(session, "Иван")
+
+    assert session.values == {"person": "Пётр"}
+    assert "Укажи код." in session.message
+    assert "Пётр" not in request_json.call_args.args[1]
+
+
+def test_explicit_date_and_confirmation_validate_before_rendering(generator, template_selector, request_json, renderer):
+    session = DialogSession()
+    template_selector.select_template.return_value = TemplateSelection("form")
+    generator.template_repository.get.return_value = DocumentTemplate.model_validate({
+        "id": "form", "title": "Анкета", "description": "Бланк",
+        "fields": [{"key": "date", "type": "date"}],
+    })
+    renderer.render.return_value = b"docx"
+    generator.process_message(session, "Анкета")
+
+    generator.process_message(session, "31.02.2027")
+    assert session.state == DialogState.COLLECTING_DATA
+    assert not session.values
+    generator.process_message(session, "2027-03-01")
+    assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
+    renderer.render.assert_not_called()
+    assert generator.process_message(session, "Подтверждаю", confirm=True) == ("Анкета", b"docx")
+    assert session.values == {"date": "01.03.2027"}
+    request_json.assert_not_called()
+
+
+@pytest.mark.parametrize("answer", ["очная", "очно-заочная", "заочная"])
+def test_study_choice_advances_to_course_without_model(generator, template_selector, request_json, answer):
+    study_form = {"key": "study_form", "label": "Форма обучения", "type": "choice",
+                  "options": ["очная", "очно-заочная", "заочная"]}
+
+    generator.template_repository.get.return_value = DocumentTemplate.model_validate({
+        "id": "change_fio", "title": "Изменение ФИО", "description": "Заявление",
+        "fields": [study_form, {"key": "course", "label": "Курс", "type": "integer"}],
+    })
+    template_selector.select_template.return_value = TemplateSelection("change_fio")
+    session = DialogSession()
+    generator.process_message(session, "Изменение ФИО")
+    assert session.options == ["очная", "очно-заочная", "заочная"]
+
+    generator.process_message(session, answer)
+
+    assert session.values == {"study_form": answer}
+    assert session.options == []
+    assert "Курс" in session.message
+    request_json.assert_not_called()
+
+def test_matching_field_key_does_not_enable_autofill(generator, template_selector, request_json):
+    generator.template_repository.get.return_value = DocumentTemplate.model_validate({
+        "id": "form", "title": "Анкета", "description": "Бланк",
+        "fields": [{"key": "email", "type": "string", "label": "Контактная почта"}],
+    })
+    template_selector.select_template.return_value = TemplateSelection("form")
+    session = DialogSession()
+
+    generator.process_message(session, "Анкета", profile={"email": "student@example.org"})
+
+    assert not session.values
+    assert session.state == DialogState.COLLECTING_DATA
+    request_json.assert_not_called()

@@ -1,7 +1,8 @@
 from dataclasses import dataclass
 
 from llm.base import BaseLLMProvider
-from template_management.template_search import TemplateSearch
+from template_contracts.catalog import CatalogClient
+from template_contracts.template_models import TemplateChoice
 
 from ..errors import ProviderError
 from ..instructions.template_selection import TEMPLATE_SELECTION_INSTRUCTION
@@ -10,21 +11,25 @@ from .context import TemplateSelectionContext
 
 @dataclass(frozen=True)
 class TemplateSelection:
-    """Выбранная версия и данные из запроса либо вопрос для уточнения."""
+    """Выбранная версия либо вопрос для уточнения."""
 
     template_id: str | None
-    initial_data: str = ""
     reply: str = ""
+    candidates: tuple[TemplateChoice, ...] = ()
 
 
 class TemplateSelector:
-    def __init__(self, template_search: TemplateSearch, provider: BaseLLMProvider):
+    def __init__(self, template_search: CatalogClient, provider: BaseLLMProvider):
         self.template_search = template_search
         self.provider = provider
 
-    def select_template(self, message: str) -> TemplateSelection:
-        """Выбирает опубликованную версию и отделяет просьбу от данных."""
-        catalog = [candidate.published_choice() for candidate in self.template_search.search(message)]
+    def select_template(self, message: str, previous: list[TemplateChoice] | None = None) -> TemplateSelection:
+        """Выбирает опубликованную версию."""
+        catalog = previous or [candidate.published_choice() for candidate in self.template_search.search(message)]
+        exact = [entry for entry in catalog if entry.title.casefold() == message.strip().casefold()]
+        if len(exact) == 1:
+            return TemplateSelection(exact[0].id)
+
         context = TemplateSelectionContext(catalog=catalog, message=message)
         candidate_ids = [template.id for template in catalog]
         response = self.provider.request_json(
@@ -32,33 +37,28 @@ class TemplateSelector:
         )
         template_id = response.get("template_id")
         if template_id in candidate_ids:
-            return TemplateSelection(template_id, initial_data=_initial_data(message, response.get("document_request")))
+            return TemplateSelection(template_id)
 
         reply = response.get("reply")
         if "template_id" in response and template_id is None and isinstance(reply, str) and reply.strip():
-            return TemplateSelection(None, reply=reply.strip())
+            proposed = response.get("candidates", [])
+            choices = tuple(entry for entry in catalog if isinstance(proposed, list) and entry.id in proposed)
+            return TemplateSelection(None, reply.strip(), choices if len(choices) > 1 else ())
         raise ProviderError("Не удалось выбрать документ. Пожалуйста, уточните, какой документ вам нужен.")
-
-
-def _initial_data(message: str, request: object) -> str:
-    """Передаёт на заполнение только текст вне дословно найденной просьбы."""
-    if not isinstance(request, str):
-        return ""
-    request = request.strip()
-    if not request or request not in message:
-        return ""
-    return message.replace(request, "\n").strip(" \t\r\n,;:")
 
 
 def _build_selection_schema(candidate_ids: list[str]) -> dict:
     """Ограничивает ответ идентификаторами кандидатов."""
+    candidates = {"type": "array", "items": {"type": "string"}}
+    if candidate_ids:
+        candidates["items"]["enum"] = candidate_ids
     return {
         "type": "object",
         "properties": {
             "template_id": {"enum": [*candidate_ids, None]},
-            "document_request": {"type": "string"},
             "reply": {"type": "string"},
+            "candidates": candidates,
         },
-        "required": ["template_id", "document_request", "reply"],
+        "required": ["template_id", "reply", "candidates"],
         "additionalProperties": False,
     }

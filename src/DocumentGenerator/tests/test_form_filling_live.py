@@ -8,7 +8,7 @@ from document_generator.form_filling.context import build_form_context
 from document_generator.form_filling.form_message_interpreter import FormMessageInterpreter
 from document_generator.form_filling.form_state_dispatcher import FormStateDispatcher
 from document_generator.form_filling.models import DialogSession, DialogState
-from template_management.template_models import DocumentTemplate
+from template_contracts.template_models import DocumentTemplate
 
 pytestmark = pytest.mark.skipif(os.getenv("RUN_GENERATOR_LIVE") != "1", reason="Ручная проверка API Волгатеха")
 
@@ -17,7 +17,6 @@ pytestmark = pytest.mark.skipif(os.getenv("RUN_GENERATOR_LIVE") != "1", reason="
     ("Замени только имя на Алексей", "update", DialogState.COLLECTING_DATA),
     ("Что указать в поле группы?", "reply", DialogState.COLLECTING_DATA),
     ("Больше не хочу заполнять заявление", "cancel", DialogState.COLLECTING_DATA),
-    ("Да, заполним", "accept_template", DialogState.AWAITING_TEMPLATE_CONFIRMATION),
 ])
 def test_volgatech_understands_synthetic_form(message, action, state):
     # Arrange
@@ -29,11 +28,8 @@ def test_volgatech_understands_synthetic_form(message, action, state):
                    {"key": "group", "label": "Учебная группа", "type": "string"}],
     })
     session = DialogSession(state=state, template_id="form")
-    if state == DialogState.AWAITING_TEMPLATE_CONFIRMATION:
-        session.message = "Заполнить тестовую анкету?"
-    else:
-        session.values = {"person": "Тестов Иван Тестович"}
-        session.message = "Какая у тебя группа?"
+    session.values = {"person": "Тестов Иван Тестович"}
+    session.message = "Какая у тебя группа?"
 
     # Act
     decision = interpreter.interpret_message(build_form_context(template, session, message))
@@ -56,10 +52,12 @@ def test_volgatech_normalizes_values_and_presents_summary():
     })
     dispatcher = FormStateDispatcher(FormMessageInterpreter(VolgatechProvider(timeout=60)))
     session = DialogSession(state=DialogState.COLLECTING_DATA, template_id=template.id,
-                            message="Сколько копий нужно и согласны ли вы их получить?")
+                            message="Сколько копий нужно?")
 
     # Act
-    dispatcher.dispatch_state(session, template, "Мне нужны две копии, получить их согласен.")
+    dispatcher.dispatch_state(session, template, "Мне нужны две копии.")
+    assert session.options == ["да", "нет"]
+    dispatcher.dispatch_state(session, template, "да")
 
     # Assert
     assert session.values == {"count": 2, "accepted": "да"}

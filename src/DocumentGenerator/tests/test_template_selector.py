@@ -6,7 +6,7 @@ import pytest
 from document_generator.errors import ProviderError
 from document_generator.form_filling.template_selector import TemplateSelection, TemplateSelector
 from document_generator.instructions.template_selection import TEMPLATE_SELECTION_INSTRUCTION
-from template_management.template_search.search import TemplateCandidate
+from template_contracts.catalog import TemplateCandidate
 
 
 @pytest.fixture
@@ -23,7 +23,7 @@ def test_sends_ranked_candidates_and_versioned_ids_in_one_request(candidates):
     template_search.search.return_value = candidates
     provider = Mock()
     message = "Мне нужно вернуть оплату"
-    provider.request_json.return_value = {"template_id": "refund__v3", "reply": "", "document_request": message}
+    provider.request_json.return_value = {"template_id": "refund__v3", "reply": ""}
 
     # Act
     selected = TemplateSelector(template_search, provider).select_template(message)
@@ -40,24 +40,8 @@ def test_sends_ranked_candidates_and_versioned_ids_in_one_request(candidates):
         "message": message,
     }
     assert schema["properties"]["template_id"]["enum"] == ["refund__v3", "leave", None]
-    assert schema["required"] == ["template_id", "document_request", "reply"]
+    assert schema["required"] == ["template_id", "reply", "candidates"]
     assert schema["additionalProperties"] is False
-
-
-@pytest.mark.parametrize(("request_text", "expected"), [
-    ("Вернуть оплату", "код 012"),
-    ("Другой запрос", ""),
-    ("", ""),
-])
-def test_only_data_outside_exact_request_is_used(candidates, request_text, expected):
-    template_search = Mock()
-    template_search.search.return_value = candidates
-    provider = Mock()
-    provider.request_json.return_value = {"template_id": "refund__v3", "document_request": request_text, "reply": ""}
-
-    selection = TemplateSelector(template_search, provider).select_template("Вернуть оплату, код 012")
-
-    assert selection.initial_data == expected
 
 
 @pytest.mark.parametrize("candidate_count", [0, 1, 2])
@@ -95,3 +79,32 @@ def test_model_response_requires_known_template_or_clarification(candidates, mod
     # Act & Assert
     with pytest.raises(ProviderError):
         TemplateSelector(template_search, provider).select_template("Нужно заявление")
+
+
+def test_exact_published_title_does_not_require_model(candidates):
+    search = Mock()
+    search.search.return_value = candidates
+    provider = Mock()
+
+    result = TemplateSelector(search, provider).select_template("возврат средств")
+
+    assert result.template_id == "refund__v3"
+    provider.request_json.assert_not_called()
+
+
+def test_choice_keeps_offered_revision_without_new_search(candidates):
+    search = Mock()
+    provider = Mock()
+    search.search.return_value = candidates
+    provider.request_json.return_value = {
+        "template_id": None, "reply": "Какой документ?", "candidates": ["refund__v3", "leave", "unknown"]
+    }
+    selector = TemplateSelector(search, provider)
+
+    offered = selector.select_template("Заявление")
+    selected = selector.select_template("Возврат средств", list(offered.candidates))
+
+    assert selected.template_id == "refund__v3"
+    assert len(offered.candidates) == 2
+    search.search.assert_called_once()
+    provider.request_json.assert_called_once()

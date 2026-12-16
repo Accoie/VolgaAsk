@@ -7,7 +7,7 @@ from zipfile import ZipFile
 import pytest
 
 from document_generator.document_rendering.docx_renderer import DocxRenderer
-from template_management.template_models import DocumentTemplate
+from template_contracts.template_models import DocumentTemplate
 
 NAMESPACES = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
 TEST_TEMPLATES = Path(__file__).with_name("test_templates")
@@ -27,7 +27,7 @@ VALUES = {
     "reason": "получением социальной помощи",
     "supporting_document": "Справка № 5 <копия> & выписка",
     "date": "2026-03-23",
-    "study_form": "очной",
+    "study_form": "очная",
     "course": 3,
     "specialty": "Прикладная информатика",
     "tuition_basis": "с оплатой",
