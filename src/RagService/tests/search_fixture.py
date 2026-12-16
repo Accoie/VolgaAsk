@@ -7,6 +7,7 @@ import numpy as np
 
 from configs.config import ModelsConfig
 from database.models import Chunk
+from database.search import Source
 from processing.retriever import Retriever
 
 DATA = Path(__file__).parent / "data"
@@ -46,7 +47,8 @@ class FixtureSearch:
         return {STATUTE: [AMENDMENT]} if STATUTE in document_ids else {}
 
     def sources(self, ids):
-        return {AMENDMENT: "Приказ № 528 от 2022-06-02. Изменяет устав ПГТУ."} if AMENDMENT in ids else {}
+        label = "Приказ № 528 от 2022-06-02. Изменяет устав ПГТУ."
+        return {AMENDMENT: Source("Приказ № 528", "fixture", label)} if AMENDMENT in ids else {}
 
     def recent_excerpts(self, question, found, limit):
         return []

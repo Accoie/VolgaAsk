@@ -1,4 +1,5 @@
 import re
+from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
 
@@ -18,14 +19,21 @@ READY_DOCUMENT_STATUS = "ready"
 DELETING_DOCUMENT_STATUS = "deleting"
 
 
+@dataclass(frozen=True)
+class Source:
+    title: str
+    version: str
+    label: str
+
+
 class SearchStore(Protocol):
     def nearest(self, query_embedding: list[float], limit: int, documents: list[str] | None = None) -> list[Chunk]: ...
 
     def amendments(self, document_ids: list[str]) -> dict[str, list[str]]: ...
 
-    def sources(self, ids: list[str]) -> dict[str, str]: ...
+    def sources(self, ids: list[str]) -> dict[str, Source]: ...
 
-    def recent_excerpts(self, question: str, found: set[int], limit: int) -> list[tuple[str, str, str]]: ...
+    def recent_excerpts(self, question: str, found: set[int], limit: int) -> list[Chunk]: ...
 
 
 class PostgresSearch:
@@ -47,7 +55,7 @@ class PostgresSearch:
         with Session(self.engine) as session:
             return {document_id: amendments for document_id, amendments in session.execute(statement)}
 
-    def sources(self, document_ids: list[str]) -> dict[str, str]:
+    def sources(self, document_ids: list[str]) -> dict[str, Source]:
         """Подписывает источники и указывает даты и изменяемые документы."""
         amended_document = aliased(KnowledgeDocument)
         titles_in_order = aggregate_order_by(", ", amended_document.title)
@@ -61,13 +69,14 @@ class PostgresSearch:
         )
         with Session(self.engine) as session:
             return {
-                str(document.id): format_source_label(
-                    document.title, document.document_date, document.effective_date, amended_titles
+                str(document.id): Source(
+                    document.title, document.checksum,
+                    format_source_label(document.title, document.document_date, document.effective_date, amended_titles),
                 )
                 for document, amended_titles in session.execute(statement)
             }
 
-    def recent_excerpts(self, question: str, found: set[int], limit: int) -> list[tuple[str, str, str]]:
+    def recent_excerpts(self, question: str, found: set[int], limit: int) -> list[Chunk]:
         """Ищет совпадающие словоформы в датированных источниках."""
         words = QUESTION_WORD.findall(question)
         if not words:
@@ -75,8 +84,8 @@ class PostgresSearch:
         statement = select_recent_excerpts(words, limit)
         with Session(self.engine) as session:
             return [
-                (document_id, excerpt, document_date)
-                for chunk_id, document_id, document_date, excerpt in session.execute(statement)
+                Chunk(id=chunk_id, document_id=document_id, text=excerpt, document_date=document_date, page_numbers=pages)
+                for chunk_id, document_id, document_date, pages, excerpt in session.execute(statement)
                 if chunk_id not in found
             ]
 
@@ -110,14 +119,15 @@ def select_recent_excerpts(words: list[str], limit: int) -> Select:
     searchable_text = func.to_tsvector(RUSSIAN_SEARCH_CONFIG, Chunk.text)
     relevance = func.ts_rank(searchable_text, search_terms)
     matching_chunks = (
-        select(Chunk.id, Chunk.document_id, Chunk.document_date, Chunk.text)
+        select(Chunk.id, Chunk.document_id, Chunk.document_date, Chunk.page_numbers, Chunk.text)
         .where(Chunk.document_date.is_not(None), searchable_text.bool_op("@@")(search_terms), chunk_is_visible())
         .order_by(Chunk.document_date.desc(), relevance.desc(), Chunk.id)
         .limit(limit)
         .subquery()
     )
     excerpt = func.ts_headline(RUSSIAN_SEARCH_CONFIG, matching_chunks.c.text, search_terms, EXCERPT_OPTIONS)
-    return select(matching_chunks.c.id, matching_chunks.c.document_id, matching_chunks.c.document_date, excerpt)
+    columns = matching_chunks.c
+    return select(columns.id, columns.document_id, columns.document_date, columns.page_numbers, excerpt)
 
 
 def chunk_is_visible():

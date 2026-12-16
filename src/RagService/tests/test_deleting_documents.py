@@ -42,6 +42,6 @@ def test_search_hides_deleting_documents_before_index_cleanup():
 
         # Assert
         assert [chunk.document_id for chunk in neighbors] == [str(visible)]
-        assert [document_id for document_id, _, _ in excerpts] == [str(visible)]
+        assert [chunk.document_id for chunk in excerpts] == [str(visible)]
     finally:
         engine.dispose()

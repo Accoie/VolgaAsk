@@ -13,6 +13,7 @@ class KnowledgeDocument(KnowledgeBase):
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     title: Mapped[str]
+    checksum: Mapped[str]
     document_date: Mapped[date | None]
     effective_date: Mapped[date | None]
     status: Mapped[str]

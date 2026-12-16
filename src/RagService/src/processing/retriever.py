@@ -1,7 +1,19 @@
+from dataclasses import dataclass
+
 from database.models import Chunk
 from database.search import SearchStore
 from llm.embeddings import Embedder
 from utils.model_loader import load_cross_encoder
+
+
+@dataclass(frozen=True)
+class Passage:
+    text: str
+    document_id: str
+    chunk_id: int
+    pages: list[int]
+    title: str
+    version: str | None
 
 
 class Retriever:
@@ -28,11 +40,15 @@ class Retriever:
 
     def contexts(self, question: str, top_k: int = 5) -> list[str]:
         """Дополняет смысловой поиск короткими цитатами из свежих документов."""
+        return [passage.text for passage in self.passages(question, top_k)]
+
+    def passages(self, question: str, top_k: int = 5) -> list[Passage]:
+        """Сохраняет связь каждой выдержки с исходным фрагментом."""
         chunks = self.search(question, top_k)
         if not chunks:
             return []
         selected = self.expand(question, chunks, top_k)
-        return self.format_contexts(selected, question=question, excerpt_limit=top_k + 1)
+        return self._passages(selected, question=question, excerpt_limit=top_k + 1)
 
     def expand(self, question: str, chunks: list[Chunk], limit: int) -> list[Chunk]:
         """Добавляет найденные поправки к исходным результатам."""
@@ -42,14 +58,22 @@ class Retriever:
         self, chunks: list[Chunk], *, question: str = "", excerpt_limit: int = 0
     ) -> list[str]:
         """Подписывает чанки и при необходимости добавляет короткие цитаты."""
+        return [passage.text for passage in self._passages(chunks, question, excerpt_limit)]
+
+    def _passages(self, chunks: list[Chunk], question: str, excerpt_limit: int) -> list[Passage]:
+        """Подписывает результаты поиска и дополнительные цитаты одинаково."""
         if not chunks:
             return []
-        records = [(c.document_id, c.text, c.document_date) for c in chunks]
         if excerpt_limit:
-            records.extend(self.store.recent_excerpts(question, {c.id for c in chunks}, excerpt_limit))
-        sources = self.store.sources(list({doc for doc, _, _ in records}))
-        return [f"{sources[doc]}\n{value}" if doc in sources else self._dated(value, date)
-                for doc, value, date in records]
+            chunks = chunks + self.store.recent_excerpts(question, {c.id for c in chunks}, excerpt_limit)
+        sources = self.store.sources(list({chunk.document_id for chunk in chunks}))
+        passages = []
+        for chunk in chunks:
+            source = sources.get(chunk.document_id)
+            text = f"{source.label}\n{chunk.text}" if source else self._dated(chunk.text, chunk.document_date)
+            passages.append(Passage(text, chunk.document_id, chunk.id, chunk.page_numbers or [],
+                                    source.title if source else "", source.version if source else None))
+        return passages
 
     def _linked_chunks(self, question: str, chunks: list[Chunk], limit: int) -> list[Chunk]:
         """Ищет поправки по вопросу и по фрагментам изменяемых документов."""
