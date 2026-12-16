@@ -4,11 +4,9 @@
 }
 .shell > .workspace-menu { position: absolute; z-index: 2; top: 10px; left: 10px }
 .workspace-menu .workspace-icon { width: 24px; height: 24px }
-.guest-controls { position: absolute; z-index: 2; top: 10px; right: 16px; display: flex; align-items: center; gap: 6px }
-.guest-controls + .layout { padding-top: 60px }
 .login-brand { display: flex; align-items: center; justify-content: space-between; gap: 12px }
 .shell .settings-popover {
-  --menu-width: min(224px, 92vw);
+  --menu-width: min(248px, calc(100vw - 16px));
   position: fixed; inset: auto; margin: 0; padding: 5px; width: var(--menu-width);
   border: 1px solid var(--line); border-radius: 14px; color: inherit;
   background: var(--surface); box-shadow: var(--shadow);
@@ -20,19 +18,17 @@
 }
 .shell .settings-popover .theme-toggle {
   width: 100%; padding: 11px 12px; justify-content: flex-start; gap: 10px; font-size: 14px;
+  white-space: nowrap;
 }
 .settings-popover svg, .shell .settings-button:has(+ :popover-open) { color: var(--blue) }
 .shell .settings-button:has(+ :popover-open) { background: var(--blue-light) }
-.shell :is(.workspace-menu, .settings-button, .theme-toggle, .guest-sign-in), .history-drawer button, .mode-buttons button, .suggestions button {
+.shell :is(.workspace-menu, .settings-button, .theme-toggle), .history-drawer button, .mode-buttons button, .suggestions button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 40px; padding: 0 12px; background: transparent; border: 0;
 }
-.shell :is(.workspace-menu, .settings-button, .theme-toggle, .guest-sign-in):hover:enabled, .history-drawer button:hover:enabled,
+.shell :is(.workspace-menu, .settings-button, .theme-toggle):hover:enabled, .history-drawer button:hover:enabled,
 .mode-buttons button:hover:enabled { background: var(--blue-light); box-shadow: none }
 .shell .menu, .shell .settings-button, .profile > button { width: 44px; height: 44px; padding: 0; color: var(--muted) }
-.shell .guest-sign-in {
-  color: var(--blue); background: var(--blue-light); font-weight: 550;
-}
 .shell .avatar {
   display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
   color: var(--blue); background: var(--blue-light); font-size: 18px; font-weight: 600;
@@ -62,6 +58,7 @@
 .history-drawer nav { flex: 1; min-height: 120px; overflow: auto; padding-right: 8px }
 .history-drawer nav p { margin: 12px 8px; color: var(--muted) }
 .history-item { position: relative; border-radius: 10px }
+.history-item + .history-item { margin-block-start: 4px }
 .history-item:is(:hover, :focus-within) { background: var(--hover) }
 .history-item button:first-child, .service-links button {
   width: 100%; text-align: left; justify-content: flex-start; padding: 12px 8px;
@@ -80,7 +77,13 @@
 .service-links, .profile { border-top: 1px solid var(--line); padding-top: 12px }
 .service-links svg { color: var(--blue) }
 .profile { gap: 5px }
-.profile > div { margin-left: 5px; flex: 1; min-width: 0; overflow-wrap: anywhere }
+.profile .profile-link {
+  flex: 1; min-width: 0; height: auto; padding: 5px 2px; text-align: left; color: inherit;
+  justify-content: flex-start; gap: 8px;
+}
+.profile-link span:nth-child(2) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.profile-link small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.profile > button:not(.profile-link) { width: 40px }
 .sidebar-handle { position: absolute; inset: 0 0 0 auto; width: 12px; touch-action: none }
 
 .chat {
@@ -123,7 +126,7 @@
 @supports not selector(::-webkit-scrollbar) {
   .conversation, .compose-area, .history-drawer nav { scrollbar-width: thin; scrollbar-color: var(--chat-scroll-thumb) transparent }
 }
-.compose form {
+.compose :is(form, .guest-preview) {
   padding: 18px 20px 14px; background: var(--surface); border-radius: 20px; border: 1px solid var(--line);
   box-shadow: var(--shadow); transition: border-color .18s; overflow-wrap: anywhere;
 }
@@ -147,14 +150,13 @@ textarea::placeholder, input::placeholder { color: var(--muted) }
   .shell > .workspace-menu { top: 4px; left: 6px }
   .brand { font-size: 23px }
   .brand-emblem, .send span { display: none }
-  .shell .guest-sign-in { padding: 0 8px }
   .chat.start { padding-block: 18px 28px; gap: 20px }
   .greeting { min-height: 132px }
   .greeting em { display: block }
   .greeting p, .suggestions button { font-size: 15px }
   .campus { width: 23%; margin-right: 6% }
   .suggestions button { padding-block: 12px; gap: 10px }
-  .compose form { padding: 14px }
+  .compose :is(form, .guest-preview) { padding: 14px }
   .compose textarea { font-size: 16px }
   .mode-buttons { gap: 0 }
   .mode-buttons button, .send { min-height: 44px; min-width: 44px; padding: 0 8px; justify-content: center }
@@ -164,4 +166,14 @@ textarea::placeholder, input::placeholder { color: var(--muted) }
 @media (min-width: 701px) and (max-height: 760px) {
   .chat.start { padding-block: 18px; gap: 22px }
   .suggestions button { padding-block: 11px }
+}
+
+.guest-settings { position: absolute; z-index: 2; top: 10px; right: 12px }
+.chat.start.guest-chat { padding-top: 60px }
+.guest-preview textarea { opacity: 1; cursor: not-allowed }
+.guest-preview .compose-controls { gap: 16px; flex-wrap: wrap }
+.guest-preview p { margin: 0; flex: 1 1 240px; color: var(--muted); font-size: 14px; line-height: 1.5 }
+.guest-preview .primary { gap: 8px; margin-left: auto }
+@media (max-width: 440px) {
+  .guest-preview .primary { width: 100% }
 }

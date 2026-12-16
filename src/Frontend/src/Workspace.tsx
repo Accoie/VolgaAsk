@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, post, stream, type Account, type Chat, type IntentChoice, type Turn } from './api'
+import { api, post, stream, type Account, type Chat, type ChatSource, type IntentChoice, type Turn } from './api'
 import { WorkspaceNavigation, type Page } from './WorkspaceNavigation'
 import { WorkspaceIcon as Icon } from './WorkspaceIcon'
-import university from './assets/volgatech.jpg'
+import { Greeting, Suggestions, type Example } from './ChatWelcome'
+import { ProfilePage } from './Profile'
 import { Management } from './Management'
 import { DocumentManagement } from './DocumentManagement'
 import { DocumentRecognition, type PendingApplication } from './DocumentRecognition'
@@ -15,27 +16,23 @@ const modes = [
   { value: 'document', label: 'Документ', icon: 'doc' },
 ] as const
 
-const suggestions = [
-  { mode: 'document', text: 'Хочу оформить заявление на материальную помощь' },
-  { mode: 'question', text: 'Как рассчитывается оценка по системе РИТМ?' },
-  { mode: 'question', text: 'Где заказать справку о месте обучения?' },
-] as const
-
-export function Workspace({ account, signedOut, signIn, themeToggle }: {
-  account: Account | null; signedOut: () => void; signIn: () => void; themeToggle: ReactNode
+export function Workspace({ account, signedOut, themeToggle, example }: {
+  account: Account; example?: Example; signedOut: () => void; themeToggle: ReactNode
 }) {
-  const storageKey = 'volgaask.management.' + (account?.id ?? 'guest')
+  const storageKey = 'volgaask.management.' + account.id
   const [savedPage, setPage] = useSessionState<Page>(storageKey + '.page', 'chat')
   const [applications, setApplications] = useState<PendingApplication[]>([])
-  const page = (savedPage === 'kb' || savedPage === 'applications') && account && account.role !== 'User' ? savedPage
-    : savedPage === 'accounts' && account?.role === 'Admin' ? 'accounts' : 'chat'
+  const previousPage = useRef<Page>('chat')
+  const page = savedPage === 'profile' ? 'profile'
+    : (savedPage === 'kb' || savedPage === 'applications') && account.role !== 'Student' ? savedPage
+    : savedPage === 'accounts' && account.role === 'Admin' ? 'accounts' : 'chat'
   const [chats, setChats] = useState<Chat[]>([])
   const [deleteTarget, setDeleteTarget] = useState<Chat | null>(null)
   const deleteDialog = useRef<HTMLDialogElement>(null)
   const [id, setId] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
-  const [draft, setDraft] = useState('')
-  const [mode, setMode] = useState('auto')
+  const [draft, setDraft] = useState<string>(example?.text ?? '')
+  const [mode, setMode] = useState<string>(example?.mode ?? 'auto')
   const [revision, setRevision] = useState<Turn | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const conversation = useRef<HTMLElement>(null)
@@ -51,7 +48,7 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
   const historyVersion = useRef(0)
   const refresh = () => api<Chat[]>('chats').then(setChats)
   useEffect(() => {
-    if (account) refresh().catch(e => setError(e.message))
+    refresh().catch(e => setError(e.message))
     return () => { for (const controller of active.current.values()) controller.abort() }
   }, [])
   useEffect(() => {
@@ -101,7 +98,7 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
     }
   }
 
-  async function send(question: string, choice?: IntentChoice) {
+  async function send(question: string, choice?: IntentChoice, messageMode = mode) {
     if (!question || busy || active.current.has(id)) return
     let chatId = id
     setError('')
@@ -114,7 +111,7 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
       setStreams(current => ({ ...current, [chatId]: entry }))
     }
     try {
-      if (account && !chatId) {
+      if (!chatId) {
         setBusy(true)
         const chat = await api<Chat>('chats', post())
         chatId = chat.id
@@ -123,16 +120,14 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
       }
       active.current.set(chatId, controller)
       update()
-      const input = choice ? { question, mode: 'auto', choice } : { question, mode, reviseFile: revision?.fileId }
-      await stream(account ? chatId : null, account ? input : { question }, token => {
+      const input = choice ? { question, mode: 'auto', choice } : { question, mode: messageMode, reviseFile: revision?.fileId }
+      await stream(chatId, input, token => {
         answer += token; update()
       }, text => { progress = text; update() }, controller.signal)
-      if (account) {
-        const history = await api<Turn[]>(`chats/${chatId}/messages`)
-        if (selected.current !== chatId) return
-        ++historyVersion.current
-        setBusy(false); setTurns(history)
-      } else setTurns(current => [...current, { question, answer }])
+      const history = await api<Turn[]>(`chats/${chatId}/messages`)
+      if (selected.current !== chatId) return
+      ++historyVersion.current
+      setBusy(false); setTurns(history)
       setRevision(null); setMode('auto')
     } catch (e) {
       if (selected.current !== chatId || controller.signal.aborted) return
@@ -144,37 +139,49 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
     finally {
       active.current.delete(chatId)
       setStreams(current => { const next = { ...current }; delete next[chatId]; return next })
-      if (account && !controller.signal.aborted) await refresh().catch(() => {})
+      if (!controller.signal.aborted) await refresh().catch(() => {})
     }
   }
 
   return <div className="shell">
-    <WorkspaceNavigation account={account} themeToggle={themeToggle} signIn={signIn}
+    <WorkspaceNavigation account={account} themeToggle={themeToggle}
       signOut={() => api('auth/logout', post()).then(signedOut).catch(e => setError(e.message))}
-      page={page} navigate={setPage} selectedId={id} chats={chats} loading={loading} busy={busy}
+      page={page} navigate={target => {
+        if (target === 'profile' && page !== 'profile') previousPage.current = page
+        setPage(target)
+      }} selectedId={id} chats={chats} loading={loading} busy={busy}
       streaming={chatId => !!streams[chatId]} openChat={open} confirmDelete={setDeleteTarget} />
     <div className="layout">
-      {page === 'kb' ? <DocumentManagement storageKey={storageKey} /> :
+      {page === 'profile' ? <ProfilePage account={account} back={() => setPage(previousPage.current)} /> :
+        page === 'kb' ? <DocumentManagement storageKey={storageKey} /> :
         page === 'applications' ? <DocumentRecognition pending={applications} setPending={setApplications} /> :
-        page === 'accounts' && account ? <Management account={account} /> :
+        page === 'accounts' ? <Management account={account} /> :
         <main className={welcome ? 'chat start' : 'chat'}>
-        {welcome ? <div className="greeting">
-          <div>
-            <h1>{account ? <>Привет, <em>{account.name}!</em></> : <>Привет! Я <em>VolgaAsk</em></>}</h1>
-            <p>Что хотите узнать или оформить в Волгатехе?</p>
-          </div>
-          <div className="campus"><img src={university} alt="Волгатех" /></div>
-        </div> : <section className="conversation" ref={conversation}>
+        {welcome ? <Greeting name={account.name} /> : <section className="conversation" ref={conversation}>
           <div className="thread">{[...turns, ...(pending ? [pending] : [])].map((t, i) =>
           <article key={i}><div className="question">{t.question}</div><div className="answer">
             {t.answer && <MarkdownText text={t.answer} />}
+            {!!t.id && !!t.sources?.length && <AnswerSources key={id} chatId={id} turnId={t.id} sources={t.sources} />}
+            {t.awaitingConfirmation && i === turns.length - 1 && !pending && !revision &&
+              <div className="actions intent-choices">
+                <button type="button" disabled={busy} onClick={() => send('Подтверждаю', undefined, 'confirm')}>
+                  Подтвердить и создать документ
+                </button>
+              </div>}
+            {!!t.options?.length && i === turns.length - 1 && !pending && !revision &&
+              <div className="actions intent-choices" role="group" aria-label="Варианты ответа">
+                {t.options.map(option => <button key={option} type="button" disabled={busy}
+                  onClick={() => send(option, undefined, 'select')}>{option}</button>)}
+              </div>}
             {t.awaitingIntent && i === turns.length - 1 && !pending &&
               <div className="actions intent-choices" role="group" aria-label="Уточнение сценария">
                 <button type="button" disabled={busy} onClick={() => send('Оформить документ', 'document')}>Оформить документ</button>
                 <button type="button" disabled={busy} onClick={() => send('Получить справочный ответ', 'question')}>Получить справочный ответ</button>
               </div>}
             {t === pending && <div className="loading" role="status">
-              <span className="spinner" aria-hidden="true" />
+              <span className="answer-wave" aria-hidden="true">
+                <span /><span /><span /><span /><span />
+              </span>
               {status || (t.answer ? 'Продолжаю ответ…' : 'Думаю…')}
             </div>}
             {t.fileId && <DocumentCard key={t.fileId} chatId={id} turn={t} busy={busy} revise={() => {
@@ -189,32 +196,20 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
             onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />
             <div className="compose-controls">
               <div className="mode-buttons" role="group" aria-label="Режим сообщения">
-                {account ? modes.map(({ value, label, icon }) => <button type="button" key={value} disabled={busy}
+                {modes.map(({ value, label, icon }) => <button type="button" key={value} disabled={busy}
                   title={label} aria-label={label} aria-pressed={mode === value}
-                  onClick={() => { setMode(value); setRevision(null); composer.current?.focus() }}><Icon name={icon} />{mode === value && label}</button>)
-                  : <small>Гость · история не сохраняется</small>}
+                  onClick={() => { setMode(value); setRevision(null); composer.current?.focus() }}><Icon name={icon} />{mode === value && label}</button>)}
               </div>
               <button className="send" disabled={busy || !draft.trim()} aria-label="Отправить сообщение">
                 <span>Отправить</span><Icon name="arrow" />
               </button>
             </div>
           </form></div></div>
-        {welcome && <section className="suggestions">
-          <h2>С чего начать</h2>
-          {suggestions.map(example => {
-            const requiresLogin = !account && example.mode === 'document'
-            return <button key={example.text} onClick={() => {
-              if (requiresLogin) return signIn()
-              setDraft(example.text)
-              setMode(example.mode)
-              composer.current?.focus()
-            }}>
-              <Icon name={example.mode === 'document' ? 'doc' : 'help'} />
-              <span>{example.text}{requiresLogin && <small>Требуется аккаунт</small>}</span>
-              <Icon name="arrow" />
-            </button>
-          })}
-        </section>}
+        {welcome && <Suggestions choose={suggestion => {
+          setDraft(suggestion.text)
+          setMode(suggestion.mode)
+          composer.current?.focus()
+        }} />}
         </main>}
     </div>
     <dialog className="delete-dialog" ref={deleteDialog} aria-labelledby="delete-chat-title"
@@ -228,4 +223,23 @@ export function Workspace({ account, signedOut, signIn, themeToggle }: {
       </form>
     </dialog>
   </div>
+}
+
+function AnswerSources({ chatId, turnId, sources }: { chatId: string; turnId: number; sources: ChatSource[] }) {
+  const base = `/api/chats/${chatId}/files/sources/${turnId}`
+  return <details className="answer-sources">
+    <summary><Icon name="doc" />Источники · {sources.length}<Icon name="next" /></summary>
+    <ul>
+      {sources.map(({ documentId, title, pages }, index) => {
+        const pdf = documentId && `${base}/${documentId}`
+        return <li key={documentId ?? index}>
+          {pdf ? <a href={pdf} target="_blank" rel="noopener noreferrer">{title}</a> : title}
+          {!!pages.length && <span>стр. {pdf ? pages.map(page =>
+            <a key={page} href={`${pdf}#page=${page}`} target="_blank" rel="noopener noreferrer"
+              aria-label={`${title}, страница ${page}, открыть PDF в новой вкладке`}>{page}</a>
+          ) : pages.join(', ')}</span>}
+        </li>
+      })}
+    </ul>
+  </details>
 }
