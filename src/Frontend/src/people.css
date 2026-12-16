@@ -1,0 +1,133 @@
+.people-page {
+  --identity-bg: #5140ae;
+  --identity-text: #e3ddff;
+  --active-user: #14745d;
+  min-width: 0;
+  padding: 42px max(24px, calc((100% - 1010px) / 2));
+  font-size: 15px;
+  line-height: 1.45;
+  container-type: inline-size;
+}
+[data-theme="dark"] .people-page { --active-user: #80ddc1 }
+.people-page h1, .profile-identity h2 {
+  margin: 0; font: 400 clamp(30px, 4vw, 40px)/1.2 'Kanit Cyrillic', sans-serif;
+  letter-spacing: -.03em; text-wrap: balance;
+}
+.personal-profile { padding-top: 20px; overflow-wrap: anywhere }
+.personal-profile .profile-back {
+  background: transparent; padding-inline: 0; margin-bottom: 8px; border: 0; color: var(--blue);
+}
+.personal-profile .profile-back:hover { box-shadow: none; color: var(--blue-hover) }
+.profile-identity {
+  position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center;
+  gap: 24px; min-height: 180px; margin-block: 24px 20px; padding: 32px 36px;
+  border-radius: 20px; background: var(--identity-bg); color: white;
+}
+.profile-identity::after {
+  content: ''; position: absolute; z-index: -1; inset: -48px 0 -48px auto;
+  width: 32%; background: white; opacity: .13;
+  mask: url('./assets/volga-tech-seal.png') right center / contain no-repeat;
+}
+.people-page .avatar { flex: none; width: 44px; height: 44px; font-size: 15px }
+.profile-identity .avatar {
+  width: 94px; height: 94px; font-size: 32px; color: var(--identity-bg); background: #eeeaff;
+  border: 4px solid #ffffff38; background-clip: padding-box;
+}
+.profile-identity h2 { font-size: clamp(24px, 3vw, 31px); margin-block: 5px 6px }
+.profile-identity div span { color: var(--identity-text) }
+.profile-identity div span:first-child { font-size: 14px; font-weight: 550; white-space: nowrap }
+.profile-sections { display: grid; grid-template-columns: 1fr 1.18fr; gap: 20px }
+.profile-section, .account-list, .empty-accounts {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 18px;
+}
+.profile-section { padding: 24px 28px; min-width: 0 }
+.profile-section h3 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.025em; display: flex; gap: 11px; align-items: center }
+.profile-section svg, .account-tools svg { color: var(--blue) }
+.profile-section dl { margin: 16px 0 0 }
+.profile-section dl div { display: grid; grid-template-columns: 38% 1fr; gap: 10px; padding-block: 12px; border-top: 1px solid var(--line) }
+.profile-section dt { font-size: 14px; color: var(--muted) }
+.profile-section dd { margin: 0; font-weight: 480 }
+.profile-section.mail, .profile-section.person:not(:has(+ .study)) { grid-column: 1/-1 }
+.profile-section:where(.mail, .person:not(:has(+ .study))) dl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px }
+.profile-section:where(.mail, .person:not(:has(+ .study))) dl div { display: block }
+.profile-section:where(.mail, .person:not(:has(+ .study))) dt { margin-bottom: 5px }
+.study-summary { display: flex; flex-wrap: wrap; gap: 8px 26px; align-items: center; padding: 14px 18px; margin-top: 18px; background: var(--blue-light); border-radius: 12px }
+.study-summary b { font-size: 19px; color: var(--blue); margin-left: 6px }
+.study-summary + dl { margin-top: 6px }
+.study-summary + dl div:first-child { border: 0 }
+
+.accounts header, .account-tools, .account-name, .accounts header button, .account-tools label {
+  display: flex; align-items: center; gap: 14px;
+}
+.accounts header { justify-content: space-between; margin-bottom: 24px; flex-wrap: wrap }
+.accounts header button { min-height: 44px; gap: 8px; justify-content: center }
+.role-filters { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid var(--line) }
+.role-filters button {
+  background: transparent; color: var(--muted); font-weight: 500; border: 0;
+  border-radius: 0; padding: 14px 0; border-bottom: 3px solid transparent; white-space: nowrap;
+}
+.role-filters button:hover:enabled { color: var(--blue); background: transparent; box-shadow: none }
+.role-filters button[aria-pressed=true] { border-color: var(--blue); color: var(--blue) }
+.role-filters button:focus-visible { outline-offset: -2px }
+.role-filters span { background: var(--blue-soft); padding: 2px 7px; border-radius: 6px; margin-left: 6px; font-size: 13px }
+.role-filters [aria-pressed=true] span { background: var(--blue-light) }
+.account-tools { margin: 22px 0 16px }
+.account-tools label {
+  flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 11px;
+  padding-left: 14px; gap: 4px; font-size: inherit; font-weight: 400; min-width: 0;
+}
+.account-tools label:focus-within { border-color: var(--blue) }
+.account-tools label input[type=search] { flex: 1; border: 0; min-height: 42px; outline: none; color: inherit }
+.account-tools select { width: 210px }
+.shell .accounts :is(select, option) { white-space: nowrap; overflow-wrap: normal }
+.account-row {
+  display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(192px, 1fr) minmax(132px, .95fr) 160px;
+  gap: 20px; align-items: center; padding: 20px 24px;
+}
+.account-row + .account-row { border-top: 1px solid var(--line) }
+.account-labels {
+  padding-block: 14px; color: var(--muted); font-size: 13px; font-weight: 500;
+  background: color-mix(in srgb, var(--page-background) 60%, transparent); border-radius: 18px 18px 0 0;
+}
+.account-row:not(.account-labels):hover { background: color-mix(in srgb, var(--blue-light) 25%, transparent) }
+.account-name { min-width: 0; overflow-wrap: anywhere; font-weight: 550; font-size: 16px }
+.account-row small { font-size: 14px; font-weight: 400; margin: 0 }
+.account-row select { width: 100% }
+.account-state { color: var(--active-user); font-size: 14px }
+.account-state::before { content: ''; display: inline-block; background: currentColor; width: 7px; height: 7px; margin-right: 8px; border-radius: 50% }
+.account-row button { white-space: nowrap; min-height: 44px; color: var(--blue) }
+.account-row .blocked, .account-row .danger { color: var(--document-delete) }
+.account-row .danger { border-color: color-mix(in srgb, currentColor 32%, transparent) }
+.account-row .danger:hover:enabled { background: color-mix(in srgb, currentColor 10%, var(--surface)) }
+.empty-accounts { text-align: center; padding: 42px; color: var(--muted) }
+.create-account { padding: 0; width: min(440px, 94vw); color: inherit; background: var(--surface); border: 0; border-radius: 18px }
+.create-account::backdrop { background: #12122870 }
+.create-account h2 { margin: 0; font-size: 22px }
+.create-account label { min-width: 0 }
+.create-account input { color: inherit }
+.create-account .actions { justify-content: end }
+
+@container (max-width: 800px) {
+  .profile-sections { grid-template-columns: 1fr }
+  .account-row { grid-template-columns: 1fr 1fr }
+  .account-state { grid-area: 1/2; text-align: right }
+  .account-labels { display: none }
+}
+@container (max-width: 560px) {
+  .profile-identity { padding: 22px; flex-direction: column; align-items: start; gap: 12px }
+  .profile-identity .avatar { width: 58px; height: 58px; font-size: 21px }
+  .profile-identity::after { width: 48%; top: -50%; opacity: .1 }
+  .profile-section { padding: 20px }
+  .personal-profile .profile-section dl, .personal-profile .profile-section dl div { display: block }
+  .profile-section dt { margin-bottom: 4px }
+  .accounts header, .account-tools { flex-direction: column; align-items: stretch }
+  .account-tools label { flex: auto }
+  .account-tools select { width: 100% }
+  .account-row { padding: 18px; grid-template-columns: minmax(0,1fr); gap: 14px }
+  .account-state { grid-area: auto; text-align: left }
+  .role-filters { gap: 18px }
+}
+@media (max-width: 700px) {
+  .people-page { padding: 12px 14px 32px }
+  .people-page input, .people-page select { font-size: 16px }
+}

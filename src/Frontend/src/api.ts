@@ -3,14 +3,15 @@ const HTTP_ERROR_MESSAGES: Partial<Record<number, string>> = {
   404: 'Запись не найдена.', 409: 'Действие уже выполняется.',
 }
 
-export type Role = 'User' | 'Employee' | 'Admin'
-export type Account = { id: string; login: string; name: string; role: Role }
+export type Role = 'Student' | 'Employee' | 'Admin'
+export type Account = { id: string; login: string; name: string; initials: string; role: Role; isActive: boolean }
 export type Chat = { id: string; title: string; updatedAt: string }
 export type FieldType = 'string' | 'integer' | 'date' | 'choice'
-export type Turn = { question: string; answer: string; fileId?: string; documentTitle?: string;
-  report?: string; awaitingConfirmation?: boolean; awaitingIntent?: boolean }
+export type ChatSource = { documentId?: string | null; title: string; pages: number[] }
+export type Turn = { id?: number; question: string; answer: string; fileId?: string; documentTitle?: string;
+  sources?: ChatSource[]; report?: string; awaitingConfirmation?: boolean; awaitingIntent?: boolean; options?: string[] }
 export type IntentChoice = 'document' | 'question'
-export const roles: Record<Role, string> = { User: 'Пользователь', Employee: 'Сотрудник', Admin: 'Администратор' }
+export const roles: Record<Role, string> = { Student: 'Студент', Employee: 'Сотрудник', Admin: 'Администратор' }
 
 export function post(body?: unknown): RequestInit {
   return body === undefined ? { method: 'POST' } : {
@@ -36,9 +37,9 @@ export async function api(path: string, options?: RequestInit): Promise<unknown>
   return text ? JSON.parse(text) : undefined
 }
 
-export async function stream(id: string | null, input: { question: string; mode?: string; reviseFile?: string; choice?: IntentChoice },
+export async function stream(id: string, input: { question: string; mode?: string; reviseFile?: string; choice?: IntentChoice },
   token: (s: string) => void, status: (s: string) => void, signal: AbortSignal) {
-  const response = await request(`chats/${id ?? 'guest'}/messages`, { ...post(input), signal })
+  const response = await request(`chats/${id}/messages`, { ...post(input), signal })
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
   let pending = ''
   try {

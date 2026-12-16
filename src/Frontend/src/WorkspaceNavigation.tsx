@@ -3,10 +3,10 @@ import { roles, type Account, type Chat } from './api'
 import { Brand } from './Brand'
 import { WorkspaceIcon as Icon } from './WorkspaceIcon'
 
-export type Page = 'chat' | 'kb' | 'applications' | 'accounts'
+export type Page = 'chat' | 'kb' | 'applications' | 'accounts' | 'profile'
 
 type NavigationProps = {
-  account: Account | null
+  account: Account
   themeToggle: ReactNode
   page: Page
   navigate: (page: Page) => void
@@ -17,7 +17,6 @@ type NavigationProps = {
   streaming: (id: string) => boolean
   openChat: (id: string) => void
   confirmDelete: (chat: Chat) => void
-  signIn: () => void
   signOut: () => void
 }
 
@@ -30,8 +29,8 @@ export function WorkspaceNavigation(props: NavigationProps) {
   const [query, setQuery] = useState('')
   const search = query.trim().toLocaleLowerCase('ru')
   const visible = search ? chats.filter(chat => chat.title.toLocaleLowerCase('ru').includes(search)) : chats
-  const staff = account && account.role !== 'User'
-  const initial = account && Array.from(account.name)[0]?.toUpperCase()
+  const staff = account.role !== 'Student'
+  const initial = Array.from(account.name)[0]?.toUpperCase()
 
   function navigate(target: Page) {
     drawer.current?.close()
@@ -49,13 +48,9 @@ export function WorkspaceNavigation(props: NavigationProps) {
   }
 
   return <>
-    {account ? <button className="menu workspace-menu" aria-label="История и меню" title="История и меню"
-      aria-haspopup="dialog" onClick={showHistory}><Icon name="menu" /></button> :
-      <div className="guest-controls">
-        <SettingsButton>{themeToggle}</SettingsButton>
-        <button className="guest-sign-in" onClick={props.signIn}>Войти в аккаунт</button>
-      </div>}
-    {account && <dialog ref={drawer} className="history-drawer" aria-label="История чатов"
+    <button className="menu workspace-menu" aria-label="История и меню" title="История и меню"
+      aria-haspopup="dialog" onClick={showHistory}><Icon name="menu" /></button>
+    <dialog ref={drawer} className="history-drawer" aria-label="История чатов"
       onClick={event => { if (event.target === event.currentTarget) drawer.current?.close() }}>
       <aside>
         <div className="drawer-heading">
@@ -89,8 +84,10 @@ export function WorkspaceNavigation(props: NavigationProps) {
           {account.role === 'Admin' && <button disabled={busy} onClick={() => navigate('accounts')}><Icon name="users" />Пользователи</button>}
         </div>}
         <div className="profile">
-          <span className="avatar" aria-hidden="true">{initial}</span>
-          <div>{account.name}<small>{roles[account.role]}</small></div>
+          <button className="profile-link" title="Мой профиль" onClick={() => navigate('profile')}>
+            <span className="avatar" aria-hidden="true">{initial}</span>
+            <span>{account.name}<small>{roles[account.role]}</small></span>
+          </button>
           <SettingsButton>{themeToggle}</SettingsButton>
           <button aria-label="Выйти" title="Выйти" onClick={props.signOut}><Icon name="logout" /></button>
         </div>
@@ -104,7 +101,7 @@ export function WorkspaceNavigation(props: NavigationProps) {
           if (left >= SWIPE_DISTANCE && left > Math.abs(swipe.current.y - event.clientY)) drawer.current?.close()
         }} onLostPointerCapture={() => { swipe.current = null }} />
       </aside>
-    </dialog>}
+    </dialog>
   </>
 }
 
