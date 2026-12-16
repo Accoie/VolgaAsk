@@ -18,18 +18,18 @@ def test_information_request_returns_only_intent_and_context():
         "question": "Как оформить материальную помощь?",
         "document_state": "COLLECTING_DATA",
         "document_message": "Укажите учебную группу.",
-        "history": "Пользователь: Хочу заполнить заявление.",
+        "history": [{"question": "Хочу заполнить заявление.", "answer": "Укажите группу."}],
     })
 
     # Assert
     assert response.status_code == 200
-    assert response.json() == {"action": "question", "topic": ""}
+    assert response.json() == {"action": "question", "topic": "", "kind": "new_question", "search_query": ""}
     predict.assert_called_once()
     instruction, context, schema = predict.call_args.args
     assert "template_id" not in instruction
-    assert set(schema["properties"]) == {"action", "topic"}
+    assert set(schema["properties"]) == {"action", "topic", "kind", "search_query"}
     assert json.loads(context) == {
-        "история": "Пользователь: Хочу заполнить заявление.",
+        "история": [{"id": None, "parentTurnId": None, "kind": "new_question", "question": "Хочу заполнить заявление.", "answer": "Укажите группу."}],
         "этап черновика": "COLLECTING_DATA",
         "последний вопрос по черновику": "Укажите учебную группу.",
         "черновик отложен": False,
