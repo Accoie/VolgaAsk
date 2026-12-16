@@ -1,0 +1,4 @@
+*
+!pyproject.toml
+!template_contracts/**
+**/__pycache__
