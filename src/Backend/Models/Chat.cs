@@ -11,18 +11,33 @@ public sealed class Chat
 
     public static Chat Start(Guid owner) => new() { OwnerId = owner };
 
-    public string RecentHistory()
+    internal const int HistoryLimit = 4;
+    private const int HistoryCharacters = 12000;
+    [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+    public Guid? ProcessingToken { get; set; }
+    public DateTime? ProcessingUntil { get; set; }
+
+    internal HistoryEntry[] RecentHistory()
     {
-        var history = string.Join("\n", Turns.OrderBy(x => x.Id)
-            .Select(x => $"Пользователь: {x.Question}\nАссистент: {x.Answer}"));
-        return history.Length <= 12000 ? history : history[^12000..];
+        var entries = new List<HistoryEntry>();
+        var remaining = HistoryCharacters;
+        foreach (var turn in Turns.OrderBy(t => t.Id).TakeLast(HistoryLimit).Reverse())
+        {
+            if (turn.AwaitingConfirmation || turn.Kind is null) break;
+            remaining -= turn.Question.Length + turn.Answer.Length;
+            if (remaining < 0) break;
+            entries.Add(new(turn.Id, turn.Question, turn.Answer, turn.Kind, turn.ParentTurnId));
+        }
+        entries.Reverse();
+        return entries.ToArray();
     }
 
-    public Turn Complete(string question, string answer, string? draft, DocumentStep? step = null, Guid? fileId = null)
+    internal Turn Complete(string question, string answer, string? draft, DocumentStep? step = null, Guid? fileId = null,
+        string? sources = null, QuestionKind? kind = null, long? parent = null)
     {
         if (Turns.Count == 0)
             Title = string.Concat(question.EnumerateRunes().Take(64));
-        var turn = new Turn(Id, question, answer);
+        var turn = new Turn(Id, question, answer) { Sources = sources, Kind = kind, ParentTurnId = parent };
         Draft = draft;
         if (step != null) turn.RecordStep(step, fileId);
         Turns.Add(turn);
@@ -33,6 +48,8 @@ public sealed class Chat
 
 public sealed class Turn
 {
+    public QuestionKind? Kind { get; init; }
+    public long? ParentTurnId { get; init; }
     public long Id { get; private set; }
     public Guid ChatId { get; private set; }
     public string Question { get; private set; }
@@ -41,6 +58,9 @@ public sealed class Turn
     public string? DocumentTitle { get; private set; }
     public string? Report { get; private set; }
     public bool AwaitingConfirmation { get; private set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    [System.ComponentModel.DataAnnotations.Schema.Column(TypeName = "jsonb")]
+    public string? Sources { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string? Revision { get; private set; }
 

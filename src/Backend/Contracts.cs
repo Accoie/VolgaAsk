@@ -9,17 +9,21 @@ public record Registration(string Login, string Name, string Password, Role Role
 public record CreateAccount(string Login, string Name, string Password, [Required] Role? Role);
 public record ChangeRole([Required] Role? Role);
 public record ChangeAccess([Required] bool? IsActive);
-public enum ChatMode { Auto, Document, Question, Revise }
+public enum ChatMode { Auto, Document, Question, Revise, Select, Confirm }
 public enum ChatChoice { Document, Question }
 public record Ask([Required, MaxLength(4000)] string Question,
     ChatMode Mode = ChatMode.Auto,
     Guid? ReviseFile = null,
     ChatChoice? Choice = null);
 public record ChatTurn(long Id, Guid ChatId, string Question, string Answer, Guid? FileId,
-    string? DocumentTitle, string? Report, bool AwaitingConfirmation, bool AwaitingIntent);
+    string? DocumentTitle, string? Report, bool AwaitingConfirmation, bool AwaitingIntent, string[] Options,
+    ChatSource[] Sources);
+public record ChatSource(string Title, int[] Pages, Guid? DocumentId,
+    [property: System.Text.Json.Serialization.JsonIgnore] string? Version);
 public record AccountInfo(Guid Id, string Login, string Name, Role Role, bool IsActive, string Initials);
 public record ChatInfo(Guid Id, string Title, DateTime UpdatedAt);
-public record RagEvent(string Type, string Text = "");
+internal record AnswerSource(string DocumentId, int ChunkId, int[] Pages, string Title, string? Version);
+internal record RagEvent(string Type, string Text = "", AnswerSource[]? Sources = null);
 
 public sealed class CredentialRules : AbstractValidator<Registration>
 {

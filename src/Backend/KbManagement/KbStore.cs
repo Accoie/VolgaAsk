@@ -23,6 +23,12 @@ public sealed class KbStore(DbContextOptions<KbStore> options, KbFiles files) : 
         outbox.Property(message => message.PublishedAt).HasColumnName("published_at");
     }
 
+    public Task<bool> IsAvailableVersion(Guid id, string? version, CancellationToken ct) =>
+        Database.SqlQuery<Guid>($"""
+            SELECT id AS "Value" FROM kb_documents
+            WHERE id={id} AND status='ready' AND checksum={version}
+            """).AnyAsync(ct);
+
     public Task<List<KbDocument>> Documents(CancellationToken ct) => Database.SqlQuery<KbDocument>($"""
         SELECT id AS "Id", title AS "Title", filename AS "Filename", document_date AS "Date",
                status AS "Status", error_code AS "ErrorCode", ocr_applied AS "OcrApplied",

@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace VolgaAsk;
 
 [ApiController, Route("api/chats")]
-public sealed class ChatsController(AppDb db, RagClient rag, ChatRouting routing, ILogger<ChatsController> logger) : ControllerBase
+public sealed class ChatsController(AppDb db, ChatGeneration generation, ILogger<ChatsController> logger) : ControllerBase
 {
     private const string AnswerFailed = "Не удалось завершить ответ. Попробуйте ещё раз.";
     private const string RevisionDocumentRequired = "Укажите документ, который хотите исправить.";
@@ -35,119 +34,98 @@ public sealed class ChatsController(AppDb db, RagClient rag, ChatRouting routing
         if (chat is null)
             return NotFound();
         var turns = await db.Turns.Where(x => x.ChatId == id).OrderBy(x => x.Id).ToListAsync(ct);
-        var awaitingIntent = ChatDraft.Load(chat.Draft).RoutingQuestion.Length > 0;
+        var draft = ChatDraft.Load(chat.Draft);
+        var awaitingIntent = draft.RoutingQuestion.Length > 0;
         return turns.Select((t, i) => new ChatTurn(t.Id, t.ChatId, t.Question, t.Answer, t.FileId,
-            t.DocumentTitle, t.Report, t.AwaitingConfirmation, awaitingIntent && i == turns.Count - 1)).ToList();
+            t.DocumentTitle, t.Report, t.AwaitingConfirmation, awaitingIntent && i == turns.Count - 1,
+            i == turns.Count - 1 ? draft.Options : [], SourceProjection.ReadSources(t.Sources))).ToList();
     }
 
-    [HttpPost("{id:guid}/messages"), Produces("text/event-stream")]
-    [ProducesResponseType(typeof(string), 200)]
+    [HttpPost("{id:guid}/messages")]
+    [ProducesResponseType(typeof(string), 200, "text/event-stream")]
     public async Task<IActionResult> Send(Guid id, Ask input, CancellationToken ct)
     {
         if (input.Mode == ChatMode.Revise && !input.ReviseFile.HasValue)
             return BadRequest(RevisionDocumentRequired);
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (!await TryLockChat(id, ct))
-            return Conflict();
-        var chat = await Owned.SingleOrDefaultAsync(x => x.Id == id, ct);
-        if (chat is null)
-            return NotFound();
+        var token = Guid.NewGuid();
+        var expiresAt = DateTime.UtcNow + LeaseDuration;
+        var acquired = await Available(id).ExecuteUpdateAsync(set => set
+            .SetProperty(x => x.ProcessingToken, token)
+            .SetProperty(x => x.ProcessingUntil, expiresAt), ct);
+        if (acquired == 0) return await BusyOrMissing(id, ct);
 
-        await db.Entry(chat).Collection(x => x.Turns).Query().OrderByDescending(x => x.Id).Take(4).LoadAsync(ct);
-        var question = input.Question.Trim();
+        try
+        {
+            var chat = await Owned.SingleAsync(x => x.Id == id && x.ProcessingToken == token, ct);
+            return await HandleMessage(chat, input, ct);
+        }
+        finally
+        {
+            await Owned.Where(x => x.Id == id && x.ProcessingToken == token)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.ProcessingToken, (Guid?)null)
+                    .SetProperty(x => x.ProcessingUntil, (DateTime?)null), CancellationToken.None);
+        }
+    }
+
+    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan LeaseDuration = AnswerTimeout + TimeSpan.FromMinutes(1);
+
+    private IQueryable<Chat> Available(Guid id) => Owned.Where(x => x.Id == id &&
+        (x.ProcessingToken == null || x.ProcessingUntil < DateTime.UtcNow));
+
+    private async Task<IActionResult> BusyOrMissing(Guid id, CancellationToken ct) =>
+        await Owned.AnyAsync(x => x.Id == id, ct) ? Conflict(ChatAnswerInProgress) : NotFound();
+
+    private async Task<IActionResult> HandleMessage(Chat chat, Ask input, CancellationToken ct)
+    {
         var draft = ChatDraft.Load(chat.Draft);
-        var awaitingIntent = draft.RoutingQuestion.Length > 0;
-        if (input.Choice != null && (!awaitingIntent || input.ReviseFile.HasValue))
-            return new ContentResult { StatusCode = StatusCodes.Status409Conflict, ContentType = "text/plain; charset=utf-8",
-                Content = RoutingQuestionAlreadyResolved };
+        if (!ValidAction(input, draft)) return Conflict(RoutingQuestionAlreadyResolved);
         if (input.ReviseFile.HasValue)
         {
-            var saved = await db.Turns.Where(t => t.ChatId == id && t.FileId == input.ReviseFile)
+            var saved = await db.Turns.Where(t => t.ChatId == chat.Id && t.FileId == input.ReviseFile)
                 .Select(t => t.Revision).SingleOrDefaultAsync(ct);
             if (saved == null) return NotFound();
             draft = ChatDraft.Load(saved);
             input = input with { Mode = ChatMode.Revise };
         }
+        await db.Entry(chat).Collection(x => x.Turns).Query().OrderByDescending(x => x.Id)
+            .Take(Chat.HistoryLimit).LoadAsync(ct);
         PrepareStream();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromMinutes(10));
-        Guid? fileId = null;
-        var committed = false;
+        timeout.CancelAfter(AnswerTimeout);
         try
         {
-            var previous = input.Mode == ChatMode.Auto && !awaitingIntent
-                ? await db.Turns.Where(t => t.ChatId == id && t.FileId != null).OrderByDescending(t => t.Id)
-                    .Select(t => t.Revision).FirstOrDefaultAsync(ct) : null;
-            var history = chat.RecentHistory();
-            var route = await routing.Route(question, draft, input.Mode, previous, history, input.Choice, timeout.Token);
-            var step = route.Document;
-            var answer = route.RagQuery is { } query ? await StreamAnswer(query, history, timeout.Token) : route.Answer!;
-            if (step?.State == DialogState.AwaitingGenerationConfirmation)
-                answer += "\n\nПосле подтверждения обезличенная копия пройдёт проверку в GigaChat.";
-            if (step?.File is { } file)
-            {
-                fileId = Guid.NewGuid();
-                await Documents.Save(id, fileId.Value, file.Content, ct);
-            }
-            var turn = chat.Complete(question, answer, route.Draft.Save(), step, fileId);
-            if (fileId is { } generatedFileId)
-                db.ReviewOutbox.Add(new ReviewOutboxMessage { Turn = turn, ChatId = id, FileId = generatedFileId });
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-            committed = true;
-            if (route.RagQuery == null)
-                await Emit("token", answer, ct);
+            await generation.Generate(chat, input, draft, (text, token) => Emit("token", text, token), timeout.Token);
             await Emit("done", "", ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Ошибка ответа в чате {Id}", id);
+            logger.LogWarning(ex, "Ошибка ответа в чате {Id}", chat.Id);
             await Emit("error", ex is RagException ? ex.Message : AnswerFailed, ct);
         }
-        finally
-        {
-            if (!committed && fileId.HasValue) System.IO.File.Delete(Documents.PathFor(id, fileId.Value));
-        }
         return new EmptyResult();
+    }
+
+    private static bool ValidAction(Ask input, ChatDraft draft)
+    {
+        if (input.Mode is ChatMode.Select or ChatMode.Confirm)
+            return draft.Document != null && !draft.Paused && draft.RoutingQuestion.Length == 0 &&
+                input.Choice == null && input.ReviseFile == null;
+        return input.Choice == null || (draft.RoutingQuestion.Length > 0 && !input.ReviseFile.HasValue);
     }
 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var chat = Owned.Where(x => x.Id == id);
-        if (!await chat.AnyAsync(ct))
-            return NotFound();
-        if (!await TryLockChat(id, ct))
-            return Conflict(ChatAnswerInProgress);
-        var deleted = await chat.ExecuteDeleteAsync(ct);
-        await transaction.CommitAsync(ct);
-        if (deleted > 0 && Directory.Exists(Documents.Folder(id)))
-            Directory.Delete(Documents.Folder(id), true);
-        return deleted == 0 ? NotFound() : NoContent();
+        if (await Available(id).ExecuteDeleteAsync(ct) == 0) return await BusyOrMissing(id, ct);
+        if (Directory.Exists(Documents.Folder(id))) Directory.Delete(Documents.Folder(id), true);
+        return NoContent();
     }
-
-    private Task<bool> TryLockChat(Guid id, CancellationToken ct) =>
-        db.Database.SqlQuery<bool>(
-            $"SELECT pg_try_advisory_xact_lock(hashtextextended({id.ToString()}, 0)) AS \"Value\"").SingleAsync(ct);
 
     private void PrepareStream()
     {
         Response.ContentType = "text/event-stream; charset=utf-8";
         Response.Headers.CacheControl = "no-cache, no-store";
-    }
-
-    private async Task<string> StreamAnswer(string question, string history, CancellationToken ct)
-    {
-        var answer = new StringBuilder();
-        await foreach (var item in rag.Answer(question, history, ct))
-        {
-            answer.Append(item.Text);
-            await Emit("token", item.Text, ct);
-        }
-        if (answer.Length == 0)
-            throw new InvalidDataException("RAG вернул пустой ответ.");
-        return answer.ToString();
     }
 
     private async Task Emit(string type, string text, CancellationToken ct)

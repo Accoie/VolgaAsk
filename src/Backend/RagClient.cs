@@ -9,12 +9,16 @@ public sealed class RagClient(HttpClient http)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public async IAsyncEnumerable<RagEvent> Answer(string question, string history,
+    internal async IAsyncEnumerable<RagEvent> Answer(QuestionPlan plan, HistoryEntry[] history, ChatSource[] sources,
         [EnumeratorCancellation] CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "chat")
         {
-            Content = JsonContent.Create(new { question, history })
+            Content = JsonContent.Create(new
+            {
+                question = plan.Text, history, search_query = plan.SearchQuery,
+                kind = plan.Kind, sources
+            }, options: Documents.JsonOptions)
         };
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
@@ -25,7 +29,10 @@ public sealed class RagClient(HttpClient http)
                 continue;
             var item = JsonSerializer.Deserialize<RagEvent>(line.AsSpan(6), Json);
             if (item?.Type == "done")
+            {
+                yield return item;
                 yield break;
+            }
             if (item?.Type == "error" && !string.IsNullOrWhiteSpace(item.Text))
                 throw new RagException(item.Text);
             if (item?.Type != "token" || item.Text is null)

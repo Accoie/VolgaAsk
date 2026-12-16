@@ -55,6 +55,7 @@ foreach (var service in new[] { "intent-router", "generator", "template-manageme
 services.AddHttpContextAccessor();
 services.AddScoped<Documents>();
 services.AddScoped<ChatRouting>();
+services.AddScoped<ChatGeneration>();
 services.AddSingleton(new ConnectionFactory
 {
     HostName = config["RABBITMQ_HOST"] ?? "rabbitmq",
