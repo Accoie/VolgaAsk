@@ -5,10 +5,10 @@ using FluentValidation;
 namespace VolgaAsk;
 
 public record Credentials(string Login, string Password);
-public record Registration(string Login, string Name, string Password);
+public record Registration(string Login, string Name, string Password, Role Role);
 public record CreateAccount(string Login, string Name, string Password, [Required] Role? Role);
 public record ChangeRole([Required] Role? Role);
-public record GuestQuestion([Required, MaxLength(4000)] string Question);
+public record ChangeAccess([Required] bool? IsActive);
 public enum ChatMode { Auto, Document, Question, Revise }
 public enum ChatChoice { Document, Question }
 public record Ask([Required, MaxLength(4000)] string Question,
@@ -17,7 +17,7 @@ public record Ask([Required, MaxLength(4000)] string Question,
     ChatChoice? Choice = null);
 public record ChatTurn(long Id, Guid ChatId, string Question, string Answer, Guid? FileId,
     string? DocumentTitle, string? Report, bool AwaitingConfirmation, bool AwaitingIntent);
-public record AccountInfo(Guid Id, string Login, string Name, Role Role);
+public record AccountInfo(Guid Id, string Login, string Name, Role Role, bool IsActive, string Initials);
 public record ChatInfo(Guid Id, string Title, DateTime UpdatedAt);
 public record RagEvent(string Type, string Text = "");
 
@@ -31,6 +31,9 @@ public sealed class CredentialRules : AbstractValidator<Registration>
     {
         RuleFor(x => x.Login).NotEmpty().Matches("^[a-zA-Z0-9_.-]{3,64}\\z")
             .WithMessage(InvalidLogin);
+        RuleFor(x => x.Login).Must(StudentLogin.Valid)
+            .When(x => x.Role == Role.Student)
+            .WithMessage(StudentLogin.Error);
         RuleFor(x => x.Name).NotEmpty().MaximumLength(80)
             .WithMessage(InvalidName);
         RuleFor(x => x.Password).NotEmpty().Length(10, 128)
@@ -42,4 +45,14 @@ public static class Claims
 {
     public static Guid AccountId(this ClaimsPrincipal user) =>
         Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
+}
+
+internal static partial class StudentLogin
+{
+    internal const string Error = "Логин студента — латинская s и номер студента, например s000123250.";
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^s[0-9]{2,50}\z")]
+    private static partial System.Text.RegularExpressions.Regex Pattern();
+    internal static bool Valid(string? login) => login != null && Pattern().IsMatch(login);
+    internal static string Number(string login) => Valid(login) ? login[1..] : throw new ArgumentException(Error);
 }

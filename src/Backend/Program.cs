@@ -35,8 +35,6 @@ services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(config["K
 services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = 429;
-    options.AddPolicy("guest-chat", _ => System.Threading.RateLimiting.RateLimitPartition.GetConcurrencyLimiter(
-        "guest-chat", _ => new() { PermitLimit = 2, QueueLimit = 0 }));
     options.AddPolicy("login", context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "local", _ => new()
         {
@@ -54,6 +52,7 @@ foreach (var service in new[] { "intent-router", "generator", "template-manageme
         client.BaseAddress = new Uri($"http://{service}:8000");
         client.Timeout = TimeSpan.FromMinutes(10);
     });
+services.AddHttpContextAccessor();
 services.AddScoped<Documents>();
 services.AddScoped<ChatRouting>();
 services.AddSingleton(new ConnectionFactory
@@ -79,17 +78,25 @@ services.AddControllers().AddJsonOptions(options => options.JsonSerializerOption
 services.AddSwaggerGen();
 
 var app = builder.Build();
-await Auth.Initialize(app.Services, config);
+var seed = args.Contains("--seed-university");
+if (seed && !app.Environment.IsDevelopment())
+    throw new InvalidOperationException("Демонстрационные аккаунты доступны только в Development.");
+await DatabaseSetup.Initialize(app.Services, config);
+if (seed)
+{
+    await UniversitySeed.Run(app.Services);
+    return;
+}
 app.UseExceptionHandler(handler => handler.Run(async ctx =>
 {
     ctx.Response.StatusCode = StatusCodes.Status502BadGateway;
     await ctx.Response.WriteAsJsonAsync(new { detail = ServiceRequestFailed });
 }));
-app.UseSwagger();
-app.UseSwaggerUI();
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseSwagger();
+app.UseSwaggerUI();
 app.MapControllers();
 app.Run();

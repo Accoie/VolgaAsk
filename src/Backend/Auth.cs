@@ -27,28 +27,13 @@ public static class Auth
     {
         var db = context.HttpContext.RequestServices.GetRequiredService<AppDb>();
         var account = await db.Accounts.FindAsync(context.Principal!.AccountId());
-        if (account is null)
+        if (account is null || !account.Accepts(context.Principal!))
             context.RejectPrincipal();
-        else if (!context.Principal!.IsInRole(account.Role.ToString()))
-            context.ReplacePrincipal(account.Principal());
-    }
-
-    public static async Task Initialize(IServiceProvider services, IConfiguration config)
-    {
-        using var scope = services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
-        await db.Database.EnsureCreatedAsync();
-        await db.MigrateApplicationSources();
-        await db.MigrateReviewOutbox();
-        if (await db.Accounts.AnyAsync())
-            return;
-
-        var credentials = new Registration(config["ADMIN_LOGIN"] ?? "admin",
-            config["ADMIN_NAME"] ?? "Администратор", config["ADMIN_PASSWORD"] ?? "");
-        if (!new CredentialRules().Validate(credentials).IsValid)
-            throw new InvalidOperationException("Проверьте ADMIN_LOGIN, ADMIN_NAME и ADMIN_PASSWORD в .env.");
-        var hasher = scope.ServiceProvider.GetRequiredService<PasswordHasher<Account>>();
-        db.Accounts.Add(Account.Create(credentials.Login, credentials.Name, credentials.Password, Role.Admin, hasher));
-        await db.SaveChangesAsync();
+        else
+        {
+            var role = await db.EffectiveRole(account, context.HttpContext.RequestAborted);
+            if (!context.Principal!.IsInRole(role.ToString()))
+                context.ReplacePrincipal(account.Principal(role));
+        }
     }
 }

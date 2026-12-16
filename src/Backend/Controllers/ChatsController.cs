@@ -1,8 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace VolgaAsk;
@@ -16,26 +14,6 @@ public sealed class ChatsController(AppDb db, RagClient rag, ChatRouting routing
     private const string RoutingQuestionAlreadyResolved = "Уточнение уже завершено.";
 
     private IQueryable<Chat> Owned => db.Chats.Where(x => x.OwnerId == User.AccountId());
-
-    [AllowAnonymous, EnableRateLimiting("guest-chat"), HttpPost("guest/messages")]
-    [RequestSizeLimit(65536), Produces("text/event-stream"), ProducesResponseType(typeof(string), 200)]
-    public async Task<IActionResult> AskAsGuest(GuestQuestion input, CancellationToken ct)
-    {
-        PrepareStream();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromMinutes(10));
-        try
-        {
-            await StreamAnswer(input.Question.Trim(), "", timeout.Token);
-            await Emit("done", "", ct);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "Ошибка справочного ответа для гостя");
-            await Emit("error", ex is RagException ? ex.Message : AnswerFailed, ct);
-        }
-        return new EmptyResult();
-    }
 
     [HttpGet]
     public Task<List<ChatInfo>> List(CancellationToken ct) => Owned.OrderByDescending(x => x.UpdatedAt)
