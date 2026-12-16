@@ -4,7 +4,7 @@ from threading import Lock
 from zlib import error as CompressionError
 
 import pypdfium2 as pdfium
-from template_management.docx_parts import read_parts
+from template_contracts.docx_parts import read_parts
 
 from .ocr.line_recognition import recognize_image
 from .schemas import MAX_TEXT_LENGTH, TextBlock

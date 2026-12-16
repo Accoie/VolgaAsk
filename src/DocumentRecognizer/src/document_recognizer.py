@@ -1,7 +1,7 @@
 from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError
-from template_management.template_models import TemplateField
-from template_management.template_search import TemplateSearch
+from template_contracts.template_models import TemplateField
+from template_contracts.catalog import CatalogClient
 
 from .catalog import load_template, published_templates
 from .document_text import read_document
@@ -27,7 +27,7 @@ class DocumentRecognizer:
 
     def __init__(self, model: BaseLLMProvider):
         self.model = model
-        self.template_search = TemplateSearch()
+        self.template_search = CatalogClient()
 
     def recognize(self, content: bytes, media_type: str = "image/jpeg") -> RecognitionResult:
         """Определяет шаблон и извлекает значения из текста заявления."""

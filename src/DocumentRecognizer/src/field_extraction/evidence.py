@@ -3,7 +3,7 @@ from bisect import bisect_right
 
 from pydantic import ValidationError
 
-from template_management.template_models import FieldType, TemplateField
+from template_contracts.template_models import FieldType, TemplateField
 
 from ..schemas import FieldEvidence, Value
 

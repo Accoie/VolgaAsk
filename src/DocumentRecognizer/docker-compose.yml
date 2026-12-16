@@ -3,18 +3,14 @@ services:
     build:
       context: .
       additional_contexts:
-        template_management: ../TemplateManagement
+        template_contracts: ../TemplateContracts
         llm: ../llm
     environment:
-      EMBEDDINGS_URL: http://embeddings:8000
-      TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
-      PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
+      TEMPLATE_URL: http://template-management:8000
       VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:?Set VOLGATECH_BASE_URL in .env}
       VOLGATECH_RECOGNITION_MODEL: ${VOLGATECH_RECOGNITION_MODEL:?Set VOLGATECH_RECOGNITION_MODEL in .env}
       VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:?Set VOLGATECH_API_KEY in .env}
     depends_on:
-      embeddings:
-        condition: service_healthy
       template-management:
         condition: service_healthy
     restart: unless-stopped

@@ -2,7 +2,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StrictInt, StrictStr
 
-from template_management.template_models import Identifier, TemplateField
+from template_contracts.template_models import Identifier, TemplateField
 
 MAX_TEXT_LENGTH = 60_000
 Value = StrictStr | StrictInt | None

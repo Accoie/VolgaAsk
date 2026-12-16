@@ -1,8 +1,8 @@
 from unittest.mock import Mock
 
 import pytest
-from template_management.template_models import FieldConstraints, FieldType, TemplateField
-from template_management.template_search.search import TemplateCandidate
+from template_contracts.template_models import FieldConstraints, FieldType, TemplateField
+from template_contracts.catalog import TemplateCandidate
 from llm.volgatech import VolgatechError
 
 from document_recognizer import document_recognizer
@@ -17,7 +17,7 @@ def template(monkeypatch):
     published = PublishedTemplate(id="sample", revision=3, title="Заявление")
     monkeypatch.setattr(document_recognizer, "published_templates", lambda: [published])
     candidate = TemplateCandidate(**published.model_dump(), description="", aliases=[])
-    monkeypatch.setattr(document_recognizer.TemplateSearch, "search", Mock(return_value=[candidate]))
+    monkeypatch.setattr(document_recognizer.CatalogClient, "search", Mock(return_value=[candidate]))
     return published
 
 
@@ -87,7 +87,7 @@ def test_rejected_candidates_leave_full_catalog_for_manual_selection(monkeypatch
     _, context, schema = model.request_json.call_args.args
     assert context == [[{"id": template.id, "title": template.title}], "Бланк"]
     assert schema["properties"]["template_id"]["enum"] == [template.id, None]
-    document_recognizer.TemplateSearch.search.assert_called_once_with("Бланк")
+    document_recognizer.CatalogClient.search.assert_called_once_with("Бланк")
 
 
 def test_employee_template_replaces_initial_choice_using_original_ocr(monkeypatch):
@@ -100,7 +100,7 @@ def test_employee_template_replaces_initial_choice_using_original_ocr(monkeypatc
     monkeypatch.setattr(document_recognizer, "recognize_lines", ocr)
     monkeypatch.setattr(document_recognizer, "published_templates", lambda: [initial, chosen])
     candidate = TemplateCandidate(**initial.model_dump(), description="", aliases=[])
-    monkeypatch.setattr(document_recognizer.TemplateSearch, "search", Mock(return_value=[candidate]))
+    monkeypatch.setattr(document_recognizer.CatalogClient, "search", Mock(return_value=[candidate]))
     definitions = {
         (initial.id, initial.revision): (initial.title, [TemplateField(key="scholarship_type", type=FieldType.STRING)]),
         (chosen.id, chosen.revision): (chosen.title, [TemplateField(key="reason", type=FieldType.STRING)]),

@@ -1,6 +1,6 @@
-from template_management.errors import FieldError
-from template_management.field_validation import FieldValidator
-from template_management.template_models import TemplateField
+from template_contracts.errors import FieldError
+from template_contracts.field_validation import FieldValidator
+from template_contracts.template_models import TemplateField
 
 from ..schemas import Confirmation, ExtractedFields
 
