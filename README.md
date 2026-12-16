@@ -61,10 +61,9 @@ DocumentReview использует `qwen3.5:27b` через API Волгате�
 
 ## Возможности
 
-- Гость может задавать вопросы по базе знаний без регистрации. Чат гостя не сохраняется, а каждый вопрос обрабатывается отдельно.
-- `User`: задавать вопросы, создавать и просматривать собственные чаты.
-- `Employee`: управлять документами базы знаний.
-- `Admin`: дополнительно управлять учётными записями и ролями.
+- Вход обязателен. Первый администратор создаётся в пустой базе из `ADMIN_LOGIN`, `ADMIN_NAME` и `ADMIN_PASSWORD`.
+- Студент работает со своими чатами и документами. Сотрудник также обрабатывает заявления. Администратор создаёт аккаунты, меняет роли и блокирует доступ.
+- Только для локального тестирования при работающей `app-db` выполните `docker compose run --rm --no-deps -e ASPNETCORE_ENVIRONMENT=Development backend --seed-university`. У `s000123250` и `demo.employee` общий пароль `aaaaaa123`.
 - Сотрудники и администраторы могут добавлять документы и настраивать шаблоны через раздел **Управление документами**.
 - Чат помогает заполнить заявление, формирует DOCX и позволяет просмотреть, скачать или доработать документ.
 
@@ -81,6 +80,6 @@ python -m unittest discover -s tests -q
 Для тестов каталога бланков МФЦ установите TemplateManagement и запустите его набор тестов из корня проекта.
 
 ```powershell
-python -m pip install -e ./src/llm -e "./src/TemplateManagement[api,test]" --config-settings editable_mode=strict lxml-stubs
+python -m pip install -e ./src/llm -e ./src/TemplateContracts -e "./src/TemplateManagement[api,test]" --config-settings editable_mode=strict lxml-stubs
 python -m pytest -q src/TemplateManagement/tests
 ```
