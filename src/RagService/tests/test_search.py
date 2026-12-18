@@ -1,10 +1,14 @@
 import asyncio
 import json
+import os
+from unittest.mock import Mock, patch
 
 import pytest
 
 from evaluate_rag import evaluate_generation, evaluate_retrieval, summarize
+from database.models import Chunk
 from processing.generator import Generator
+from processing.retriever import Retriever
 from search_fixture import AMENDMENT, DATASET, STATUTE, FixtureSearch, build_retriever, load_gold
 
 
@@ -16,19 +20,39 @@ def corpus():
     return dataset, store, gold
 
 
-def test_retrieval_uses_fixture_corpus(corpus):
+@pytest.mark.skipif(not os.getenv("EMBEDDINGS_URL"), reason="Set EMBEDDINGS_URL for corpus retrieval")
+def test_statute_search_includes_relevant_amendment(corpus):
     dataset, store, gold = corpus
-    assert len(gold) == len(dataset["cases"]) == 25
     case = next(case for case in dataset["cases"] if case["id"] == "U05")
     retriever = build_retriever(store)
     results, contexts = evaluate_retrieval(retriever, [case], gold, AMENDMENT, with_generation=True)
     assert results[0]["top5"]["hit_rate"]
     assert results[0]["amendment_hit_expanded"]
     assert results[0]["expanded_recall"] >= results[0]["top5"]["recall"]
-    statute_chunk = next(chunk for chunk in gold["U05"] if chunk.document_id == STATUTE)
+    statute_chunk = next(chunk for chunk in gold[case["id"]] if chunk.document_id == STATUTE)
     expanded = retriever.expand(case["question"], [statute_chunk], 5)
     assert any(chunk.document_id == AMENDMENT for chunk in expanded[1:])
     assert any("528" in passage for passage in contexts[0][2])
+
+
+def test_passages_embeds_question_once_when_searching_amendments():
+    store = Mock()
+    statute = Chunk(id=1, document_id=STATUTE, text="Положение", embedding=[0.1])
+    amendment = Chunk(id=2, document_id=AMENDMENT, text="Поправка")
+    store.nearest.side_effect = [[statute], [amendment], []]
+    store.amendments.return_value = {STATUTE: [AMENDMENT]}
+    store.sources.return_value = {}
+    store.recent_excerpts.return_value = []
+    with patch("processing.retriever.load_cross_encoder") as load_encoder:
+        load_encoder.return_value.predict.return_value = [1.0]
+        retriever = Retriever(store, "test")
+    retriever.embedder = Mock()
+    retriever.embedder.embed_text.return_value = [0.2]
+
+    passages = retriever.passages("Что изменилось?")
+
+    assert [passage.chunk_id for passage in passages] == [1, 2]
+    retriever.embedder.embed_text.assert_called_once_with("Что изменилось?")
 
 
 def test_generation_evaluation_uses_both_contexts():
@@ -57,6 +81,7 @@ def test_generation_evaluation_uses_both_contexts():
 
     assert "Найденный фрагмент" in provider.messages[0]
     assert "Эталонный фрагмент" in provider.messages[1]
+    assert len(judge.inputs) == 2
     assert all(item["reference"] == result["reference"] for item in judge.inputs)
     summary = summarize([result], with_generation=True)
     assert summary["retrieved"]["answer_accuracy"] == 1

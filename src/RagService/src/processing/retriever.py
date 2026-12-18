@@ -33,10 +33,14 @@ class Retriever:
 
     def search(self, question: str, top_k: int = 5) -> list[Chunk]:
         """Найти top_k чанков: быстрый поиск + rerank."""
-        candidates = self._vector_search(question, top_k * self.CANDIDATES_MULTIPLIER)
+        query_vector = self.embedder.embed_text(question)
+        return self._search_by_vector(question, query_vector, top_k)
+
+    def _search_by_vector(self, question: str, vector: list[float], limit: int) -> list[Chunk]:
+        candidates = self.store.nearest(vector, limit * self.CANDIDATES_MULTIPLIER)
         if not candidates:
             return []
-        return self._rerank(candidates, question)[:top_k]
+        return self._rerank(candidates, question)[:limit]
 
     def contexts(self, question: str, top_k: int = 5) -> list[str]:
         """Дополняет смысловой поиск короткими цитатами из свежих документов."""
@@ -44,15 +48,18 @@ class Retriever:
 
     def passages(self, question: str, top_k: int = 5) -> list[Passage]:
         """Сохраняет связь каждой выдержки с исходным фрагментом."""
-        chunks = self.search(question, top_k)
+        query_vector = self.embedder.embed_text(question)
+        chunks = self._search_by_vector(question, query_vector, top_k)
         if not chunks:
             return []
-        selected = self.expand(question, chunks, top_k)
+        selected = chunks + self._linked_chunks(question, chunks, top_k, query_vector)
         return self._passages(selected, question=question, excerpt_limit=top_k + 1)
 
     def expand(self, question: str, chunks: list[Chunk], limit: int) -> list[Chunk]:
         """Добавляет найденные поправки к исходным результатам."""
-        return chunks + self._linked_chunks(question, chunks, limit) if chunks else []
+        if not chunks:
+            return []
+        return chunks + self._linked_chunks(question, chunks, limit)
 
     def format_contexts(
         self, chunks: list[Chunk], *, question: str = "", excerpt_limit: int = 0
@@ -75,41 +82,47 @@ class Retriever:
                                     source.title if source else "", source.version if source else None))
         return passages
 
-    def _linked_chunks(self, question: str, chunks: list[Chunk], limit: int) -> list[Chunk]:
+    def _linked_chunks(
+        self, question: str, chunks: list[Chunk], limit: int, query_vector: list[float] | None = None,
+    ) -> list[Chunk]:
         """Ищет поправки по вопросу и по фрагментам изменяемых документов."""
-        links = self.store.amendments(list({c.document_id for c in chunks}))
+        by_document: dict[str, list[Chunk]] = {}
+        for chunk in chunks:
+            by_document.setdefault(chunk.document_id, []).append(chunk)
+        links = self.store.amendments(list(by_document))
         if not links:
             return []
+        if query_vector is None:
+            query_vector = self.embedder.embed_text(question)
+
         seen_ids = {chunk.id for chunk in chunks}
-        ranked = {}
-        question_vector = self.embedder.embed_text(question)
+        ranked: dict[int, tuple[float, Chunk]] = {}
         for document_id, amendment_ids in links.items():
-            question_matches = self.store.nearest(question_vector, self.LINKED_SEARCH_LIMIT, amendment_ids)
-            for base_chunk in chunks:
-                if base_chunk.document_id != document_id:
-                    continue
-                base_matches = self.store.nearest(base_chunk.embedding, self.LINKED_SEARCH_LIMIT, amendment_ids)
-                candidates = {
-                    chunk.id: chunk for chunk in question_matches + base_matches if chunk.id not in seen_ids
-                }
-                if not candidates:
-                    continue
-                query = f"{question}\n{base_chunk.text}"
-                scores = self.reranker.predict([(query, chunk.text) for chunk in candidates.values()])
-                for candidate, score in zip(candidates.values(), scores):
-                    previous = ranked.get(candidate.id)
-                    if previous is None or score > previous[0]:
-                        ranked[candidate.id] = (score, candidate)
-        sorted_matches = sorted(ranked.values(), key=lambda match: match[0], reverse=True)
-        return [chunk for _, chunk in sorted_matches[:limit]]
+            question_matches = self.store.nearest(query_vector, self.LINKED_SEARCH_LIMIT, amendment_ids)
+            for base in by_document.get(document_id, []):
+                base_matches = self.store.nearest(base.embedding, self.LINKED_SEARCH_LIMIT, amendment_ids)
+                matches = question_matches + base_matches
+                candidates = {match.id: match for match in matches if match.id not in seen_ids}
+                self._rank_amendments(f"{question}\n{base.text}", list(candidates.values()), ranked)
+
+        best_matches = sorted(ranked.values(), key=lambda match: match[0], reverse=True)
+        return [chunk for _, chunk in best_matches[:limit]]
+
+    def _rank_amendments(
+        self, query: str, candidates: list[Chunk], ranked: dict[int, tuple[float, Chunk]],
+    ) -> None:
+        if not candidates:
+            return
+        scores = self.reranker.predict([(query, chunk.text) for chunk in candidates])
+        for candidate, score in zip(candidates, scores):
+            previous = ranked.get(candidate.id)
+            if previous is None or score > previous[0]:
+                ranked[candidate.id] = (score, candidate)
 
     @staticmethod
     def _dated(passage: str, date: str | None) -> str:
         """Указывает дату источника для проверки актуальности."""
         return f"Документ от {date}\n{passage}" if date else passage
-
-    def _vector_search(self, question: str, limit: int) -> list[Chunk]:
-        return self.store.nearest(self.embedder.embed_text(question), limit)
 
     def _rerank(self, candidates: list[Chunk], question: str) -> list[Chunk]:
         pairs = [(question, chunk.text) for chunk in candidates]

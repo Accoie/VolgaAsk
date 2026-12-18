@@ -34,51 +34,48 @@ class AnswerService:
 
     async def answer(self, request: Question):
         """Отвечает без повторного поиска, когда достаточно предыдущей реплики."""
-        if reply := conversation_reply(request):
-            yield {"type": "token", "text": reply}
+        if request.kind == QuestionKind.SOURCE and request.history and request.sources:
+            references = [format_source(source) for source in request.sources]
+            yield {"type": "token", "text": "\n\n".join(references)}
             yield {"type": "done", "sources": []}
             return
 
-        passages = await self.find_passages(request)
+        instruction = conversation_instruction(request)
+        passages = []
+        if not instruction:
+            passages = await self.find_passages(request)
+            if not passages:
+                instruction = "Сообщи, что поиск не дал материалов для ответа. Попроси уточнить запрос, не придумывай факты."
+
         cited: dict[int, Passage] = {}
-        if passages or request.kind == QuestionKind.EXPLANATION:
-            contexts = [passage.text for passage in passages]
-            history = json.dumps(request.model_dump(mode="json")["history"], ensure_ascii=False) if request.history else ""
-            async for word in self.generation.generate_stream(request.question, contexts, history):
-                token = extract_citations(word, passages, cited)
-                if token:
-                    yield {"type": "token", "text": token}
-        else:
-            yield {"type": "token", "text": "В базе пока нет документов для ответа."}
+        contexts = [passage.text for passage in passages]
+        history = json.dumps(request.model_dump(mode="json")["history"], ensure_ascii=False) if request.history else ""
+        async for word in self.generation.generate_stream(request.question, contexts, history, instruction=instruction):
+            token = extract_citations(word, passages, cited)
+            if token:
+                yield {"type": "token", "text": token}
         yield {"type": "done", "sources": [reference(passage) for passage in cited.values()]}
 
     async def find_passages(self, request: Question) -> list[Passage]:
         """Ограничивает одновременную работу модели поиска."""
-        if request.kind == QuestionKind.EXPLANATION:
-            return []
         async with self.model_lock:
             return await asyncio.to_thread(self.search.passages, request.search_query or request.question)
 
 
-def conversation_reply(request: Question) -> str | None:
-    """Отвечает на служебные вопросы без выдуманных источников."""
+def conversation_instruction(request: Question) -> str:
+    """Выбирает задачу модели для реплик без поиска."""
     match request.kind:
         case QuestionKind.SOURCE:
-            if not request.history:
-                return "В этом чате ещё нет ответа по теме. Какой документ вы ищете?"
-            if not request.sources:
-                return "Для предыдущего ответа источник не сохранился. Назвать документ достоверно не могу."
-            documents = [format_source(source) for source in request.sources]
-            if len(documents) == 1:
-                return "Источник предыдущего ответа — " + documents[0] + "."
-            return "Источники предыдущего ответа:\n\n- " + "\n- ".join(documents)
+            return "Объясни, что в истории нет сохранённой ссылки для этого ответа. Не называй документы и страницы."
         case QuestionKind.SMALL_TALK:
-            return "Я здесь, если у вас появятся вопросы о Волгатехе."
+            return "Кратко и естественно отреагируй на приветствие, благодарность или прощание."
         case QuestionKind.OUT_OF_SCOPE:
-            return "Я могу помочь с вопросами о Волгатехе и оформлением документов."
+            return "Вежливо обозначь тематику помощника Волгатеха и предложи вернуться к ней. Не отвечай на посторонний вопрос."
         case QuestionKind.EXPLANATION | QuestionKind.VERIFICATION | QuestionKind.FOLLOW_UP if not request.history:
-            return "Уточните, пожалуйста, о чём вы спрашиваете?"
-    return None
+            return "Уточни у пользователя тему вопроса, поскольку предыдущего ответа нет."
+        case QuestionKind.EXPLANATION:
+            return "Объясни проще предыдущий ответ без новых фактов и условий."
+    return ""
 
 
 def format_source(source: Source) -> str:
