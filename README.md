@@ -1,86 +1,103 @@
 # VolgaAsk
 
-Чат-помощник Волгатеха: отвечает на вопросы по документам университета и помогает оформлять заявления.
+VolgaAsk помогает студентам Волгатеха найти ответ в университетских документах и оформить заявление. Сотрудники управляют базой знаний, публикуют шаблоны и сверяют распознанные заявления с оригиналами.
 
-## Архитектура C4
+[Запуск](#запуск) · [Первый вход](#первый-вход) · [Модули](#модули) · [Диагностика](#диагностика) · [План развития](ROADMAP.md)
 
-- [Контекст системы (C4, уровень 1)](docs/c4/c4_context.png)
-- **Контейнеры (C4, уровень 2)**
-  - [Chat - чат и генерация документов](docs/c4/c4_container/c4_container_chat.png)
-  - [Catalog - управление документами и шаблонами](docs/c4/c4_container/c4_container_catalog.png)
-  - [Recognition - распознавание заявлений](docs/c4/c4_container/c4_container_recognition.png)
+## Запуск
 
-## Сервисы
+Понадобятся Docker с поддержкой Linux-контейнеров, современный Docker Compose v2 с поддержкой `include` и `!reset`, доступ к реестрам образов, моделям и API Волгатеха. Команды приведены для PowerShell из корня репозитория.
 
-| Путь | Назначение |
-|---|---|
-| `src/Frontend/` | Веб-интерфейс чата, истории и управления документами |
-| `src/Backend/` | ASP.NET Core API, учётные записи и чаты |
-| `src/IntentRouter/` | Определение намерения по реплике, истории и этапу диалога |
-| `src/RagService/` | Поиск по базе знаний и генерация ответов |
-| `src/DocumentIndexer/` | Обработка, проверка и индексация PDF |
-| `src/KnowledgeDatabase/` | Подключение RAG и индексатора к PostgreSQL. Для запуска без Docker установите `pip install -e ./src/KnowledgeDatabase` и задайте `DATABASE_URL` |
-| `src/DocumentActualizer/` | Обновление каталога нормативных PDF |
-| [`src/Embeddings/`](src/Embeddings/README.md) | Общий сервис векторизации запросов, документов и шаблонов |
-| `src/TemplateManagement/` | Каталог МФЦ, импорт бланков, редактор, компоненты и публикация шаблонов |
-| `src/DocumentGenerator/` | Диалоговое заполнение и создание DOCX |
-| `src/DocumentReview/` | Проверка и анализ готовых документов |
-| `src/DocumentRecognizer/` | Распознавание заявлений из JPEG, PNG, DOCX, PDF и TXT по опубликованным шаблонам |
-
-Сервисы запускаются через Docker Compose из корня репозитория. Корневой `docker-compose.yml` определяет RabbitMQ и подключает конфигурации приложений из `src/`. Очередь `document_processing` обрабатывает индексацию и удаление PDF базы знаний. DocumentReview получает задания из `document_review`, а Backend сохраняет отчёты из `document_review_results`.
-
-## Быстрый запуск
-
-1. Создайте `.env` на основе `.env.example` и заполните все переменные. `WEB_PORT` задаёт внешний порт интерфейса. `VOLGAASK_VOLUME_PREFIX` задаёт префикс имён томов. Укажите в `VOLGAASK_EXTERNAL_VOLUMES` значение `true` для уже созданных внешних томов или `false`, если томами управляет Compose. При обновлении существующей установки используйте префикс её томов.
-2. Запустите контейнеры:
-
-   ```powershell
-   docker compose up -d --build
-   ```
-
-3. Используйте порт из `WEB_PORT`. Чат доступен по адресу `http://localhost:<WEB_PORT>/`, Swagger — по пути `/swagger`.
-
-Для компьютера без NVIDIA можно запустить Compose с CPU-конфигурацией:
+### 1. Настройте окружение
 
 ```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Заполните все поля [образца](.env.example) в локальном `.env`. Секреты храните вне Git.
+
+| Переменные | Что указать |
+| --- | --- |
+| `WEB_PORT` | Свободный порт интерфейса, например `8080` |
+| `APP_DB_PASSWORD`, `RAG_DB_PASSWORD` | Отдельные пароли для основной БД и базы знаний |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Логин и пароль брокера задач |
+| `ADMIN_LOGIN`, `ADMIN_NAME`, `ADMIN_PASSWORD` | Логин, имя и пароль первого администратора |
+| `VOLGATECH_BASE_URL`, `VOLGATECH_API_KEY` | Адрес API, например `https://aiweb.volgatech.net/api`, и выданный ключ |
+| `VOLGATECH_MODEL` | Доступная модель для чата, маршрутизации и заполнения документов |
+| `VOLGATECH_DOCUMENT_MODEL`, `VOLGATECH_RECOGNITION_MODEL` | Модели для оценки читаемости PDF и извлечения полей заявлений соответственно |
+| `OLLAMA_MODEL` | Имя модели, которую загрузит служба `model` для Ollama |
+| `VOLGAASK_VOLUME_PREFIX`, `VOLGAASK_EXTERNAL_VOLUMES` | Для новой установки, например, `volgaask` и `false`. Значение `true` предполагает заранее созданные внешние тома |
+
+> [!IMPORTANT]
+> При обновлении сохраните имена томов и пароли существующих БД. С другим префиксом Compose может подключить пустые тома. Перед обновлением сделайте резервную копию обеих БД и каталога `storage`.
+
+### 2. Выберите способ запуска
+
+**Без NVIDIA** используйте дополнительный файл конфигурации.
+
+```powershell
+docker compose -f docker-compose.yml -f compose.cpu.yml config --quiet
 docker compose -f docker-compose.yml -f compose.cpu.yml up -d --build
 ```
 
-Список сервисов текущей конфигурации показывает `docker compose config --services`. Шаблонами управляет `template-management`, заявления распознаёт `document-recognizer`. После переименования или удаления сервиса проверьте оставшиеся контейнеры через `docker compose ps -a`. Если все лишние контейнеры проекта устарели, добавьте `--remove-orphans` к команде запуска с полным набором Compose-файлов проекта.
-
-Для первого запуска нужны интернет и свободное место для образов и моделей. Настройки и пароли храните в `.env`, не добавляйте его в Git.
-
-Каталог `storage/` хранит локальные данные приложения и исключён из Git. Базу знаний можно наполнить через интерфейс управления документами. Тестовые PDF для RAG лежат в `src/RagService/tests/data/documents/`.
-
-Определение намерения, ответы RAG и заполнение документов используют API Волгатеха. Укажите ключ `VOLGATECH_API_KEY`, адрес `VOLGATECH_BASE_URL` и модель `VOLGATECH_MODEL`. Для распознавания заявлений задайте `VOLGATECH_RECOGNITION_MODEL`. Имя модели Ollama задаётся через `OLLAMA_MODEL`.
-
-Исходники каждого Python-модуля лежат в его папке `src/`. Общие интерфейсы и провайдеры Волгатеха, Ollama и GigaChat находятся в `src/llm/src/`. Для запуска Python-сервисов вне Docker установите этот пакет в их окружение командой `python -m pip install -e ./src/llm` из корня проекта. Для локального запуска IntentRouter установите пакеты командой `python -m pip install -e ./src/llm -e "./src/IntentRouter[test]" --config-settings editable_mode=strict` и выполните `python -m uvicorn intent_router.runtime:app --port 8001`. В Docker Compose IntentRouter запускается отдельным сервисом `intent-router`.
-
-Backend передаёт IntentRouter реплику, историю и текущий этап диалога через `POST /intent`. По полученному решению Backend отправляет справочный вопрос в RagService или выполняет шаг оформления в DocumentGenerator. Backend хранит черновик, обрабатывает уточнения и сохраняет готовый DOCX. Семантический поиск шаблонов выполняется внутри DocumentGenerator при выборе документа.
-
-DocumentReview использует `qwen3.5:27b` через API Волгатеха для подбора замен в тексте DOCX. В GigaChat передаётся только обезличенный текст с явного разрешения пользователя. DocumentIndexer использует `VOLGATECH_DOCUMENT_MODEL` для оценки качества распознанного текста по выборке. OCR PDF выполняется локально.
-
-## Возможности
-
-- Вход обязателен. Первый администратор создаётся в пустой базе из `ADMIN_LOGIN`, `ADMIN_NAME` и `ADMIN_PASSWORD`.
-- Студент работает со своими чатами и документами. Сотрудник также обрабатывает заявления. Администратор создаёт аккаунты, меняет роли и блокирует доступ.
-- Только для локального тестирования при работающей `app-db` выполните `docker compose run --rm --no-deps -e ASPNETCORE_ENVIRONMENT=Development backend --seed-university`. У `s000123250` и `demo.employee` общий пароль `aaaaaa123`.
-- Сотрудники и администраторы могут добавлять документы и настраивать шаблоны через раздел **Управление документами**.
-- Чат помогает заполнить заявление, формирует DOCX и позволяет просмотреть, скачать или доработать документ.
-
-Подробности о сервисах и их настройке описаны в README соответствующих каталогов.
-
-Тесты `src/DocumentActualizer` запускаются из его папки с `src` в `PYTHONPATH`.
+**С NVIDIA**, если Docker имеет доступ к видеокарте, достаточно основной конфигурации.
 
 ```powershell
-cd src/DocumentActualizer
-$env:PYTHONPATH = "src"
-python -m unittest discover -s tests -q
+docker compose config --quiet
+docker compose up -d --build
 ```
 
-Для тестов каталога бланков МФЦ установите TemplateManagement и запустите его набор тестов из корня проекта.
+В обоих случаях чат использует API Волгатеха. [Настройка CPU](compose.cpu.yml) снимает требование GPU для Ollama. При первом запуске загрузка моделей может занять время.
+
+### 3. Проверьте запуск
 
 ```powershell
-python -m pip install -e ./src/llm -e ./src/TemplateContracts -e "./src/TemplateManagement[api,test]" --config-settings editable_mode=strict lxml-stubs
-python -m pytest -q src/TemplateManagement/tests
+docker compose ps -a
+docker compose logs --tail 80 backend web kb-init model
 ```
+
+Для одноразовых задач `kb-init` и `model` статус `Exited (0)` означает успех. Откройте [интерфейс](http://127.0.0.1:8080/) на порту `WEB_PORT`. После входа описание API доступно по пути `/swagger`.
+
+## Первый вход
+
+При первом запуске Backend создаёт администратора по параметрам `ADMIN_LOGIN`, `ADMIN_NAME` и `ADMIN_PASSWORD`. Для этого логин должен быть свободен, а в системе не должно быть активного администратора. Изменение `.env` не меняет пароль существующей записи.
+
+После входа создайте учётные записи в панели администратора. Для ответов с источниками добавьте PDF в базу знаний и дождитесь завершения индексации. Для оформления заявлений опубликуйте [шаблон](src/TemplateManagement/README.md). Готовый DOCX можно скачать сразу или отдельно [проверить в GigaChat](src/DocumentReview/README.md).
+
+## Модули
+
+Браузер обращается к Backend через nginx. Backend проверяет права, хранит состояние диалога и вызывает внутренние сервисы. Индексация и проверка готовых файлов идут через RabbitMQ.
+
+| Модуль | Служба Compose | Назначение |
+| --- | --- | --- |
+| [Frontend](src/Frontend/README.md) | `web` | Чат, профиль и рабочие экраны сотрудников |
+| [Backend](src/Backend/README.md) | `backend` | Авторизация, API, история и управление задачами |
+| [IntentRouter](src/IntentRouter/README.md) | `intent-router` | Выбор сценария и уточнение запроса |
+| [RagService](src/RagService/README.md) | `rag` | Поиск по базе знаний и ответы со ссылками на PDF |
+| [DocumentActualizer](src/DocumentActualizer/README.md) | `document-actualizer` | Обновление каталога открытых документов портала |
+| [DocumentIndexer](src/DocumentIndexer/README.md) | `kb-init`, `document-indexer` | Подготовка базы знаний и индексация PDF |
+| [Embeddings](src/Embeddings/README.md) | `embeddings` | Общая модель векторизации |
+| [TemplateManagement](src/TemplateManagement/README.md) | `template-management` | Редактор компонентов, публикация и поиск шаблонов |
+| [DocumentGenerator](src/DocumentGenerator/README.md) | `generator` | Заполнение шаблона в чате и сборка DOCX |
+| [DocumentReview](src/DocumentReview/README.md) | `reviewer` | Проверка копии документа по запросу |
+| [DocumentRecognizer](src/DocumentRecognizer/README.md) | `document-recognizer` | Извлечение полей из входящих заявлений |
+
+Общие библиотеки Python — [клиенты моделей](src/llm/README.md), [контракты шаблонов](src/TemplateContracts/README.md) и [подключение к базе знаний](src/KnowledgeDatabase/README.md). Для локальных тестов создайте отдельное окружение Python 3.11+ для каждого модуля и выполните команды из его README.
+
+Схемы C4 — [контекст](docs/c4/c4_context.png), [контейнеры](docs/c4/c4_container/c4_container.png), [чат](docs/c4/c4_container/c4_container_chat.png), [каталог](docs/c4/c4_container/c4_container_catalog.png), [распознавание](docs/c4/c4_container/c4_container_recognition.png). Текущий состав служб задаёт [Docker Compose](docker-compose.yml).
+
+## Диагностика
+
+| Симптом | Что проверить |
+| --- | --- |
+| Интерфейс не открывается | `WEB_PORT`, состояние `web` и `backend`, доступность `app-db` |
+| PDF долго ожидает индексации | Завершение `kb-init`, состояние `embeddings`, логи `document-indexer` и [очередь RabbitMQ](http://127.0.0.1:15672/) |
+| Чат не завершает ответ | Логи `backend`, `intent-router` и `rag`, доступность API и права ключа на выбранную модель |
+| Шаблон не находится | Проверьте, что версия опубликована и доступна для поиска |
+
+```powershell
+docker compose logs --tail 100 backend intent-router rag
+docker compose logs --tail 100 embeddings document-indexer
+```
+
+Для остановки с сохранением контейнеров и данных выполните `docker compose stop`.

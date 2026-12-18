@@ -1,11 +1,34 @@
-# Общая модель эмбеддингов
+# <img src="../Frontend/src/assets/favicon.png" width="32" alt=""> Embeddings
 
-Из корня проекта выполните `docker compose up -d --build --wait embeddings`. Сервис загружает одну CPU-копию `deepvk/USER2-base` из `storage/models/deepvk--USER2-base`. При первом запуске без локальной модели требуется доступ к Hugging Face. Запускайте один процесс Uvicorn, чтобы не дублировать веса.
+[VolgaAsk](../../README.md) · [Запуск проекта](../../README.md#запуск)
 
-В Compose клиенты используют `EMBEDDINGS_URL=http://embeddings:8000`. Для локальных Python-процессов значение по умолчанию — `http://127.0.0.1:8010`. Установите общий клиент командой `python -m pip install -e ./src/llm`.
+Один экземпляр `deepvk/USER2-base` на CPU обслуживает [индексацию PDF](../DocumentIndexer/README.md), [поиск ответов](../RagService/README.md) и [каталог шаблонов](../TemplateManagement/README.md). Модель загружается до начала приёма запросов и хранится в `storage/models/deepvk--USER2-base`.
 
-`GET /health` доступен после загрузки модели. `POST /encode` принимает JSON вида `{"texts":["Отпуск"],"prompt":"search_query"}` и возвращает массив векторов размерности 768. Для названий шаблонов и фрагментов документов используйте `search_document`. Максимальный пакет — 32 текста.
+## Проверка работающего сервиса
 
-Общий Dockerfile собирает цели `embeddings`, `rag` и `indexer` с одним слоем CPU PyTorch. Выполните `docker compose build embeddings rag kb-init`. RAG использует собственный CrossEncoder для ранжирования, индексатор использует Docling.
+Выполните из корня проекта с настроенным `.env`.
 
-Для контрактных тестов перейдите в `src/Embeddings` и выполните `../RagService/.venv/Scripts/python.exe -m pytest -q tests` в окружении RAG с установленными pytest и llm.
+```powershell
+docker compose up -d --build --wait embeddings
+$base = "http://127.0.0.1:8010"
+Invoke-RestMethod "$base/health"
+$body = @{ texts = @("Как оформить справку?"); prompt = "search_query" } | ConvertTo-Json
+$vectors = Invoke-RestMethod "$base/encode" -Method Post -ContentType "application/json; charset=utf-8" -Body $body
+$vectors[0].Count
+```
+
+Ожидаемая размерность одного вектора — `768`. Для `POST /encode` передайте от 1 до 32 текстов одного назначения. Для запроса используйте `search_query`, для индексируемых фрагментов и названий шаблонов — `search_document`. Порядок векторов соответствует порядку текстов.
+
+Внутри Compose клиенты используют `EMBEDDINGS_URL=http://embeddings:8000`. При долгом первом запуске проверьте загрузку весов через `docker compose logs --tail 80 embeddings`.
+
+## Тесты без загрузки модели
+
+```powershell
+python -m pip install -e ./src/llm pytest httpx fastapi numpy
+Push-Location src/Embeddings
+try {
+    python -m pytest -q tests
+} finally {
+    Pop-Location
+}
+```

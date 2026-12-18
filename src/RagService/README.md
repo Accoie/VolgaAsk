@@ -1,55 +1,51 @@
-### `RagService/`
+# <img src="../Frontend/src/assets/favicon.png" width="32" alt=""> RagService
 
-#### `src/`
+[VolgaAsk](../../README.md) · [Запуск проекта](../../README.md#запуск)
 
-| Папка | За что отвечает |
-|-------|-----------------|
-| `configs/` | Пути, имена моделей, параметры БД |
-| `processing/` | Эмбеддинг запроса, поиск, ранжирование и генерация |
-| `database/` | Подключение к pgvector и модель поискового фрагмента |
-| `utils/` | Вспомогательные утилиты |
-| `scripts/` | Скрипты для запуска |
+Сервис ищет подтверждения в базе знаний Волгатеха и формирует ответ с источниками. Загрузкой и удалением PDF занимается [DocumentIndexer](../DocumentIndexer/README.md).
 
-#### `tests/`
+## Как формируется ответ
 
-`test_search.py` проверяет, что нужные фрагменты документов попадают в top-5 по 20 контрольным вопросам; ожидаемые подстроки и вопросы лежат в `tests/data/questions.json`.
+1. Backend отправляет вопрос и контекст в `POST /chat`. Для уточнений используется поисковая формулировка от [IntentRouter](../IntentRouter/README.md).
+2. [Embeddings](../Embeddings/README.md) строит вектор запроса. Сервис выбирает фрагменты из PostgreSQL с pgvector и уточняет порядок результатов моделью `sshalimov04/ru-reranker-edge-150m`.
+3. Модель Волгатеха получает вопрос и отобранный контекст. Сервис передаёт ответ потоком SSE. Сведения о документах и страницах позволяют открыть исходный PDF из чата.
 
-#### `data/`
+## Проверка поиска
 
-Локальные модели хранятся в общем каталоге `storage/models/` в корне VolgaAsk. Публикацией и удалением фрагментов занимается отдельный DocumentIndexer.
+После запуска проекта и индексации PDF выполните из корня репозитория запрос по содержимому загруженного документа.
 
-## Запуск
-
-```bash
-# Из корня VolgaAsk
-docker compose up -d --build
+```powershell
 docker compose exec rag python -m scripts.search "Кто избирает ректора?" --top-k 5
 ```
-## Оценка качества поиска и генерации
 
-Набор `tests/data/rag_eval.json` содержит 25 вопросов по пяти PDF. Исходные копии лежат в `tests/data/documents`, а готовые чанки и эмбеддинги — в `tests/data/search_corpus.json.gz`. Фикстура проверяет SHA-256 копий PDF и сопоставляет ответы с локальными чанками по имени файла, номеру чанка и страницам. После замены PDF обнови снимок чанков и сверь разметку.
+Если нужного фрагмента нет в выдаче, проверьте состояние документа и логи `embeddings`. Если выдача верна, а ответ не приходит, проверьте подключение `rag` к API Волгатеха.
 
-Тесты и оценка поиска работают без PostgreSQL. Хранилище в памяти считает косинусную близость и отдаёт связь устава с приказом № 528. Поиск использует модели эмбеддингов и реранкинга из `storage/models/`. Полнотекстовые выдержки PostgreSQL в этой оценке отсутствуют. Для запуска pytest из корня проекта в PowerShell:
+## Проверка
+
+Выполните из корня проекта в отдельном окружении Python 3.11+.
 
 ```powershell
-docker compose up -d --wait embeddings
-cd src/RagService
-.\.venv\Scripts\python.exe -m pip install -e ../llm
-$env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m pytest -q
+python -m pip install -e ./src/llm -e ./src/KnowledgeDatabase -e "./src/RagService[dev]"
+python -m pytest -q src/RagService/tests
 ```
 
-Для полного прогона метрик из папки `RagService` выполни `.\.venv\Scripts\python.exe -X utf8 tests/evaluate_rag.py`. Можно также использовать образ `rag` из корня проекта:
+Тесты PostgreSQL требуют отдельной БД в `TEST_KB_DATABASE_URL`. Для поиска по контрольному набору запустите `embeddings`, задайте `$env:EMBEDDINGS_URL = "http://127.0.0.1:8010"` и повторите pytest.
+
+### Оценка качества
+
+[Разметка](tests/data/rag_eval.json) содержит 25 вопросов по пяти PDF. [Снимок фрагментов](tests/data/search_corpus.json.gz) позволяет проверить поиск в памяти без PostgreSQL. После замены PDF обновите снимок и разметку, поскольку проверяются контрольные суммы файлов.
+
+Для двух примеров со связанными документами выполните команды при запущенном `embeddings` и собранном образе `rag`.
 
 ```powershell
-$rag = (Resolve-Path .\src\RagService).Path
+$rag = (Resolve-Path ./src/RagService).Path
 $evalArgs = @('run', '--rm', '--no-deps', '-T', '-v', "${rag}:/eval:ro",
     '-e', 'PYTHONPATH=/eval/src:/app/src', '-e', 'OMP_NUM_THREADS=4', '-e', 'MKL_NUM_THREADS=4',
     'rag', 'python', '/eval/tests/evaluate_rag.py')
-docker compose @evalArgs
-docker compose @evalArgs --generation | Set-Content -Encoding utf8 rag-eval.json
+docker compose @evalArgs --case U05 --case L01
 ```
 
-Для проверки связанных документов добавь `--case U05 --case L01`. Поиск измеряется по Hit Rate@5, Recall@5, Precision@5 и MRR@5. Precision считается относительно размеченных чанков и числа возвращённых результатов. Отдельно отчёт показывает Recall после поиска поправок и наличие приказа в результатах U05 и L01.
+Для всего набора выполните `docker compose @evalArgs`. Отчёт показывает долю вопросов с попаданием, полноту, точность и обратный ранг первого верного фрагмента в первой пятёрке.
 
-С флагом `--generation` Qwen отвечает дважды: по результатам поиска на фикстуре и по эталонным фрагментам. DeepSeek оценивает точность ответа (Answer Accuracy) и его подтверждаемость переданным контекстом (Faithfulness). Генератор и оценщик в pytest замоканы. Отчёт содержит ответы, оценки и медианы времени. Для замера генерации без параллельных запросов используй `--jobs 1`.
+> [!NOTE]
+> Флаг `--generation` включает внешние вызовы моделей для генерации и оценки ответов по найденным и эталонным фрагментам. Для последовательного запуска добавьте `--jobs 1`.

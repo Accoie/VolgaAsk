@@ -1,14 +1,41 @@
-# TemplateManagement
+# <img src="../Frontend/src/assets/favicon.png" width="32" alt=""> TemplateManagement
 
-Сервис ведёт каталог бланков МФЦ Волгатеха и управляет шаблонами от импорта до публикации. Он принимает DOCX и PDF, хранит исходники, готовит редактируемую копию, управляет компонентами и выдаёт DOCX для предпросмотра в браузере.
+[VolgaAsk](../../README.md) · [Запуск проекта](../../README.md#запуск)
 
-Backend направляет запросы `/api/templates` в TemplateManagement. DocumentGenerator и DocumentRecognizer обращаются к внутреннему API через клиент TemplateContracts. Поиск ранжирует опубликованные названия по косинусному расстоянию в pgvector и возвращает до пяти кандидатов. Полный опубликованный каталог доступен отдельно.
+Сервис хранит черновики шаблонов, компоненты и опубликованные версии. [Генератор](../DocumentGenerator/README.md) заполняет документы по этим версиям, а [распознавание](../DocumentRecognizer/README.md) использует их для извлечения полей.
 
-При запуске TemplateManagement подготавливает схему каталога. Вектор создаётся в транзакции публикации и обновляется при изменении названия. Векторизацию выполняет сервис `embeddings`. Для запуска вне Docker задайте `TEMPLATE_DSN`, `TEMPLATE_STORAGE_ROOT` и запустите `docker compose up -d --wait embeddings` из корня проекта. Для DocumentGenerator и DocumentRecognizer задайте `TEMPLATE_URL` с адресом TemplateManagement.
+## Как подготовить шаблон
 
-Из корня репозитория запустите сервис командой `docker compose up -d --build template-management`. Для локальной проверки установите пакет и запустите тесты.
+1. Загрузите DOCX или PDF размером до 12 МиБ либо выберите доступный документ портала. На новой установке каталог нужно наполнить.
+2. В редакторе разместите компоненты и настройте их вопросы. Для `choice` укажите допустимые ответы. Остальные типы — `string`, `integer` и `date`.
+3. При необходимости выберите **источник автозаполнения**. Компонент хранит ключ источника `profile_key`. При заполнении Backend получает значение из профиля текущего пользователя.
+4. Опубликуйте шаблон. Проверьте поиск по названию и пробное заполнение в чате.
+
+При обновлении компонента отсутствие `profile_key` сохраняет привязку, явное `null` отключает её. Источник должен подходить по типу. Для `choice` значение должно входить в список вариантов.
+
+## Версии и поиск
+
+`POST /templates/{key}/publish` проверяет ревизию. При конфликте `409` загрузите актуальную версию и повторите правки. При `422` исправьте ошибки данных. Вектор названия рассчитывается до блокировки записи и переиспользуется, пока название не изменилось. Архивация исключает шаблон из нового поиска и сохраняет опубликованные версии.
+
+| Внутренний запрос | Что возвращает |
+| --- | --- |
+| `POST /internal/search` с телом `{"query":"академический отпуск"}` | До пяти подходящих шаблонов |
+| `GET /internal/versions/{template_id}/metadata` | Состав полей без содержимого файла |
+| `GET /internal/versions/{template_id}` | Выбранную версию с файлом в Base64 |
+| `GET /internal/published` | Каталог опубликованных шаблонов для распознавания |
+| `GET /internal/published/{id}/{revision}` | Конкретную ревизию для извлечения полей |
+
+## Настройка
+
+Служба `template-management` использует PostgreSQL с pgvector (`TEMPLATE_DSN`, `PGPASSWORD`), каталог `TEMPLATE_STORAGE_ROOT` и [Embeddings](../Embeddings/README.md) по `EMBEDDINGS_URL`. Для отдельного процесса с этими параметрами выполните `python -m uvicorn template_management.api:app --port 8002` после установки зависимостей.
+
+## Проверка
+
+Выполните из корня проекта в отдельном окружении Python 3.11+.
 
 ```powershell
-python -m pip install -e ./src/llm -e ./src/TemplateContracts -e "./src/TemplateManagement[api,test]" --config-settings editable_mode=strict
+python -m pip install -e ./src/llm -e ./src/TemplateContracts -e "./src/TemplateManagement[api,test]"
 python -m pytest -q src/TemplateManagement/tests
 ```
+
+Для интеграционных тестов задайте `TEST_TEMPLATE_DATABASE_URL` на отдельную тестовую БД с pgvector.
