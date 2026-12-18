@@ -2,8 +2,8 @@ import { post, request, type Chat, type IntentChoice } from '../shared/api'
 
 export type ComposerMode = 'auto' | 'question' | 'document'
 export type MessageMode = ComposerMode | 'confirm' | 'select'
-export type SendMessage = (question: string, choice?: IntentChoice, mode?: MessageMode) => Promise<void>
-type MessageInput = { question: string; mode: MessageMode; reviseFile?: string; choice?: IntentChoice }
+export type SendMessage = (question: string, choice?: IntentChoice, mode?: MessageMode, selectedTemplateId?: string) => Promise<void>
+type MessageInput = { question: string; mode: MessageMode; reviseFile?: string; choice?: IntentChoice; selectedTemplateId?: string }
 type Progress = { answer: string; status: string }
 type StreamEvent = { type: 'token' | 'status' | 'error'; text: string } | { type: 'done'; chat: Chat }
 const interrupted = 'Соединение прервано до завершения ответа.'

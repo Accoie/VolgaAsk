@@ -10,5 +10,5 @@ public record ChatTurn(
     string? Report,
     bool AwaitingConfirmation,
     bool AwaitingIntent,
-    string[] Options,
+    ChatOption[] Options,
     ChatSource[] Sources);

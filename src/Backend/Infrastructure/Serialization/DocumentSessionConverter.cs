@@ -15,13 +15,14 @@ public sealed class DocumentSessionConverter : JsonConverter<DocumentSession>
             TemplateId = payload.TemplateId,
             Message = payload.Message ?? "",
             Options = payload.Options ?? [],
+            Candidates = payload.Candidates ?? [],
             Form = JsonSerializer.Serialize(payload.Form),
         };
     }
 
     public override void Write(Utf8JsonWriter writer, DocumentSession value, JsonSerializerOptions options)
     {
-        Payload payload = new(value.State, value.TemplateId, value.Message, value.Options)
+        Payload payload = new(value.State, value.TemplateId, value.Message, value.Options, value.Candidates)
         {
             Form = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(value.Form) ?? [],
         };
@@ -32,7 +33,8 @@ public sealed class DocumentSessionConverter : JsonConverter<DocumentSession>
         [property: JsonConverter(typeof(DialogStateConverter))] DialogState State,
         [property: JsonPropertyName("template_id")] string? TemplateId,
         string? Message,
-        string[]? Options)
+        string[]? Options,
+        TemplateCandidate[]? Candidates)
     {
         [JsonExtensionData]
         public Dictionary<string, JsonElement> Form { get; init; } = [];

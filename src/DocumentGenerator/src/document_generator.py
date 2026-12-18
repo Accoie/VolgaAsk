@@ -31,7 +31,7 @@ class DocumentGenerator:
             return self.template_repository.get_metadata(session.template_id)
         selection = self._template_selector.select_template(message, session.candidates)
         session.candidates = list(selection.candidates)
-        session.options = [entry.title for entry in session.candidates]
+        session.options.clear()
         if selection.template_id is None:
             session.message = selection.reply
             return None
@@ -83,6 +83,7 @@ class DocumentGenerator:
     def start_selected_form(
         self, session: DialogSession, template: DocumentTemplate, profile: dict[str, str | int],
     ) -> None:
+        session.candidates.clear()
         self._form_state_dispatcher.start_form(session, template, profile)
         session.message = f"{inline_code(template.title)}\n\n{session.message}"
 

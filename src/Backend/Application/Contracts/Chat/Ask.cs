@@ -4,7 +4,8 @@ public record Ask(
     string Question,
     ChatMode Mode = ChatMode.Auto,
     Guid? ReviseFile = null,
-    ChatChoice? Choice = null)
+    ChatChoice? Choice = null,
+    string? SelectedTemplateId = null)
 {
     public const int MaxQuestionLength = 4000;
 }

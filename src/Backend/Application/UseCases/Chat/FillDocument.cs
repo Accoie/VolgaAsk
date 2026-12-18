@@ -33,7 +33,7 @@ public sealed class FillDocument(IDocumentGenerator generator, IDocumentProfile 
         bool explicitSelection = input.Choice.HasValue || input.Mode == ChatMode.Document;
         string answer = explicitSelection ? context.BuildQuestionWithTopic("") : input.Question;
         DocumentMode mode = ResolveFormMode(input.Mode);
-        DocumentRequest request = new(answer, context.Draft.Document, mode);
+        DocumentRequest request = new(answer, context.Draft.Document, mode, SelectedTemplateId: input.SelectedTemplateId);
         DocumentStep step = await ProcessMessageAsync(context.Chat.Owner, request, cancellationToken);
         return BuildDocumentRoute(step);
     }

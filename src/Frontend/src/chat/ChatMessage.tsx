@@ -1,4 +1,4 @@
-import type { ChatSource, Turn } from '../shared/api'
+import type { ChatOption, ChatSource, Turn } from '../shared/api'
 import type { SendMessage } from './chatStream'
 import { DocumentCard } from './DocumentCard'
 import { MarkdownText } from './MarkdownText'
@@ -37,6 +37,16 @@ function ReplyProgress({ status, answer }: { status: string; answer: string }) {
   </div>
 }
 
+function optionLabel(option: ChatOption, index: number, options: ChatOption[]) {
+  if (!option.templateId) return option.label
+  const matching = options.filter(other => other.label === option.label)
+  if (matching.length === 1) return option.label
+  const description = option.description
+  const unique = matching.filter(other => other.description === description).length === 1
+  if (unique && description && description !== option.label) return option.label + ' · ' + description
+  return option.label + ' · Вариант ' + (index + 1)
+}
+
 function AnswerActions({ turn, busy, revising, send }: Pick<MessageProps, 'turn' | 'busy' | 'revising' | 'send'>) {
   return <>
     {turn.awaitingConfirmation && !revising &&
@@ -47,8 +57,10 @@ function AnswerActions({ turn, busy, revising, send }: Pick<MessageProps, 'turn'
       </div>}
     {!!turn.options?.length && !revising &&
       <div className="actions intent-choices" role="group" aria-label="Варианты ответа">
-        {turn.options.map(option => <button key={option} type="button" disabled={busy}
-          onClick={() => send(option, undefined, 'select')}>{option}</button>)}
+        {turn.options.map((option, index, options) => <button key={option.templateId ?? option.label} type="button" disabled={busy}
+          onClick={() => send(option.label, undefined, 'select', option.templateId)}>
+            {optionLabel(option, index, options)}
+          </button>)}
       </div>}
     {turn.awaitingIntent &&
       <div className="actions intent-choices" role="group" aria-label="Уточнение сценария">

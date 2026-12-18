@@ -98,7 +98,7 @@ async function startChat({ history, replies, chatList, setChanging }: SendContex
 
 function createMessageSender(context: SendContext): SendMessage {
   const { busy, history, composer, replies, chatList, setError } = context
-  return async (question, choice, mode = composer.mode) => {
+  return async (question, choice, mode = composer.mode, selectedTemplateId) => {
     let chatId = history.id
     if (!question || busy || replies.active.has(chatId)) return
     const controller = new AbortController()
@@ -109,7 +109,7 @@ function createMessageSender(context: SendContext): SendMessage {
       if (controller.signal.aborted) return
       replies.active.set(chatId, controller)
       replies.update(chatId, question)
-      const input = choice ? { question, mode: 'auto' as const, choice } : { question, mode, reviseFile: composer.revision?.fileId }
+      const input = choice ? { question, mode: 'auto' as const, choice } : { question, mode, selectedTemplateId, reviseFile: composer.revision?.fileId }
       const updated = await streamReply(chatId, input, controller.signal, ({ answer, status }) => {
         replies.update(chatId, question, answer, status)
       })

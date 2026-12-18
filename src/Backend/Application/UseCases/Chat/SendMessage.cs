@@ -74,6 +74,11 @@ public sealed class SendMessage(IChatProcessing processing, IChatRepository stor
 
     private static bool IsActionAllowed(Ask input, ChatDraft draft)
     {
+        if (input.SelectedTemplateId != null && input.Mode != ChatMode.Select)
+        {
+            return false;
+        }
+
         bool formAction = input.Mode is ChatMode.Select or ChatMode.Confirm;
         if (!formAction)
         {
@@ -92,6 +97,7 @@ public sealed class SendMessage(IChatProcessing processing, IChatRepository stor
             return draft.State == DialogState.AwaitingGenerationConfirmation;
         }
 
-        return draft.Options.Contains(input.Question.Trim(), StringComparer.Ordinal);
+        string label = input.Question.Trim();
+        return draft.Options.Any(option => option.TemplateId == input.SelectedTemplateId && option.Label == label);
     }
 }

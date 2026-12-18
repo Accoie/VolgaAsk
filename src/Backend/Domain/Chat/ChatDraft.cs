@@ -13,19 +13,33 @@ public record ChatDraft(
 
     public string Message => Document?.Message ?? "";
 
-    public string[] Options
+    public ChatOption[] Options
     {
         get
         {
-            bool awaitingChoice = State is DialogState.CollectingData or DialogState.AwaitingDocument;
-            if (!CanAnswerForm || !awaitingChoice)
+            if (!CanAnswerForm || Document is null)
             {
                 return [];
             }
 
-            return Document?.Options ?? [];
+            if (State == DialogState.AwaitingDocument)
+            {
+                return Document.Candidates.Select(ToTemplateOption).ToArray();
+            }
+
+            if (State == DialogState.CollectingData)
+            {
+                return Document.Options.Select(label => new ChatOption(label)).ToArray();
+            }
+
+            return [];
         }
     }
 
     public bool IsEmpty => Document is null && RoutingQuestion.Length == 0;
+
+    private static ChatOption ToTemplateOption(TemplateCandidate candidate)
+    {
+        return new ChatOption(candidate.Title, candidate.Id, candidate.Description);
+    }
 }

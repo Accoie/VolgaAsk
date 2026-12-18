@@ -29,6 +29,8 @@ def message(request: Message):
     session = request.session if request.mode != MessageMode.START else None
     session = session or DialogSession()
     validate_action(request, session)
+    if request.selected_template_id:
+        session.template_id = request.selected_template_id
     needs_profile_keys = session.state == DialogState.AWAITING_DOCUMENT and request.profile is None
     if needs_profile_keys:
         return prepare_form(session, request.question)
@@ -40,6 +42,14 @@ def message(request: Message):
 
 
 def validate_action(request: Message, session: DialogSession) -> None:
+    if request.selected_template_id is not None:
+        allowed = request.mode == MessageMode.SELECT and session.state == DialogState.AWAITING_DOCUMENT
+        if not allowed or not any(item.id == request.selected_template_id and item.title == request.question
+                                  for item in session.candidates):
+            raise HTTPException(409, "Выбранный шаблон больше не доступен.")
+        return
+    if request.mode == MessageMode.SELECT and session.state == DialogState.AWAITING_DOCUMENT:
+        raise HTTPException(409, "Выберите предложенную редакцию шаблона.")
     if request.mode == MessageMode.SELECT and request.question not in session.options:
         raise HTTPException(409, "Вариант больше не доступен.")
     if request.mode == MessageMode.CONFIRM and session.state != DialogState.AWAITING_GENERATION_CONFIRMATION:

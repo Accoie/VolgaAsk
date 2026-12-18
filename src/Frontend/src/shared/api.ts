@@ -7,9 +7,10 @@ export type Role = 'Student' | 'Employee' | 'Admin'
 export type Account = { id: string; login: string; name: string; initials: string; role: Role; isActive: boolean }
 export type Chat = { id: string; title: string; updatedAt: string }
 export type FieldType = 'string' | 'integer' | 'date' | 'choice'
+export type ChatOption = { label: string; templateId?: string; description?: string }
 export type ChatSource = { documentId?: string | null; title: string; pages: number[] }
 export type Turn = { id?: number; question: string; answer: string; fileId?: string; documentTitle?: string;
-  sources?: ChatSource[]; report?: string; awaitingConfirmation?: boolean; awaitingIntent?: boolean; options?: string[] }
+  sources?: ChatSource[]; report?: string; awaitingConfirmation?: boolean; awaitingIntent?: boolean; options?: ChatOption[] }
 export type IntentChoice = 'document' | 'question'
 export const roles: Record<Role, string> = { Student: 'Студент', Employee: 'Сотрудник', Admin: 'Администратор' }
 

@@ -169,6 +169,29 @@ def test_unverified_number_cannot_reach_docx(client, catalog, model, text, quote
     assert result["state"] == "COLLECTING_DATA"
 
 
+def test_identical_titles_use_exact_selected_revision(client, catalog, model):
+    first = catalog.search.return_value[0]
+    second = first.model_copy(update={"id": "second", "description": "Для фонда"})
+    catalog.search.return_value.append(second)
+    model.request_json.return_value = dict(
+        template_id=None, candidates=["form__v2", "second__v2"], reply="Выберите справку",
+    )
+    offered = send(client, "Какие справки есть?", mode="start")
+    catalog.get_metadata.return_value = DocumentTemplate(
+        **second.published_choice().model_dump(), fields=[TemplateField(key="reason", type=FieldType.STRING)]
+    )
+
+    result = send(client, "Справка", mode="select", session=offered["session"], selectedTemplateId="second__v2")
+
+    assert result["session"]["template_id"] == "second__v2"
+    assert result["session"]["candidates"] == []
+    catalog.get_metadata.assert_called_once_with("second__v2")
+    model.request_json.assert_called_once()
+    stale = client.post("/message", json=dict(question="Справка", mode="select",
+                                              session=offered["session"], selectedTemplateId="second__v3"))
+    assert stale.status_code == 409
+
+
 @pytest.mark.parametrize(("value", "accepted"), [("2027-03-01", True), ("2027-03-02", False)])
 def test_generator_checks_normalized_date_before_rendering(client, catalog, model, value, accepted):
     publish(catalog, TemplateField(key="date", type=FieldType.DATE))
