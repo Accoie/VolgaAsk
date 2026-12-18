@@ -19,6 +19,7 @@
 | `src/IntentRouter/` | Определение намерения по реплике, истории и этапу диалога |
 | `src/RagService/` | Поиск по базе знаний и генерация ответов |
 | `src/DocumentIndexer/` | Обработка, проверка и индексация PDF |
+| `src/KnowledgeDatabase/` | Подключение RAG и индексатора к PostgreSQL. Для запуска без Docker установите `pip install -e ./src/KnowledgeDatabase` и задайте `DATABASE_URL` |
 | `src/DocumentActualizer/` | Обновление каталога нормативных PDF |
 | [`src/Embeddings/`](src/Embeddings/README.md) | Общий сервис векторизации запросов, документов и шаблонов |
 | `src/TemplateManagement/` | Каталог МФЦ, импорт бланков, редактор, компоненты и публикация шаблонов |

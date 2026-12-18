@@ -2,7 +2,8 @@ import os
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, text
+from knowledge_database import create_db_engine
+from sqlalchemy import text
 
 from database.search import PostgresSearch
 
@@ -12,7 +13,7 @@ def test_search_hides_deleting_documents_before_index_cleanup():
     database_url = os.getenv("TEST_KB_DATABASE_URL")
     if not database_url:
         pytest.skip("Set TEST_KB_DATABASE_URL for PostgreSQL integration tests.")
-    engine = create_engine(database_url)
+    engine = create_db_engine(database_url)
     deleting, visible = uuid4(), uuid4()
     vector = [1.0] * 768
     try:

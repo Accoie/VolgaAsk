@@ -18,6 +18,7 @@ COPY pyproject.toml .
 RUN --mount=type=cache,target=/root/.cache/uv uv pip install --system -r pyproject.toml
 COPY src ./src
 COPY --from=llm /src /app/src/llm
+COPY --from=knowledge_database /knowledge_database.py /app/src/
 CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000"]
 
 FROM torch-base AS indexer
@@ -31,4 +32,5 @@ COPY pyproject.toml .
 RUN --mount=type=cache,target=/root/.cache/uv uv pip install --system -r pyproject.toml
 COPY src ./src
 COPY --from=llm /src /worker/src/llm
+COPY --from=knowledge_database /knowledge_database.py /worker/src/
 CMD ["python","/worker/src/main.py"]

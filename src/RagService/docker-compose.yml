@@ -53,6 +53,7 @@ services:
       target: rag
       additional_contexts:
         llm: ../llm
+        knowledge_database: ../KnowledgeDatabase
     environment:
       EMBEDDINGS_URL: http://embeddings:8000
       DATABASE_URL: postgresql+psycopg://rag_service@pgvector:5432/rag_service

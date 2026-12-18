@@ -9,7 +9,7 @@ from aio_pika import connect_robust
 from sqlalchemy.orm import sessionmaker
 
 from consumer import Consumer
-from database.connection import create_db_engine
+from knowledge_database import create_db_engine
 from database.schema import initialize_schema
 from indexer import DocumentIndexer
 

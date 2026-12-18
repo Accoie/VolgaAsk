@@ -6,7 +6,7 @@ from llm.volgatech import VolgatechProvider
 
 from configs.config import ModelsConfig
 from database.search import PostgresSearch
-from database.session import create_db_engine
+from knowledge_database import create_db_engine
 from processing.retriever import Retriever
 from processing.generator import Generator
 

@@ -2,6 +2,7 @@ import os
 from uuid import uuid4
 
 import pytest
+from knowledge_database import create_db_engine
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -16,7 +17,7 @@ def database(tmp_path, monkeypatch):
     if not database_url:
         pytest.skip("Set TEST_KB_DATABASE_URL for PostgreSQL integration tests.")
     schema = f"processing_test_{uuid4().hex}"
-    admin = create_engine(database_url)
+    admin = create_db_engine(database_url)
     with admin.begin() as connection:
         connection.exec_driver_sql("CREATE EXTENSION IF NOT EXISTS vector")
         connection.exec_driver_sql(f"CREATE SCHEMA {schema}")

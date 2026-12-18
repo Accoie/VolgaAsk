@@ -6,6 +6,7 @@ services:
       target: indexer
       additional_contexts:
         llm: ../llm
+        knowledge_database: ../KnowledgeDatabase
     image: volgaask-document-indexer
     environment: &kb_environment
       KB_ROOT: /storage/kb
