@@ -183,11 +183,11 @@ def test_extracts_only_choices_listed_in_template():
     reply = {"items": [
         {"key": "delivery", "value": "Курьер", "evidence": "Доставка курьером"},
         {"key": "delivery", "value": True, "evidence": "Да"},
-        {"key": "delivery", "value": "Самовывоз", "evidence": "Заберу сам"},
+        {"key": "delivery", "value": "Самовывоз", "evidence": "Выбран самовывоз"},
     ]}
 
     # Act
-    values, sources = extract_verified_values(reply, fields, "Доставка курьером\nДа\nЗаберу сам")
+    values, sources = extract_verified_values(reply, fields, "Доставка курьером\nДа\nВыбран самовывоз")
 
     # Assert
     assert values == {"delivery": "Самовывоз"}
@@ -255,3 +255,39 @@ def test_save_rejects_extra_components(fields):
     # Act & Assert
     with pytest.raises(ValueError, match="отсутствующие"):
         validate_fields(fields, document)
+
+
+@pytest.mark.parametrize(("proposed", "quote", "source"), [
+    ("очная", "заочная", "заочная"),
+    ("заочная", "очно-заочная", "очно-заочная"),
+    ("очная", "очная или заочная", "очная или заочная"),
+    ("заочная", "заочная", "Форма: очно-заочная"),
+])
+def test_ambiguous_or_clipped_choice_is_left_for_manual_entry(proposed, quote, source):
+    field = TemplateField(key="form", type=FieldType.CHOICE, options=["очная", "очно-заочная", "заочная"])
+    reply = {"items": [{"key": field.key, "value": proposed, "evidence": quote}]}
+
+    values, sources = extract_verified_values(reply, [field], source)
+
+    assert values == {}
+    assert sources == {}
+
+
+@pytest.mark.parametrize("unavailable", ["catalog", "candidates", "model"])
+def test_failed_selection_preserves_original_text_for_employee(monkeypatch, template, unavailable):
+    model = Mock()
+    if unavailable == "catalog":
+        monkeypatch.setattr(document_recognizer, "published_templates", lambda: [])
+    elif unavailable == "candidates":
+        document_recognizer.CatalogClient.search.return_value = []
+    else:
+        model.request_json.side_effect = VolgatechError("Сервис временно недоступен")
+
+    result = DocumentRecognizer(model).recognize("Группа Г-11".encode(), "text/plain")
+
+    assert result.extracted is None
+    assert result.notice
+    assert [block.text for block in result.blocks] == ["Группа Г-11"]
+    assert result.templates == ([] if unavailable == "catalog" else [template])
+    if unavailable != "model":
+        model.request_json.assert_not_called()

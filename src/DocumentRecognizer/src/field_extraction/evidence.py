@@ -1,32 +1,25 @@
-import re
 from bisect import bisect_right
+from collections.abc import Iterator
 
 from pydantic import ValidationError
 
+from template_contracts.literal_text import literal_spans, matches_single_choice
 from template_contracts.template_models import FieldType, TemplateField
 
 from ..schemas import FieldEvidence, Value
 
-INTEGER_IN_EVIDENCE = re.compile(r"(?<!\w)-?\d+(?!\w)")
 
-
-def extract_verified_values(reply: dict, fields: list[TemplateField], text: str) -> tuple[dict[str, Value], dict[str, list[int]]]:
+def extract_verified_values(
+    reply: dict, fields: list[TemplateField], text: str,
+) -> tuple[dict[str, Value], dict[str, list[int]]]:
     """Отбрасывает неизвестные поля, неподтверждённые цитаты и неоднозначные значения."""
     items = reply.get("items")
     if not isinstance(items, list):
         return {}, {}
-    by_key = {field.key: field for field in fields}
     source_text, line_starts, line_numbers = index_ocr_lines(text)
-    values = {}
-    source_lines = {}
-    for item in items:
-        try:
-            proposal = FieldEvidence.model_validate(item)
-        except ValidationError:
-            continue
-        field = by_key.get(proposal.key)
-        if field is None or not value_matches_evidence(proposal, field, source_text):
-            continue
+    values: dict[str, Value] = {}
+    source_lines: dict[str, list[int]] = {}
+    for proposal in verified_proposals(items, fields, source_text):
         key = proposal.key
         has_conflicting_value = key in values and (
             type(values[key]) is not type(proposal.value) or values[key] != proposal.value
@@ -42,6 +35,20 @@ def extract_verified_values(reply: dict, fields: list[TemplateField], text: str)
             last = bisect_right(line_starts, end - 1)
             source_lines[key] = line_numbers[first:last]
     return values, source_lines
+
+
+def verified_proposals(
+    items: list[object], fields: list[TemplateField], source_text: str,
+) -> Iterator[FieldEvidence]:
+    fields_by_key = {field.key: field for field in fields}
+    for item in items:
+        try:
+            proposal = FieldEvidence.model_validate(item)
+        except ValidationError:
+            continue
+        field = fields_by_key.get(proposal.key)
+        if field is not None and value_matches_evidence(proposal, field, source_text):
+            yield proposal
 
 
 def index_ocr_lines(text: str) -> tuple[str, list[int], list[int]]:
@@ -78,10 +85,28 @@ def value_matches_evidence(proposal: FieldEvidence, field: TemplateField, text: 
         return False
     value = proposal.value
     if field.type == FieldType.CHOICE:
-        return value in field.options
+        if not matches_single_choice(value, evidence, field.options):
+            return False
+        return has_complete_choice_quote(text, evidence, field.options)
     if type(value) is int:
-        return str(value) in INTEGER_IN_EVIDENCE.findall(evidence)
+        return any(start == 0 or evidence[start - 1] != "-" for start, _ in literal_spans(evidence, str(value)))
     if isinstance(value, str):
         quoted_value = " ".join(value.split())
         return bool(quoted_value) and quoted_value in evidence
+    return True
+
+
+def has_complete_choice_quote(text: str, quote: str, options: list[str]) -> bool:
+    """Не принимает вырезанную часть более длинного варианта из исходной строки."""
+    folded_text = text.casefold()
+    spans = list(literal_spans(folded_text, quote.casefold()))
+    if len(spans) != 1:
+        return False
+    start, end = spans[0]
+    for option in options:
+        normalized = " ".join(option.split()).casefold()
+        for left, right in literal_spans(folded_text, normalized):
+            overlaps = left < end and start < right
+            if overlaps and (left < start or right > end):
+                return False
     return True
