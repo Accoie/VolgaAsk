@@ -11,7 +11,6 @@ from schemas import PDF_READABILITY_RESPONSE_SCHEMA, READABILITY_GARBLED, READAB
 from settings import ModelsConfig
 
 MAX_PDF_PAGES = 2_000
-EMBEDDING_BATCH_SIZE = 32
 
 
 class DocumentError(StrEnum):
@@ -57,12 +56,8 @@ def process_pdf(path: Path) -> tuple[list[dict], bool]:
 
 
 def embed_chunks(chunks: list[dict], embedder: Embedder) -> list[dict]:
-    embedded_chunks = []
-    for offset in range(0, len(chunks), EMBEDDING_BATCH_SIZE):
-        batch = chunks[offset:offset + EMBEDDING_BATCH_SIZE]
-        vectors = embedder.embed_batch([chunk["text"] for chunk in batch])
-        embedded_chunks.extend({**chunk, "embedding": vector} for chunk, vector in zip(batch, vectors, strict=True))
-    return embedded_chunks
+    vectors = embedder.embed_batch([chunk["text"] for chunk in chunks])
+    return [{**chunk, "embedding": vector} for chunk, vector in zip(chunks, vectors, strict=True)]
 
 
 def validate_pdf(path: Path) -> None:

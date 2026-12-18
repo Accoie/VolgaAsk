@@ -52,3 +52,19 @@ def test_client_rejects_invalid_vectors(monkeypatch, vectors):
 
     with pytest.raises(ValueError):
         embeddings.Embedder().embed_text("Отпуск")
+
+
+def test_client_splits_large_batches_preserving_order(monkeypatch):
+    texts = [str(i) for i in range(api.MAX_BATCH_SIZE + 1)]
+    batches = []
+
+    def respond(url, *, json, **kwargs):
+        batch = json["texts"]
+        batches.append(batch)
+        return Mock(json=lambda: [[float(text)] * embeddings.EMBEDDING_DIMENSIONS for text in batch])
+
+    monkeypatch.setattr(embeddings.httpx, "post", respond)
+    vectors = embeddings.Embedder().embed_batch(texts)
+
+    assert batches == [texts[:-1], texts[-1:]]
+    assert [int(vector[0]) for vector in vectors] == list(range(len(texts)))

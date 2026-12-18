@@ -6,6 +6,7 @@ from threading import Lock
 from typing import TYPE_CHECKING, Literal
 
 from fastapi import FastAPI
+from llm.embeddings import MAX_BATCH_SIZE
 from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
@@ -13,7 +14,6 @@ if TYPE_CHECKING:
 
 MODEL_NAME = "deepvk/USER2-base"
 MODEL_PATH = Path("/models") / MODEL_NAME.replace("/", "--")
-MAX_BATCH_SIZE = 32
 inference_lock = Lock()
 
 

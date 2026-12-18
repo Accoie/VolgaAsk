@@ -7,6 +7,7 @@ FROM torch-base AS embeddings
 WORKDIR /app
 COPY pyproject.toml .
 RUN --mount=type=cache,target=/root/.cache/uv uv pip install --system -r pyproject.toml
+COPY --from=llm /src/embeddings.py /app/llm/embeddings.py
 COPY src ./src
 CMD ["uvicorn", "src.api:app", "--host", "0.0.0.0", "--port", "8000"]
 

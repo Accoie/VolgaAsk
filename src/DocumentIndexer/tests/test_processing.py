@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock, Mock, call
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from docling.datamodel.base_models import DoclingComponentType, ErrorItem, FailureCategory
@@ -166,15 +166,14 @@ def test_pipeline_rejects_an_empty_chunk_list(tmp_path, monkeypatch, pipeline_mo
     embedder.embed_batch.assert_not_called()
 
 
-def test_embedding_batches_keep_vectors_with_their_original_pages(monkeypatch):
-    monkeypatch.setattr(pipeline_module, "EMBEDDING_BATCH_SIZE", 2)
+def test_embedding_keeps_vectors_with_their_original_pages():
     chunks = [{"text": text, "page_numbers": [page]} for page, text in enumerate(["А", "Б", "В"], 1)]
     embedder = Mock()
-    embedder.embed_batch.side_effect = [[[0.1], [0.2]], [[0.3]]]
+    embedder.embed_batch.return_value = [[0.1], [0.2], [0.3]]
 
     embedded = pipeline_module.embed_chunks(chunks, embedder)
 
-    assert embedder.embed_batch.call_args_list == [call(["А", "Б"]), call(["В"])]
+    embedder.embed_batch.assert_called_once_with(["А", "Б", "В"])
     assert [(chunk["page_numbers"], chunk["embedding"]) for chunk in embedded] == [
         ([1], [0.1]), ([2], [0.2]), ([3], [0.3]),
     ]

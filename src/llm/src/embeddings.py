@@ -5,6 +5,7 @@ import os
 
 import httpx
 
+MAX_BATCH_SIZE = 32
 EMBEDDING_DIMENSIONS = 768
 TIMEOUT_SECONDS = 120
 QUERY_PROMPT = "search_query"
@@ -20,7 +21,11 @@ class Embedder:
 
     def embed_batch(self, texts: list[str]) -> list[list[float]]:
         """Векторизует документы в порядке входного списка."""
-        return self._encode(texts, DOCUMENT_PROMPT)
+        vectors = []
+        for offset in range(0, len(texts), MAX_BATCH_SIZE):
+            batch = texts[offset:offset + MAX_BATCH_SIZE]
+            vectors.extend(self._encode(batch, DOCUMENT_PROMPT))
+        return vectors
 
     @staticmethod
     def _encode(texts: list[str], prompt: str) -> list[list[float]]:
