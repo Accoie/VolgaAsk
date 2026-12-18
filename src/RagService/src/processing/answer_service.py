@@ -4,7 +4,7 @@ import json
 from typing import Annotated
 
 from llm.conversation import HistoryEntry, QuestionKind
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from .citations import extract_citations, reference
 from .generator import Generator
@@ -22,6 +22,14 @@ class Question(BaseModel):
     kind: QuestionKind = QuestionKind.NEW
     history: list[HistoryEntry] = Field(default_factory=list)
     sources: list[Source] = Field(default_factory=list)
+
+
+    @model_validator(mode="after")
+    def default_search_query(self):
+        """Прямые клиенты /chat могут передать только вопрос."""
+        if not self.search_query:
+            self.search_query = self.question
+        return self
 
 
 class AnswerService:
@@ -59,7 +67,7 @@ class AnswerService:
     async def find_passages(self, request: Question) -> list[Passage]:
         """Ограничивает одновременную работу модели поиска."""
         async with self.model_lock:
-            return await asyncio.to_thread(self.search.passages, request.search_query or request.question)
+            return await asyncio.to_thread(self.search.passages, request.search_query)
 
 
 def conversation_instruction(request: Question) -> str:

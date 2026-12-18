@@ -49,11 +49,9 @@ public sealed class RouteMessage(IIntentClassifier classifier, FillDocument docu
 
     private static ChatRoute PlanQuestion(RoutingContext context, IntentDecision decision)
     {
-        string query = context.BuildQuestionWithTopic(decision.Topic);
         ChatDraft draft = context.Draft;
-        string question = draft.RoutingQuestion.Length > 0 ? query : context.Input.Question;
-        string search = decision.SearchQuery.Length > 0 ? decision.SearchQuery : query;
-        QuestionPlan plan = new(question, decision.Kind, search);
+        string question = draft.RoutingQuestion.Length > 0 ? decision.SearchQuery : context.Input.Question;
+        QuestionPlan plan = new(question, decision.Kind, decision.SearchQuery);
         ChatDraft next = draft with { RoutingQuestion = "", Paused = draft.Document != null };
         return new ChatRoute(next, Question: plan);
     }

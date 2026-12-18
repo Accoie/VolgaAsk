@@ -24,7 +24,7 @@ def test_information_request_returns_only_intent_and_context():
 
     # Assert
     assert response.status_code == 200
-    assert response.json() == {"action": "question", "topic": "", "kind": "new_question", "search_query": "", "reply": ""}
+    assert response.json() == {"action": "question", "topic": "", "kind": "new_question", "search_query": "Как оформить материальную помощь?", "reply": ""}
     predict.assert_called_once()
     context = json.loads(predict.call_args.args[1])
     assert context["история"][-1]["answer"] == "Укажите группу."

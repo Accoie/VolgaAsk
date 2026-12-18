@@ -82,7 +82,7 @@ def test_unrelated_rewrite_is_ignored(kind):
     predict = Mock(return_value={"action": "question", "kind": kind, "search_query": "Поступление"})
     decision = classify_intent(request, predict)
     assert decision.kind == kind
-    assert decision.search_query == ""
+    assert decision.search_query == (request.question if kind == "new_question" else "")
 
 
 @pytest.mark.parametrize("kind", ["follow_up", "verification"])
@@ -103,10 +103,10 @@ def test_rewrite_requires_previous_turn():
 
 
 @pytest.mark.parametrize(("remaining", "prefix"), [(0, ""), (1, ""), (8, "Стипенд ")])
-def test_followup_truncates_only_the_latest_context_and_keeps_user_limits(remaining, prefix):
+def test_followup_keeps_the_start_of_the_topic_and_respects_user_limits(remaining, prefix):
     suffix = "Не менее 85, но меньше 90?"
     question = "А" * (MAX_QUESTION_CHARS - remaining - len(suffix)) + suffix
-    history = [dict(question="Другая тема", answer=""), dict(question="Стипендия", answer="")]
+    history = [dict(question="Стипендия", answer=""), dict(question="А на первом курсе?", answer="")]
     request = IntentRequest(question=question, history=history)
     predict = Mock(return_value={"action": "question", "kind": "follow_up", "search_query": "Больше 90"})
 
@@ -122,4 +122,21 @@ def test_explicit_question_survives_classifier_timeout_without_changing_document
 
     assert decision.action == "question"
     assert decision.kind == "new_question"
-    assert not decision.search_query
+    assert decision.search_query == request.question
+
+
+@pytest.mark.parametrize("kind", ["follow_up", "verification"])
+def test_followup_retains_root_topic_and_latest_constraint(kind):
+    history = [
+        dict(question="Как получить стипендию?", answer="Зависит от успеваемости."),
+        dict(question="А на первом курсе?", answer="Есть условия."),
+    ]
+    request = IntentRequest(question="А в магистратуре?", history=history)
+    predict = Mock(return_value=dict(action="question", kind=kind, topic="стипендию"))
+    query = classify_intent(request, predict).search_query
+    assert query == "Как получить стипендию? А на первом курсе? А в магистратуре?"
+
+
+def test_clarification_button_searches_original_question():
+    request = IntentRequest(question="Получить ответ", choice="question", routing_question="Справка об обучении")
+    assert classify_intent(request, Mock()).search_query == request.routing_question

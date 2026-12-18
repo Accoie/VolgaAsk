@@ -79,6 +79,8 @@ def classify_intent(request: IntentRequest, predict: Predictor) -> IntentDecisio
     selected_mode = ChatMode(request.choice) if request.choice else request.mode
     explicit_action = resolve_explicit_action(request, selected_mode)
     if explicit_action is not None:
+        if explicit_action == IntentAction.QUESTION:
+            return IntentDecision(action=explicit_action, search_query=clarified_question(request))
         return IntentDecision(action=explicit_action)
 
     question_only = selected_mode == ChatMode.QUESTION
@@ -88,7 +90,7 @@ def classify_intent(request: IntentRequest, predict: Predictor) -> IntentDecisio
         return validate_prediction(prediction, request, actions)
     except VolgatechError:
         if question_only:
-            return IntentDecision(action=IntentAction.QUESTION)
+            return IntentDecision(action=IntentAction.QUESTION, search_query=clarified_question(request))
         raise
 
 
@@ -149,28 +151,51 @@ def parse_decision(result: dict, request: IntentRequest) -> IntentDecision:
     kind = QuestionKind.NEW
     if action == IntentAction.QUESTION and result.get("kind") in list(QuestionKind):
         kind = QuestionKind(result["kind"])
-    query = build_search_query(request, kind)
     topic = result.get("topic")
     if action not in (IntentAction.QUESTION, IntentAction.DOCUMENT) or not isinstance(topic, str):
         topic = ""
     if not any(topic in turn.question or topic in turn.answer for turn in request.history):
         topic = ""
+    topic = topic[:TOPIC_MAX_CHARS]
+    query = build_search_query(request, kind, topic) if action == IntentAction.QUESTION else ""
     reply = result.get("reply")
     return IntentDecision(
-        action=action, topic=topic[:TOPIC_MAX_CHARS], kind=kind, search_query=query,
+        action=action, topic=topic, kind=kind, search_query=query,
         reply=reply.strip() if isinstance(reply, str) else "",
     )
 
 
-def build_search_query(request: IntentRequest, kind: QuestionKind) -> str:
-    """Сохраняет уточнение дословно и ограничивает длину только предыдущей реплики."""
+def clarified_question(request: IntentRequest) -> str:
+    """При выборе кнопкой восстанавливает исходное обращение без подписи кнопки."""
+    if request.choice and request.routing_question:
+        return request.routing_question
+    return prepend_context(request.question, [request.routing_question])
+
+
+def prepend_context(question: str, parts: list[str]) -> str:
+    """Ограничивает только контекст, сохраняя текущую реплику целиком."""
+    context = ""
+    for part in parts:
+        if not part or part.casefold() in (context + " " + question).casefold():
+            continue
+        context = f"{context} {part}".strip()
+    available = MAX_QUESTION_CHARS - len(question) - 1
+    if not context or available <= 0:
+        return question
+    return f"{context[:available]} {question}"
+
+
+def build_search_query(request: IntentRequest, kind: QuestionKind, topic: str) -> str:
+    if request.routing_question:
+        return clarified_question(request)
+    if kind == QuestionKind.NEW:
+        return prepend_context(request.question, [topic])
     if kind not in (QuestionKind.FOLLOW_UP, QuestionKind.VERIFICATION) or not request.history:
         return ""
-    available = MAX_QUESTION_CHARS - len(request.question) - 1
-    if available <= 0:
-        return request.question
-    context = request.history[-1].question[:available]
-    return f"{context} {request.question}".strip()
+    questions = [entry.question for entry in request.history]
+    if topic and not any(topic.casefold() in text.casefold() for text in questions):
+        questions.insert(0, topic)
+    return prepend_context(request.question, questions)
 
 
 def available_actions(request: IntentRequest) -> list[IntentAction]:
