@@ -4,6 +4,7 @@ from threading import Lock
 from zlib import error as CompressionError
 
 import pypdfium2 as pdfium
+from pypdfium2.raw import FPDF_PAGEOBJ_IMAGE
 from template_contracts.docx_parts import read_parts
 
 from .ocr.line_recognition import recognize_image
@@ -15,6 +16,8 @@ WORD_BREAKS = {WORD + "tab": "\t", WORD + "br": "\n", WORD + "cr": "\n"}
 MAX_PDF_PAGES = 20
 MAX_PAGE_SIDE_PX = 2400
 PDF_SCALE = 2.5
+MIN_SCAN_AREA_FRACTION = 0.25
+MIN_TEXT_LAYER_LETTERS = 80
 # PDFium не поддерживает одновременные вызовы из нескольких потоков.
 _pdf_lock = Lock()
 
@@ -92,11 +95,28 @@ def _page_text(page: pdfium.PdfPage) -> str:
         if layer.count_chars() > MAX_TEXT_LENGTH:
             raise ValueError(f"В заявлении должно быть не более {MAX_TEXT_LENGTH} символов.")
         text = layer.get_text_bounded()
-    if text.strip():
-        return text
     size = page.get_size()
     if not all(isfinite(side) and side > 0 for side in size):
         raise ValueError("Некорректный размер страницы PDF.")
+    if text.strip() and not _needs_page_ocr(page, size, text):
+        return text
     scale = min(PDF_SCALE, MAX_PAGE_SIDE_PX / max(size))
     with closing(page.render(scale=scale)) as bitmap, bitmap.to_pil().convert("RGB") as image:
-        return "\n".join(block.text for block in recognize_image(image))
+        recognized = [block.text for block in recognize_image(image)]
+    lines = text.splitlines()
+    known = {" ".join(line.casefold().split()) for line in lines}
+    lines.extend(line for line in recognized if " ".join(line.casefold().split()) not in known)
+    return "\n".join(lines)
+
+
+def _needs_page_ocr(page: pdfium.PdfPage, size: tuple[float, float], text: str) -> bool:
+    """Распознаёт скан, даже если на странице есть номер или короткий колонтитул."""
+    letters = sum(char.isalpha() for char in text)
+    if letters >= MIN_TEXT_LAYER_LETTERS:
+        return False
+    scan_area = size[0] * size[1] * MIN_SCAN_AREA_FRACTION
+    for image in page.get_objects(filter=[FPDF_PAGEOBJ_IMAGE]):
+        left, bottom, right, top = image.get_bounds()
+        if not letters or (right - left) * (top - bottom) >= scan_area:
+            return True
+    return False

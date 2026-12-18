@@ -302,3 +302,24 @@ def test_cut_number_is_not_a_valid_ocr_quote(fields, text):
 def test_partial_word_is_not_text_evidence(fields):
     reply = {"items": [dict(key="comment", value="Иван", evidence="Иванов")]}
     assert extract_verified_values(reply, fields, "Иванов") == ({}, {})
+
+
+@pytest.mark.parametrize("stage", ["catalog", "search", "fields"])
+def test_catalog_failure_preserves_ocr_and_available_choices(monkeypatch, template, stage):
+    from template_contracts.errors import DocumentError
+
+    model = Mock()
+    model.request_json.return_value = {"template_id": template.id}
+    failure = DocumentError("Каталог недоступен")
+    if stage == "search":
+        document_recognizer.CatalogClient.search.side_effect = failure
+    else:
+        method = "published_templates" if stage == "catalog" else "load_template"
+        monkeypatch.setattr(document_recognizer, method, Mock(side_effect=failure))
+
+    result = DocumentRecognizer(model).recognize("Группа ИВТ-21".encode(), "text/plain")
+
+    assert result.notice == str(failure)
+    assert result.blocks[0].text == "Группа ИВТ-21"
+    assert result.templates == ([] if stage == "catalog" else [template])
+    assert result.extracted is None

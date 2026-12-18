@@ -3,6 +3,7 @@ from unittest.mock import Mock
 from zipfile import ZipFile
 
 import pytest
+from PIL import Image
 from reportlab.pdfgen.canvas import Canvas
 
 from document_recognizer import document_text
@@ -63,3 +64,23 @@ def test_pdf_rejects_too_many_pages_before_ocr(monkeypatch):
 def test_rejects_invalid_files(media_type, content):
     with pytest.raises(ValueError):
         read_document(content, media_type)
+
+
+@pytest.mark.parametrize(("label", "width", "expected"), [
+    ("1", 150, ["1", "Заявление"]),
+    ("Header", 500, ["Header", "Заявление"]),
+    ("Header", 40, ["Header"]),
+])
+def test_pdf_uses_ocr_for_scan_but_not_small_logo(monkeypatch, label, width, expected):
+    file = BytesIO()
+    pdf = Canvas(file, pagesize=(600, 800))
+    pdf.drawInlineImage(Image.new("RGB", (50, 50)), 0, 0, width, width)
+    pdf.drawString(5, 700, label)
+    pdf.save()
+    ocr = Mock(return_value=[TextBlock(text=text, confidence=1, corners=[]) for text in (label, "Заявление")])
+    monkeypatch.setattr(document_text, "recognize_image", ocr)
+
+    blocks = read_document(file.getvalue(), "application/pdf")
+
+    assert [block.text for block in blocks] == expected
+    assert ocr.call_count == len(expected) - 1

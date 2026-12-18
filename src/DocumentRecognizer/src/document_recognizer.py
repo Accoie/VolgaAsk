@@ -2,6 +2,7 @@ from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError
 from template_contracts.template_models import TemplateField
 from template_contracts.catalog import CatalogClient
+from template_contracts.errors import DocumentError
 
 from .catalog import load_template, published_templates
 from .document_text import read_document
@@ -38,7 +39,12 @@ class DocumentRecognizer:
         text = "\n".join(block.text for block in blocks)
         if len(text) > MAX_TEXT_LENGTH:
             raise ValueError(f"В заявлении должно быть не более {MAX_TEXT_LENGTH} символов.")
-        result = RecognitionResult(templates=published_templates(), blocks=blocks, extracted=None)
+        result = RecognitionResult(templates=[], blocks=blocks, extracted=None)
+        try:
+            result.templates = published_templates()
+        except DocumentError as error:
+            result.notice = str(error)
+            return result
         if not result.templates:
             result.notice = PUBLISHED_TEMPLATE_REQUIRED
             return result
@@ -54,6 +60,8 @@ class DocumentRecognizer:
             result.extracted = self.extract(request)
         except VolgatechError:
             result.notice = MODEL_UNAVAILABLE
+        except DocumentError as error:
+            result.notice = str(error)
         return result
 
     def select_template(self, text: str) -> PublishedTemplate | None:
