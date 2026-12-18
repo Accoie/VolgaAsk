@@ -30,3 +30,8 @@ class TemplateInput(BaseModel):
     revision: int = Field(ge=0)
     edits: list[Edit] = Field(max_length=2000)
     fields: list[FieldSettings] = Field(default_factory=list, max_length=500)
+
+
+class ArchiveVersion(BaseModel):
+    template_id: str = Field(alias="templateId", min_length=1, max_length=255)
+    revision: int = Field(ge=1)

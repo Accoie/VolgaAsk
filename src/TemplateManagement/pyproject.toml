@@ -32,4 +32,4 @@ packages = ["template_management", "template_management.template_search"]
 template_management = "src"
 
 [tool.setuptools.package-data]
-template_management = ["profile_sources.sql"]
+template_management = ["profile_sources.sql", "portal.toml"]

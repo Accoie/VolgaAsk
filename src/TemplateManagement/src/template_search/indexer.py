@@ -1,8 +1,8 @@
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import ForeignKey, Text
+from sqlalchemy import ForeignKey, Text, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from ..models import Base, Form
+from ..models import Base, Form, sessions
 from llm.embeddings import EMBEDDING_DIMENSIONS, Embedder
 
 
@@ -16,16 +16,17 @@ class TemplateTitleEmbedding(Base):
 
 
 class TemplateIndexer:
-    def index_template_title(self, db: Session, template_id: str, title: str) -> None:
-        """Обновляет вектор в транзакции публикации, если название изменилось."""
-        indexed_title = db.get(TemplateTitleEmbedding, template_id)
-        if indexed_title is not None and indexed_title.title == title:
-            return
+    @staticmethod
+    def prepare_embedding(template_id: str, title: str) -> list[float] | None:
+        query = select(TemplateTitleEmbedding.title).where(TemplateTitleEmbedding.template_id == template_id)
+        with sessions()() as db:
+            indexed_title = db.scalar(query)
+        if indexed_title == title:
+            return None
+        return Embedder().embed_batch([title])[0]
 
-        embedding = Embedder().embed_batch([title])[0]
-        if indexed_title is None:
-            db.add(TemplateTitleEmbedding(template_id=template_id, title=title, embedding=embedding))
+    @staticmethod
+    def store_embedding(db: Session, template_id: str, title: str, vector: list[float] | None) -> None:
+        if vector is None:
             return
-
-        indexed_title.title = title
-        indexed_title.embedding = embedding
+        db.merge(TemplateTitleEmbedding(template_id=template_id, title=title, embedding=vector))

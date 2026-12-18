@@ -2,10 +2,9 @@
 import base64
 
 from fastapi import APIRouter, HTTPException, Body
-from sqlalchemy import select
 from template_contracts.errors import DocumentError
-from .models import Form, sessions
-from .template_repository import TemplateRepository, bindings
+from . import template_repository
+from .template_repository import TemplateRepository
 from .template_search import TemplateSearch
 
 router = APIRouter(prefix="/internal")
@@ -15,6 +14,15 @@ router = APIRouter(prefix="/internal")
 def search(query: str = Body(embed=True)):
     """Ищет опубликованные бланки в индексе."""
     return TemplateSearch().search(query)
+
+
+@router.get("/versions/{template_id}/metadata")
+def version_metadata(template_id: str):
+    """Получает только описание полей для диалога."""
+    try:
+        return TemplateRepository().get(template_id, include_content=False).model_dump()
+    except DocumentError as error:
+        raise HTTPException(404, str(error)) from error
 
 
 @router.get("/versions/{template_id}")
@@ -30,20 +38,12 @@ def version(template_id: str):
 @router.get("/published")
 def published_templates():
     """Перечисляет доступные для распознавания версии."""
-    query = select(Form.id, Form.revision, Form.title).where(
-        Form.deleted_at.is_(None), Form.revision > 0
-    ).order_by(Form.title, Form.id)
-    with sessions()() as db:
-        return db.execute(query).mappings().all()
+    return template_repository.list_published_forms()
 
 
 @router.get("/published/{template_id}/{revision}")
 def load_template(template_id: str, revision: int):
-    """Проверяет актуальность редакции перед извлечением и сохранением."""
-    with sessions().begin() as db:
-        title = db.scalar(select(Form.title).where(
-            Form.id == template_id, Form.revision == revision, Form.deleted_at.is_(None), Form.revision > 0
-        ))
-        if title is None:
-            raise HTTPException(404, "Шаблон изменился или снят с публикации.")
-        return {"title": title, "fields": [row["field"] for row in bindings(db, template_id, revision)]}
+    form = template_repository.find_published_form(template_id, revision)
+    if form is None:
+        raise HTTPException(404, "Шаблон изменился или снят с публикации.")
+    return form

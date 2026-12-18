@@ -61,7 +61,7 @@ class FormVersion(Base):
 
 
 class ProfileSource(Base):
-    """Доступное поле представления university.document_profile без персональных данных."""
+    """Доступное поле профиля без персональных данных."""
 
     __tablename__ = "form_profile_sources"
     key: Mapped[str] = mapped_column(Text, primary_key=True)

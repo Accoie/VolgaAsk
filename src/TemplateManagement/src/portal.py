@@ -1,13 +1,17 @@
 import hashlib
-import re
+import tomllib
+from pathlib import Path
 from pathlib import PurePosixPath
 from threading import Lock
 from time import monotonic
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
+
+with Path(__file__).with_name("portal.toml").open("rb") as settings:
+    PORTAL = tomllib.load(settings)
 
 PAGE = "https://news.volgatech.net/mfc_vlgtch/"
 HOSTS = {"news.volgatech.net", "www.volgatech.net", "volgatech.net"}
@@ -52,9 +56,13 @@ def download(url, limit):
     raise ValueError("Не удалось открыть ссылку МФЦ.")
 
 
-def caption(link):
+def caption(link: Tag) -> str:
     """Соединяет подпись бланка с названием услуги."""
-    title = re.sub(r"\s*(?:Форма\s*·\s*)?(?:DOCX|PDF)\s*$", "", link.get_text(" ", strip=True), flags=re.I)
+    title = link.get_text(" ", strip=True)
+    for suffix in PORTAL["caption_suffixes"]:
+        if title.casefold().endswith(suffix.casefold()):
+            title = title[:-len(suffix)].rstrip()
+            break
     section = link.find_parent("details")
     heading = section.find("summary") if section else None
     if heading:
@@ -63,7 +71,7 @@ def caption(link):
         if step and step.parent.name == "ol":
             number = len(step.find_previous_siblings("li")) + 1
             service += f" (вариант {number})"
-        return service if title.casefold() in {"", "заявление", "скачать"} else f"{service} — {title}"
+        return service if title.casefold() in PORTAL["generic_captions"] else f"{service} — {title}"
     return title or link.get("title", "")
 
 
@@ -72,12 +80,14 @@ def form_filename(url, link):
     address = urlsplit(url)
     names = [link.get("download", ""), unquote(address.path)]
     names.extend(name for values in parse_qs(address.query).values() for name in values)
-    label = link.get_text(" ", strip=True)
+    label = link.get_text(" ", strip=True).casefold()
+    words = {word.strip(".,:;()«»") for word in label.split()}
+    is_form = not words.isdisjoint(PORTAL["pdf_form_labels"])
     for name in names:
         filename = PurePosixPath(name).name
         if filename.casefold().endswith(".docx"):
             return filename
-        if filename.casefold().endswith(".pdf") and re.search(r"\b(?:форма|бланк|заявление|согласие)\b", label, re.I):
+        if filename.casefold().endswith(".pdf") and is_form:
             return filename
     return None
 

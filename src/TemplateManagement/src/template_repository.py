@@ -1,13 +1,14 @@
 import re
-from uuid import uuid4
+from dataclasses import dataclass
 
-from sqlalchemy import and_, func, select, update
+from sqlalchemy.orm import Session
+from sqlalchemy import and_, func, select, tuple_, update
 
 from .filestorage import read_file, save_file
-from .models import Binding, Component, Form, FormVersion, ProfileSource, sessions
+from .models import Binding, Component, Form, FormVersion, sessions
 from template_contracts.errors import DocumentError
 from template_contracts.template_models import DocumentTemplate, TemplateChoice
-from .template_search import TemplateIndexer
+from .component_repository import field_definition
 
 
 VERSIONED_TEMPLATE_ID = re.compile(r"([a-z][a-z0-9_]*?)__v(\d+)")
@@ -24,7 +25,7 @@ class TemplateRepository:
                                    title=title, description=description, aliases=aliases)
                     for key, revision, title, description, aliases in db.execute(query)]
 
-    def get(self, template_id):
+    def get(self, template_id: str, *, include_content: bool = True) -> DocumentTemplate:
         """Открывает версию, выбранную в начале диалога."""
         match = VERSIONED_TEMPLATE_ID.fullmatch(template_id or "")
         key, revision = (match[1], int(match[2])) if match else (template_id, 1)
@@ -35,79 +36,105 @@ class TemplateRepository:
             row = db.execute(query).mappings().one_or_none()
             if row is None:
                 raise DocumentError("Шаблон недоступен.")
-            fields = [item["field"] for item in bindings(db, key, revision)]
+            fields = [item["field"] for item in list_bindings(db, key, revision)]
         metadata = dict(row)
+        file_key = metadata.pop("file_key")
+        if not include_content:
+            return DocumentTemplate(id=template_id, fields=fields, **metadata)
         try:
-            content = read_file(metadata.pop("file_key"))
+            content = read_file(file_key)
         except OSError as error:
             raise DocumentError("Файл шаблона недоступен.") from error
         return DocumentTemplate(id=template_id, fields=fields, content=content, **metadata)
 
 
-def version(db, template_id, revision, title, content, fields):
-    """Публикует версию вместе с упорядоченными полями."""
-    TemplateIndexer().index_template_title(db, template_id, title)
-    db.add(FormVersion(template_id=template_id, revision=revision, title=title, file_key=save_file(content)))
+@dataclass(frozen=True)
+class Publication:
+    template_id: str
+    revision: int
+    title: str
+    content: bytes
+    fields: list[tuple[str, dict]]
+
+
+def save_version(db: Session, publication: Publication) -> None:
+    template_id = publication.template_id
+    revision = publication.revision
+    title = publication.title
+    db.add(FormVersion(template_id=template_id, revision=revision, title=title, file_key=save_file(publication.content)))
     db.flush()
-    for position, (key, overrides) in enumerate(fields):
+    for position, (key, overrides) in enumerate(publication.fields):
         db.add(Binding(template_id=template_id, revision=revision, component_key=key,
                        position=position, overrides=overrides))
     db.execute(update(Form).where(Form.id == template_id).values(title=title, revision=revision))
 
 
-def profile_sources(db):
-    """Возвращает только метаданные источников для редактора."""
-    query = select(ProfileSource.key, ProfileSource.label, ProfileSource.type).order_by(ProfileSource.label)
-    return db.execute(query).mappings().all()
-
-
-def components(db):
-    """Возвращает действующую библиотеку полей."""
-    query = select(Component).where(Component.deleted_at.is_(None)).order_by(
-        Component.definition["label"].astext, Component.key)
-    return {field.key: field.definition | {"profile_key": field.profile_key} for field in db.scalars(query)}
-
-
-def create_component(db, field):
-    """Создаёт независимый ключ нового поля."""
-    key = "field_" + uuid4().hex
-    definition = dict(key=key, **field)
-    db.add(Component(key=key, profile_key=definition.get("profile_key"), definition=without_source(definition)))
-    return definition
-
-
-def without_source(definition):
-    """Ключ источника хранится в отдельном столбце компонента."""
-    return {key: value for key, value in definition.items() if key != "profile_key"}
-
-
-def lock_components(db):
-    """Согласует изменение библиотеки с публикацией шаблона."""
-    db.execute(select(func.pg_advisory_xact_lock(384712982)))
-
-
-def update_component(db, key, definition):
-    """Сохраняет прежние настройки опубликованных версий."""
-    component = db.scalars(select(Component).where(Component.key == key)).one()
-    previous = component.definition | {"profile_key": component.profile_key}
-    for binding in db.scalars(select(Binding).where(Binding.component_key == key)):
-        binding.overrides = previous | binding.overrides
-    component.profile_key = definition.get("profile_key")
-    component.definition = without_source(definition)
-
-
-def remove_component(db, key):
-    """Удаляет поле, когда оно свободно во всех действующих версиях."""
-    in_use = select(Binding.template_id).join(Form, and_(
-        Form.id == Binding.template_id, Form.revision == Binding.revision
-    )).where(Binding.component_key == key, Form.deleted_at.is_(None)).exists()
-    return db.scalar(update(Component).where(Component.key == key, Component.deleted_at.is_(None),
-                                             ~in_use).values(deleted_at=func.now()).returning(Component.key))
-
-
-def bindings(db, template_id, revision):
+def list_bindings(db: Session, template_id: str, revision: int) -> list[dict]:
     """Объединяет общие настройки и переопределения версии."""
-    query = select(Binding.component_key, Component.definition, Component.profile_key, Binding.overrides).join(Component).where(
+    query = select(Component, Binding.overrides).select_from(Binding).join(Component).where(
         Binding.template_id == template_id, Binding.revision == revision).order_by(Binding.position)
-    return [{"component_key": key, "field": definition | {"profile_key": profile_key} | overrides}
-            for key, definition, profile_key, overrides in db.execute(query)]
+    return [{"component_key": component.key, "field": field_definition(component, overrides)}
+            for component, overrides in db.execute(query)]
+
+
+def archive_fields(versions: list[tuple[str, int]]) -> list[dict]:
+    """Возвращает только запрошенные редакции, в том числе снятые с публикации."""
+    query = (select(FormVersion, Component, Binding.overrides)
+             .select_from(Binding).join(FormVersion).join(Component, Binding.component_key == Component.key)
+             .where(tuple_(Binding.template_id, Binding.revision).in_(versions))
+             .order_by(Binding.template_id, Binding.revision, Binding.position))
+    with sessions()() as db:
+        fields = []
+        for version, component, overrides in db.execute(query):
+            field = field_definition(component, overrides)
+            fields.append({
+                "templateId": version.template_id, "revision": version.revision, "title": version.title,
+                "key": component.key, "caption": field.get("label") or component.key,
+                "profileKey": field.get("profile_key"),
+            })
+    return fields
+
+
+def list_forms():
+    query = select(Form.id, Form.title, Form.revision, Form.filename).where(Form.deleted_at.is_(None))
+    with sessions().begin() as db:
+        return db.execute(query.order_by(Form.title)).mappings().all()
+
+
+def archive_form(key: str) -> bool:
+    with sessions().begin() as db:
+        statement = update(Form).where(Form.id == key, Form.deleted_at.is_(None))
+        changed = db.scalar(statement.values(deleted_at=func.now(), source_url=None).returning(Form.id))
+    return changed is not None
+
+
+def find_form(db: Session, key: str, lock: bool = False) -> dict | None:
+    """Открывает опубликованный DOCX или скачанный оригинал."""
+    query = select(Form.id, Form.title, Form.revision, Form.filename,
+                   func.coalesce(FormVersion.file_key, Form.file_key).label("file_key")).outerjoin(
+        FormVersion, and_(Form.id == FormVersion.template_id, Form.revision == FormVersion.revision)
+    ).where(Form.id == key, Form.deleted_at.is_(None))
+    if lock:
+        query = query.with_for_update(of=Form)
+    row = db.execute(query).mappings().one_or_none()
+    return dict(row) if row else None
+
+
+def list_published_forms():
+    """Перечисляет доступные для распознавания версии."""
+    query = select(Form.id, Form.revision, Form.title).where(
+        Form.deleted_at.is_(None), Form.revision > 0
+    ).order_by(Form.title, Form.id)
+    with sessions()() as db:
+        return db.execute(query).mappings().all()
+
+
+def find_published_form(template_id: str, revision: int):
+    """Проверяет актуальность редакции перед извлечением и сохранением."""
+    with sessions().begin() as db:
+        title = db.scalar(select(Form.title).where(
+            Form.id == template_id, Form.revision == revision, Form.deleted_at.is_(None), Form.revision > 0
+        ))
+        if title is None:
+            return None
+        return {"title": title, "fields": [row["field"] for row in list_bindings(db, template_id, revision)]}
