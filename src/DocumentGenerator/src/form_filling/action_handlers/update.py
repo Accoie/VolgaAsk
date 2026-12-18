@@ -1,4 +1,4 @@
-import re
+from template_contracts.literal_text import literal_spans, matches_single_choice
 
 from template_contracts.template_models import DocumentTemplate, FieldType, FieldValue, TemplateField
 from ...errors import FieldError, ProviderError
@@ -8,7 +8,6 @@ from ..fields import missing_required_fields
 from ..models import DialogDecision, DialogSession, DialogState, Replacement
 
 
-LITERAL_FRAGMENT_PATTERN = r"(?<!\w){}(?!\w)"
 MAX_CHANGE_HISTORY = 20
 
 
@@ -54,6 +53,11 @@ class UpdateHandler:
         if requested_values.keys() - fields_by_key.keys():
             raise ProviderError(messages.UNVERIFIED_UPDATE)
         for key, value in decision.updates.items():
+            field = fields_by_key[key]
+            if field.type == FieldType.CHOICE:
+                if not any(matches_single_choice(value, text, field.options) for text in source_messages):
+                    raise ProviderError(messages.UNVERIFIED_UPDATE)
+                continue
             value_appears_in_source = isinstance(value, str) and cls._appears_in_source(value, source_messages)
             if value_appears_in_source:
                 continue
@@ -74,11 +78,10 @@ class UpdateHandler:
         if not cls._appears_in_source(replacement.new, source_messages):
             raise ProviderError(messages.UNVERIFIED_REPLACEMENT)
 
-        old_fragment_pattern = LITERAL_FRAGMENT_PATTERN.format(re.escape(replacement.old))
-        matches = list(re.finditer(old_fragment_pattern, current_value))
+        matches = list(literal_spans(current_value, replacement.old))
         if len(matches) != 1:
             raise ProviderError("Не удалось однозначно определить заменяемую часть поля.")
-        fragment_start, fragment_end = matches[0].span()
+        fragment_start, fragment_end = matches[0]
         return current_value[:fragment_start] + replacement.new + current_value[fragment_end:]
 
     @staticmethod
@@ -86,8 +89,7 @@ class UpdateHandler:
         """Проверяет, что значение встречается отдельным фрагментом реплики."""
         if not value.strip():
             return False
-        pattern = LITERAL_FRAGMENT_PATTERN.format(re.escape(value))
-        return any(re.search(pattern, message) for message in source_messages)
+        return any(next(literal_spans(message, value), None) for message in source_messages)
 
     @staticmethod
     def _validate_field_values(

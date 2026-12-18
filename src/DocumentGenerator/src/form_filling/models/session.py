@@ -7,6 +7,7 @@ from .state import DialogState
 
 @dataclass
 class DialogSession:
+    ready_to_render: bool = field(default=False, init=False, repr=False)
     id: str = field(default_factory=lambda: uuid4().hex)
     state: DialogState = DialogState.AWAITING_DOCUMENT
     template_id: str | None = None

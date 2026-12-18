@@ -2,7 +2,6 @@ import re
 
 from ..instructions.form_replies import SUMMARY_FIELDS_PLACEHOLDER
 from template_contracts.template_models import DocumentTemplate, TemplateField
-from . import messages
 from .models import DialogAction, DialogDecision, DialogSession, DialogState
 
 
@@ -32,7 +31,7 @@ def build_question_reply(reply: str, question_key: str, missing: list[TemplateFi
     """Формирует вопрос по незаполненным полям в порядке шаблона."""
     first_field = missing[0]
     if not reply or question_key != first_field.key:
-        reply = first_field.question or messages.ASK_FIELD.format(caption=inline_code(first_field.caption))
+        reply = first_field.question or f"{inline_code(first_field.caption)}?"
     return reply
 
 
@@ -52,7 +51,7 @@ def get_state_reply(decision: DialogDecision, state: DialogState) -> str:
 def build_summary_reply(reply: str, template: DocumentTemplate, session: DialogSession) -> str:
     """Подставляет в сводку фактически сохранённые значения."""
     if reply.count(SUMMARY_FIELDS_PLACEHOLDER) != 1:
-        reply = messages.CONFIRM_SUMMARY
+        reply = SUMMARY_FIELDS_PLACEHOLDER
     lines = []
     for field in template.fields:
         value = session.values.get(field.key)

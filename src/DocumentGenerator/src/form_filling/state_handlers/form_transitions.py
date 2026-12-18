@@ -9,6 +9,7 @@ def handle_form_action(
     session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
 ) -> None:
     """Обрабатывает действия, доступные при заполнении и проверке полей."""
+    previous_values = session.values.copy()
     errors: list[str] = []
     match decision.action:
         case DialogAction.CANCEL:
@@ -20,6 +21,8 @@ def handle_form_action(
             RestoreHandler.restore_fields(session, template, decision.restore_fields)
 
     advance_form_state(session, template, decision, errors)
+    if previous_values == session.values:
+        session.ready_to_render = False
 
 
 def advance_form_state(
@@ -28,5 +31,6 @@ def advance_form_state(
     """Переходит к заполнению обязательных полей или подтверждению сводки."""
     missing = missing_required_fields(session, template)
     session.state = DialogState.COLLECTING_DATA if missing else DialogState.AWAITING_GENERATION_CONFIRMATION
+    session.ready_to_render = not missing and not errors
     session.options = list(missing[0].options) if missing else []
     session.message = build_form_reply(session, template, decision, missing, errors)

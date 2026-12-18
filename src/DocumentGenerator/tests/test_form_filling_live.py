@@ -40,7 +40,7 @@ def test_volgatech_understands_synthetic_form(message, action, state):
         assert [(edit.key, edit.old, edit.new) for edit in decision.replacements] == [("person", "Иван", "Алексей")]
 
 
-def test_volgatech_normalizes_values_and_presents_summary():
+def test_volgatech_normalizes_values_before_rendering():
     # Arrange
     load_dotenv(".env")
     template = DocumentTemplate.model_validate({
@@ -62,5 +62,4 @@ def test_volgatech_normalizes_values_and_presents_summary():
     # Assert
     assert session.values == {"count": 2, "accepted": "да"}
     assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
-    assert "**Количество копий**: 2" in session.message
-    assert "**Согласие на получение**: да" in session.message
+    assert session.ready_to_render

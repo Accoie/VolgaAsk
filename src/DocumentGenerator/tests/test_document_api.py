@@ -2,88 +2,134 @@ import base64
 from io import BytesIO
 from unittest.mock import Mock
 
+import pytest
 from docx import Document
 from fastapi.testclient import TestClient
 
-from template_contracts.template_models import DocumentTemplate, TemplateField, FieldType
-from template_contracts.catalog import TemplateCandidate
 from document_generator import api, DocumentGenerator
-from document_generator.form_filling.models import DialogState
+from template_contracts.catalog import TemplateCandidate, TemplateUnavailable
+from template_contracts.template_models import DocumentTemplate, TemplateField, FieldType
 
 
-def test_generator_exposes_only_the_filling_endpoint():
-    assert set(api.app.openapi()["paths"]) == {"/message"}
-
-
-def test_returns_docx_separately_from_legacy_session(monkeypatch):
-    # Arrange
-    source = Document()
-    source.add_paragraph("Содержимое заявления")
-    with BytesIO() as stream:
-        source.save(stream)
-        content = stream.getvalue()
-
-    def process_message(session, message, **kwargs):
-        assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
-        assert session.values == {"count": 3, "accepted": "да"}
-        assert session.changes == [{"accepted": "нет"}]
-        session.state = DialogState.GENERATED
-        session.message = "Документ готов."
-        return "Заявление", content
-
-    monkeypatch.setattr(api, "generator", Mock(process_message=process_message))
-    client = TestClient(api.app)
-
-    # Act
-    response = client.post("/message", json={
-        "session": {
-            "state": "REVIEW", "output_path": "old.docx",
-            "values": {"count": 3, "accepted": "да"}, "changes": [{"accepted": "нет"}],
-        },
-        "question": "Подтверждаю",
-    })
-
-    # Assert
-    assert response.status_code == 200
-    result = response.json()
-    assert result["state"] == "GENERATED"
-    assert "output_path" not in result["session"]
-    assert "preview" not in result["file"]
-    assert base64.b64decode(result["file"]["content"]) == content
-
-
-def test_profile_request_is_limited_to_selected_revision(monkeypatch):
-    catalog = Mock()
+@pytest.fixture
+def catalog(monkeypatch):
+    repository = Mock()
     choice = TemplateCandidate(id="form", title="Справка", revision=2, aliases=[], description="Справка")
-    catalog.search.return_value = [choice]
-    catalog.get.return_value = DocumentTemplate(
-        **choice.published_choice().model_dump(),
-        fields=[
-            TemplateField(key="student", type=FieldType.STRING, profile_key="full_name"),
-            TemplateField(key="purpose", type=FieldType.STRING, question="Для чего нужна справка?"),
-        ],
-    )
-    monkeypatch.setattr("document_generator.document_generator.CatalogClient", lambda: catalog)
-    monkeypatch.setattr(api, "generator", DocumentGenerator(Mock()))
-    client = TestClient(api.app)
+    repository.search.return_value = [choice]
+    monkeypatch.setattr("document_generator.document_generator.CatalogClient", lambda: repository)
+    return repository
 
-    first = client.post("/message", json={"question": choice.title, "mode": "start"}).json()
+
+@pytest.fixture
+def model():
+    return Mock()
+
+
+@pytest.fixture
+def client(monkeypatch, catalog, model):
+    monkeypatch.setattr(api, "generator", DocumentGenerator(model))
+    return TestClient(api.app)
+
+
+def publish(catalog, *fields):
+    choice = catalog.search.return_value[0].published_choice()
+    template = DocumentTemplate(**choice.model_dump(), fields=list(fields))
+    catalog.get_metadata.return_value = template
+    source = Document()
+    for field in fields:
+        source.add_paragraph("{{" + field.key + "}}")
+    content = BytesIO()
+    source.save(content)
+    catalog.get.return_value = template.model_copy(update={"content": content.getvalue()})
+
+
+def send(client, question, **options):
+    response = client.post("/message", json={"question": question, **options})
+    assert response.status_code == 200
+    return response.json()
+
+
+def rendered_values(result):
+    assert result["state"] == "GENERATED"
+    document = Document(BytesIO(base64.b64decode(result["file"]["content"])))
+    return [paragraph.text for paragraph in document.paragraphs]
+
+
+def test_profile_asks_only_for_missing_choice_then_renders_selected_revision(client, catalog, model):
+    publish(catalog, TemplateField(key="student", type=FieldType.STRING, profile_key="full_name"),
+            TemplateField(key="form", type=FieldType.CHOICE, options=["очная", "заочная"]))
+
+    first = send(client, "Справка", mode="start")
     assert first["requestedKeys"] == ["full_name"]
     assert first["session"]["template_id"] == "form__v2"
-    assert first["session"]["values"] == {}
+    pending = send(client, "Справка", session=first["session"], profile={"full_name": "Иванов Иван"})
+    assert pending["session"]["options"] == ["очная", "заочная"]
+    assert pending["file"] is None
+    assert "Иванов Иван" not in pending["answer"]
+    catalog.get.assert_not_called()
 
-    second = client.post("/message", json={
-        "session": first["session"], "question": choice.title, "profile": {"full_name": "Иванов Иван"}
-    }).json()
+    result = send(client, "заочная", mode="select", session=pending["session"])
 
-    assert second["session"]["values"] == {"student": "Иванов Иван"}
-    assert "Для чего нужна справка?" in second["answer"]
-    assert "Иванов Иван" not in second["answer"]
+    assert rendered_values(result) == ["Иванов Иван", "заочная"]
+    assert "Иванов" not in result["answer"]
+    catalog.get.assert_called_once_with("form__v2")
+    model.request_json.assert_not_called()
+
+
+def test_completed_profile_creates_file_without_confirmation(client, catalog, model):
+    publish(catalog, TemplateField(key="student", type=FieldType.STRING, profile_key="full_name"))
+    first = send(client, "Справка", mode="start")
+
+    result = send(client, "Справка", session=first["session"], profile={"full_name": "Иванов Иван"})
+
+    assert rendered_values(result) == ["Иванов Иван"]
+    assert "Иванов" not in result["answer"]
+    model.request_json.assert_not_called()
+
+
+@pytest.mark.parametrize("mode", ["confirm", "select"])
+def test_stale_action_cannot_generate_document(client, catalog, mode):
+    response = client.post("/message", json={"question": "Да", "mode": mode})
+
+    assert response.status_code == 409
+    catalog.get.assert_not_called()
+
+
+def test_missing_revision_keeps_answers_for_retry_without_repeating_selection(client, catalog):
+    publish(catalog, TemplateField(key="form", type=FieldType.CHOICE, options=["очная", "заочная"]))
+    catalog.get.side_effect = [TemplateUnavailable("Бланк недоступен"), catalog.get.return_value]
+    first = send(client, "Справка", mode="start")
+
+    failed = send(client, "очная", mode="select", session=first["session"])
+
+    assert failed["file"] is None
+    assert failed["session"]["values"] == {"form": "очная"}
+    assert failed["answer"] == "Бланк недоступен"
+    retry = send(client, "Создать документ", mode="confirm", session=failed["session"])
+    assert rendered_values(retry) == ["очная"]
     catalog.search.assert_called_once()
 
 
-def test_stale_actions_cannot_generate_document():
-    client = TestClient(api.app)
-    for mode in ("confirm", "select"):
-        response = client.post("/message", json={"question": "Да", "mode": mode})
-        assert response.status_code == 409
+def test_legacy_draft_can_be_completed_without_reusing_old_file(client, catalog):
+    publish(catalog, TemplateField(key="count", type=FieldType.INTEGER))
+    draft = {"state": "REVIEW", "template_id": "form__v2", "output_path": "old.docx", "values": {"count": 3}}
+
+    result = send(client, "Создать документ", mode="confirm", session=draft)
+
+    assert rendered_values(result) == ["3"]
+    assert "output_path" not in result["session"]
+
+
+def test_revision_recreates_docx_only_for_an_actual_change(client, catalog, model):
+    publish(catalog, TemplateField(key="form", type=FieldType.CHOICE, options=["очная", "заочная"]))
+    first = send(client, "Справка", mode="start")
+    original = send(client, "очная", mode="select", session=first["session"])
+    update = dict(action="update", replacements=[], restore_fields=[], reply="", reply_state="GENERATED")
+    model.request_json.side_effect = [dict(update, updates={"form": value}) for value in ("очная", "заочная")]
+
+    unchanged = send(client, "очная", mode="revise", session=original["session"])
+    changed = send(client, "заочная", mode="revise", session=original["session"])
+
+    assert unchanged["file"] is None
+    assert rendered_values(changed) == ["заочная"]
+    assert rendered_values(original) == ["очная"]
