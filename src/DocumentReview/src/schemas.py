@@ -25,6 +25,7 @@ ReviewStatus = Literal["completed", "failed"]
 
 
 class ReviewCommand(BaseModel):
+    allow_external: bool = Field(default=False, strict=True)
     message_id: UUID
     message_type: Literal["review_document"]
     turn_id: Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]

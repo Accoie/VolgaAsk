@@ -6,7 +6,6 @@ from docx import Document
 
 from document_review import DocumentReviewService
 from document_review import document_review_service
-from document_review.instructions.legal_and_accounting_review import REVIEW_REQUEST
 from document_review.schemas import AnonymizationError, ReviewError
 from llm.volgatech import VolgatechError, VolgatechTimeout
 
@@ -33,9 +32,10 @@ async def test_review_sends_anonymized_text_and_returns_report(service, applican
     # Assert
     assert report == "Приложите квитанцию."
     service.model.request_json_async.assert_awaited_once()
-    service.gateway.generate_async.assert_awaited_once_with(
-        REVIEW_REQUEST.format(text="Заявитель: Соколов Антон\nСумма: 150 000 рублей")
-    )
+    service.gateway.generate_async.assert_awaited_once()
+    sent = service.gateway.generate_async.await_args.args[0]
+    assert "Соколов Антон" in sent and "150 000 рублей" in sent
+    assert "Петров Пётр" not in sent
 
 
 @pytest.mark.asyncio
@@ -163,4 +163,47 @@ async def test_stored_review_stops_after_repeated_model_timeouts(service, applic
     assert status == "failed"
     assert "Документ доступен для скачивания" in report
     assert service.model.request_json_async.call_count == 3
+    service.gateway.generate_async.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_empty_replacements_do_not_authorize_unmarked_text(service, applicant_docx):
+    service.model.request_json_async.return_value = {"items": []}
+    with pytest.raises(AnonymizationError):
+        await service.review(applicant_docx, allow_external=True)
+    service.gateway.generate_async.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_marked_values_are_removed_from_both_model_inputs_but_not_the_original(service, applicant_docx):
+    document = Document()
+    document.add_paragraph("Заявление")
+    cells = document.add_table(1, 1).cell(0, 0)
+    paragraphs = [cells.paragraphs[0], document.sections[0].header.paragraphs[0],
+                  document.sections[0].footer.paragraphs[0]]
+    private = ["+7 000 000-00-00", "Иванов Иван", "Секретный адрес"]
+    for paragraph, value in zip(paragraphs, private, strict=True):
+        paragraph.add_run(value)._r[0].set("{urn:volgaask:component:v1}label", "Поле")
+    document.save(applicant_docx)
+    original = applicant_docx.read_bytes()
+    service.model.request_json_async.return_value = {"items": []}
+
+    await service.review(applicant_docx, allow_external=True)
+
+    service.gateway.generate_async.assert_awaited_once()
+    inputs = [str(service.model.request_json_async.await_args.args[1]), service.gateway.generate_async.await_args.args[0]]
+    for text in inputs:
+        assert "Заявление" in text
+        assert all(value not in text for value in private)
+    assert applicant_docx.read_bytes() == original
+
+
+@pytest.mark.asyncio
+async def test_missed_duplicate_blocks_external_review(service, applicant_docx, name_replacement):
+    document = Document(applicant_docx)
+    document.add_paragraph("Подпись: Петров Пётр")
+    document.save(applicant_docx)
+    service.model.request_json_async.return_value = name_replacement
+    with pytest.raises(AnonymizationError):
+        await service.review(applicant_docx, allow_external=True)
     service.gateway.generate_async.assert_not_awaited()

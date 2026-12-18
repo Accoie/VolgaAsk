@@ -49,7 +49,7 @@ class Consumer:
             return
 
         status, report = await self._service.review_stored_document(
-            command.chat_id, command.file_id, allow_external=True,
+            command.chat_id, command.file_id, allow_external=command.allow_external,
         )
         result = ReviewResult(
             message_id=uuid5(command.message_id, RESULT_QUEUE), request_id=command.message_id,

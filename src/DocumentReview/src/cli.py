@@ -14,7 +14,7 @@ def main() -> None:
     service = DocumentReviewService()
     try:
         if args.allow_external:
-            print(asyncio.run(service.review(args.source, allow_external=True)))
+            print(asyncio.run(service.review(args.source, allow_external=args.allow_external)))
             return
         asyncio.run(service.anonymize_text(args.source))
         print("Обезличивание выполнено.")

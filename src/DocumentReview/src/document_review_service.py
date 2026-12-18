@@ -10,7 +10,7 @@ from llm.volgatech import VolgatechError, VolgatechProvider, VolgatechTimeout
 
 from .anonymization.anonymizer import Anonymizer
 from .docx_input.loading import load_document
-from .docx_input.text_extraction import extract_text
+from .docx_input.text_extraction import ReviewText, extract_review_text
 from .instructions.legal_and_accounting_review import DOCUMENT_REVIEW_INSTRUCTION, REVIEW_REQUEST
 from .schemas import AnonymizationError, ReviewError, ReviewStatus
 
@@ -76,16 +76,16 @@ class DocumentReviewService:
 
     async def anonymize_text(self, source: str | Path) -> str:
         """Извлекает текст и применяет проверенные замены."""
-        paragraphs = await asyncio.to_thread(_read_document_text, source)
+        document = await asyncio.to_thread(_read_document_text, source)
         started = perf_counter()
         try:
-            anonymized_paragraphs = await self.anonymizer.anonymize(paragraphs)
+            anonymized_paragraphs = await self.anonymizer.anonymize_for_review(document)
         finally:
             logger.info("Обезличивание: %.1f с", perf_counter() - started)
         return "\n".join(anonymized_paragraphs)
 
 
-def _read_document_text(source: str | Path) -> list[str]:
+def _read_document_text(source: str | Path) -> ReviewText:
     """Читает абзацы DOCX из файла или ссылки."""
     with load_document(source) as stream:
-        return extract_text(stream)
+        return extract_review_text(stream)

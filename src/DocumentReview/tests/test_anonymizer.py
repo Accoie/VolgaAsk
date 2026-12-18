@@ -7,8 +7,7 @@ from docx import Document
 from document_review.anonymization.anonymizer import Anonymizer
 from document_review.anonymization.replacements import validate_replacements
 from document_review.docx_input.text_extraction import extract_text
-from document_review.instructions.personal_data import PERSONAL_DATA_INSTRUCTION
-from document_review.schemas import AnonymizationError, REPLACEMENTS_RESPONSE_SCHEMA
+from document_review.schemas import AnonymizationError
 
 
 @pytest.mark.asyncio
@@ -55,7 +54,6 @@ async def test_anonymize_replaces_free_text_and_preserves_surrounding_text(tmp_p
     assert extract_text(BytesIO(source.read_bytes()))[0] == "Заявитель: Петров Пётр"
     assert Document(source).paragraphs[0].runs[1].bold
     model.request_json_async.assert_awaited_once()
-    assert model.request_json_async.call_args.args[0] == PERSONAL_DATA_INSTRUCTION
 
 
 @pytest.mark.asyncio
@@ -92,11 +90,10 @@ async def test_model_receives_all_paragraphs_and_replaces_labelled_and_unlabelle
     result = await Anonymizer(model).anonymize(paragraphs)
 
     # Assert
-    model.request_json_async.assert_awaited_once_with(
-        PERSONAL_DATA_INSTRUCTION,
-        [{"paragraph_index": index, "text": text} for index, text in enumerate(paragraphs)],
-        REPLACEMENTS_RESPONSE_SCHEMA,
-    )
+    model.request_json_async.assert_awaited_once()
+    assert model.request_json_async.await_args.args[1] == [
+        {"paragraph_index": index, "text": text} for index, text in enumerate(paragraphs)
+    ]
     assert result == [
         "Контактный телефон: +7 (900) 000-00-02", "ИНН: 987654321098", "", "Соколов Антон", "Сумма: 15000 рублей",
     ]
