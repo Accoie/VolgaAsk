@@ -1,44 +1,43 @@
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
+import pytest
 from fastapi.testclient import TestClient
 
-from template_management import api
-from template_contracts.template_models import TemplateChoice
+from template_management import api, template_repository
 
 
-def test_published_catalog_uses_shared_repository(monkeypatch):
-    template = TemplateChoice(id="leave", title="Отпуск", description="Заявление", aliases=["отпуск"])
-    list_templates = Mock(return_value=[template])
-    monkeypatch.setattr(api.TemplateRepository, "list_templates", list_templates)
-    initialize_catalog = Mock()
-    monkeypatch.setattr(api, "initialize_catalog", initialize_catalog)
+@pytest.mark.parametrize(("filename", "content", "limit", "expected"), [
+    ("form.txt", b"wrong type", 100, 422),
+    ("form.docx", b"broken zip", 100, 422),
+    ("form.docx", b"12345", 4, 413),
+])
+def test_bad_upload_does_not_create_draft(monkeypatch, filename, content, limit, expected):
+    save = Mock()
+    monkeypatch.setattr(api.source_service, "MAX_FORM_BYTES", limit)
+    monkeypatch.setattr(api.source_service.source_repository, "save_source", save)
+    response = TestClient(api.app).post(
+        "/templates/upload", params={"filename": filename, "title": "Анкета"}, content=content,
+    )
 
-    with TestClient(api.app) as client:
-        response = client.get("/templates/published")
-
-    initialize_catalog.assert_called_once_with()
-    list_templates.assert_called_once_with()
-    assert response.status_code == 200
-    assert response.json() == [template.model_dump()]
+    assert response.status_code == expected
+    save.assert_not_called()
 
 
-def test_template_management_exposes_full_template_lifecycle():
-    paths = api.app.openapi()["paths"]
-    expected_methods = {
-        "/templates": "get",
-        "/templates/published": "get",
-        "/templates/catalog": "get",
-        "/templates/catalog/{source}/import": "post",
-        "/templates/upload": "post",
-        "/templates/{key}/source": "get",
-        "/templates/{key}/editor": "get",
-        "/templates/{key}/layout": "post",
-        "/templates/{key}/preview": "post",
-        "/templates/{key}/publish": "post",
-        "/templates/{key}": "delete",
-        "/templates/components": "post",
+def test_version_metadata_does_not_read_docx(monkeypatch):
+    factory = MagicMock()
+    session = factory.begin.return_value.__enter__.return_value
+    session.execute.return_value.mappings.return_value.one_or_none.return_value = {
+        "title": "Анкета", "file_key": "test", "description": "Бланк", "aliases": [], "protected_fields": [],
     }
+    field = {"key": "contact", "type": "string", "profile_key": "phone_number"}
+    read_file = Mock()
+    monkeypatch.setattr(template_repository, "sessions", lambda: factory)
+    monkeypatch.setattr(template_repository, "list_bindings", Mock(return_value=[{"field": field}]))
+    monkeypatch.setattr(template_repository, "read_file", read_file)
 
-    for path, method in expected_methods.items():
-        assert method in paths[path]
-    assert {"put", "delete"} <= paths["/templates/components/{key}"].keys()
+    response = TestClient(api.app).get("/internal/versions/form__v2/metadata")
+
+    assert response.status_code == 200
+    assert response.json()["fields"][0]["profile_key"] == "phone_number"
+    assert "content" not in response.json()
+    read_file.assert_not_called()

@@ -1,12 +1,13 @@
 from unittest.mock import Mock
 
 import pytest
-from fastapi import HTTPException
 
-from template_management.models import ProfileSource
-from template_management.template_repository import bindings
+from template_management.catalog_errors import InvalidEdit
+from template_management.template_service import EditedForm
+from template_management.models import Component, ProfileSource
+from template_management.template_repository import list_bindings
 from template_management.template_requests import ComponentInput, FieldSettings
-from template_management.template_routes import build_field_definition
+from template_management.component_service import build_field_definition
 
 
 def test_choice_accepts_text_source():
@@ -25,10 +26,8 @@ def test_unknown_or_incompatible_source_is_rejected(source):
     db.get.return_value = source
     settings = ComponentInput(label="Курс", type="integer", profile_key="birth_date")
 
-    with pytest.raises(HTTPException) as error:
+    with pytest.raises(InvalidEdit):
         build_field_definition(db, {"key": "year"}, settings)
-
-    assert error.value.status_code == 422
 
 
 @pytest.mark.parametrize("selection", ["", None])
@@ -51,6 +50,7 @@ def test_omitting_source_keeps_previous_mapping():
 
     assert field["profile_key"] == "phone"
 
+
 @pytest.mark.parametrize(("overrides", "expected"), [
     ({}, "phone"),
     ({"profile_key": "email"}, "email"),
@@ -58,8 +58,18 @@ def test_omitting_source_keeps_previous_mapping():
 ])
 def test_published_template_resolves_library_source_and_overrides(overrides, expected):
     db = Mock()
-    db.execute.return_value = [("contact", {"key": "contact"}, "phone", overrides)]
+    contact = Component(key="contact", definition={"key": "contact"}, profile_key="phone")
+    db.execute.return_value = [(contact, overrides)]
 
-    result = bindings(db, "application", 1)
+    result = list_bindings(db, "application", 1)
 
     assert result[0]["field"]["profile_key"] == expected
+
+
+def test_only_local_changes_override_shared_component_settings():
+    shared = {"key": "contact", "profile_key": "phone", "label": "Телефон"}
+    local = dict(shared, profile_key=None)
+    form = EditedForm(Mock(), {"contact": local}, {"contact": shared})
+
+    assert form.overrides("contact") == {"profile_key": None}
+    assert shared["profile_key"] == "phone"

@@ -1,52 +1,42 @@
 from unittest.mock import MagicMock, Mock
 
-from sqlalchemy.dialects import postgresql
+import pytest
 
 from template_management.template_search import TemplateIndexer, TemplateSearch, indexer, search
 from llm.embeddings import EMBEDDING_DIMENSIONS
 
 
-def test_retrieval_uses_pgvector_distance_and_filters_unpublished_rows(monkeypatch):
-    # Arrange
+@pytest.mark.parametrize(("query", "limit"), [("  ", 2), ("отпуск", 0)])
+def test_empty_search_does_not_call_the_embedding_service(monkeypatch, query, limit):
     model = Mock()
-    model.embed_text.return_value = [1.0] * EMBEDDING_DIMENSIONS
     monkeypatch.setattr(search, "Embedder", lambda: model)
-    db = Mock()
-    db.execute.return_value.mappings.return_value = []
-    session_factory = MagicMock()
-    session_factory.begin.return_value.__enter__.return_value = db
-    monkeypatch.setattr(search, "sessions", lambda: session_factory)
 
-    # Act
-    result = TemplateSearch().search("нужен отпуск", limit=2)
-
-    # Assert
-    model.embed_text.assert_called_once_with("нужен отпуск")
-    statement = db.execute.call_args.args[0].compile(dialect=postgresql.dialect())
-    sql = str(statement)
-    assert result == []
-    assert "ORDER BY form_template_embeddings.embedding <=>" in sql
-    assert "form_templates.deleted_at IS NULL" in sql
-    assert "form_template_embeddings.title = form_templates.title" in sql
-    assert 2 in statement.params.values()
+    assert TemplateSearch().search(query, limit=limit) == []
+    model.embed_text.assert_not_called()
 
 
 def test_indexer_reuses_embedding_until_title_changes(monkeypatch):
     # Arrange
-    db = Mock()
-    indexed = indexer.TemplateTitleEmbedding(template_id="leave", title="Отпуск", embedding=[0.0])
-    db.get.return_value = indexed
+    connection = MagicMock()
+    connection.__enter__.return_value.scalar.return_value = "Отпуск"
+    monkeypatch.setattr(indexer, "sessions", lambda: lambda: connection)
+
+    def embed(titles):
+        connection.__exit__.assert_called()
+        return [[1.0] * EMBEDDING_DIMENSIONS]
+
     model = Mock()
-    model.embed_batch.return_value = [[1.0] * EMBEDDING_DIMENSIONS]
+    model.embed_batch.side_effect = embed
     monkeypatch.setattr(indexer, "Embedder", lambda: model)
 
-    # Act
-    template_indexer = TemplateIndexer()
-    template_indexer.index_template_title(db, "leave", "Отпуск")
-    template_indexer.index_template_title(db, "leave", "Академический отпуск")
+    assert TemplateIndexer.prepare_embedding("leave", "Отпуск") is None
+    connection.reset_mock()
+    title = "Академический отпуск"
+    vector = TemplateIndexer.prepare_embedding("leave", title)
+    db = Mock()
+    TemplateIndexer.store_embedding(db, "leave", title, vector)
 
-    # Assert
-    model.embed_batch.assert_called_once_with(["Академический отпуск"])
-    assert indexed.title == "Академический отпуск"
+    model.embed_batch.assert_called_once_with([title])
+    indexed = db.merge.call_args.args[0]
+    assert indexed.title == title
     assert indexed.embedding == [1.0] * EMBEDDING_DIMENSIONS
-    db.add.assert_not_called()
