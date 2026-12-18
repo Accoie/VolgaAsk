@@ -1,0 +1,180 @@
+"""Транзакции индексации, восстановление после сбоев и удаление оригиналов."""
+import hashlib
+from datetime import date
+from pathlib import Path
+from unittest.mock import Mock
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import event, select
+from sqlalchemy.exc import DBAPIError
+
+import indexer as indexer_module
+from database.models import Chunk, Document, DocumentAmendment
+from pipeline import DocumentError, DocumentFailure
+from storage import original_path
+
+PDF = b"%PDF-1.7\nSynthetic integration fixture"
+CHECKSUM = hashlib.sha256(PDF).hexdigest()
+
+
+def test_publish_is_idempotent_and_preserves_employee_metadata(indexer, monkeypatch):
+    # Arrange
+    document_id, file_path = register_pdf(indexer)
+    base_id = uuid4()
+    with indexer.sessions.begin() as session:
+        session.add(Document(id=base_id, title="Base", filename="base.pdf", checksum=str(base_id), status="ready"))
+        session.flush()
+        session.add(DocumentAmendment(document_id=document_id, target_document_id=base_id))
+    pipeline = Mock(return_value=([fixture_chunk()], False))
+    monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
+
+    # Act
+    indexer.index_document(document_id, file_path)
+    indexer.index_document(document_id, file_path)
+
+    # Assert
+    pdf = original_path(document_id)
+    pipeline.assert_called_once_with(pdf)
+    assert pdf.read_bytes() == PDF
+    with indexer.sessions() as session:
+        assert session.get(Document, document_id).status == "ready"
+        chunk = session.scalars(select(Chunk)).one()
+        assert chunk.document_date == "2024-05-06"
+        assert chunk.amendant
+
+
+def test_failed_commit_redelivers_from_preserved_original(initialized_database, indexer, monkeypatch):
+    # Arrange
+    engine, _ = initialized_database
+    document_id, file_path = register_pdf(indexer)
+    monkeypatch.setattr(indexer_module, "process_pdf", Mock(return_value=([fixture_chunk()], False)))
+    commits = 0
+
+    def interrupt_publish(connection):
+        nonlocal commits
+        commits += 1
+        if commits == 2:
+            connection.exec_driver_sql("SELECT 1 / 0")
+
+    event.listen(engine, "commit", interrupt_publish)
+
+    # Act & Assert
+    try:
+        with pytest.raises(DBAPIError) as failure:
+            indexer.index_document(document_id, file_path)
+        assert failure.value.orig.sqlstate == "22012"  # division_by_zero
+    finally:
+        event.remove(engine, "commit", interrupt_publish)
+    with indexer.sessions() as session:
+        assert session.get(Document, document_id).status == "indexing"
+        assert session.scalar(select(Chunk.id)) is None
+    assert original_path(document_id).read_bytes() == PDF
+
+    # Act
+    indexer.index_document(document_id, file_path)
+
+    # Assert
+    with indexer.sessions() as session:
+        assert session.get(Document, document_id).status == "ready"
+        assert session.scalars(select(Chunk)).one().document_date == "2024-05-06"
+
+
+def test_repeated_deletion_retries_file_cleanup_after_database_commit(indexer, monkeypatch):
+    # Arrange
+    document_id, file_path = register_pdf(indexer)
+    monkeypatch.setattr(indexer_module, "process_pdf", Mock(return_value=([fixture_chunk()], False)))
+    indexer.index_document(document_id, file_path)
+    base_id = uuid4()
+    with indexer.sessions.begin() as session:
+        session.add(Document(id=base_id, title="Base", filename="base.pdf", checksum=str(base_id), status="ready"))
+        session.flush()
+        session.add(DocumentAmendment(document_id=document_id, target_document_id=base_id))
+        session.get(Document, document_id).status = "deleting"
+
+    # Act & Assert
+    indexer.index_document(document_id, file_path)
+    with monkeypatch.context() as broken_files:
+        broken_files.setattr(Path, "unlink", Mock(side_effect=OSError("Temporary storage outage")))
+        with pytest.raises(OSError, match="storage outage"):
+            indexer.delete_document(document_id)
+    with indexer.sessions() as session:
+        assert session.get(Document, document_id) is None
+        assert session.scalar(select(Chunk.id)) is None
+        assert session.scalar(select(DocumentAmendment.document_id)) is None
+    assert original_path(document_id).is_file()
+
+    # Act
+    indexer.delete_document(document_id)
+    indexer.index_document(document_id, file_path)
+
+    # Assert
+    assert not original_path(document_id).exists()
+
+
+def test_indexing_cannot_restore_document_marked_for_deletion_during_processing(indexer, monkeypatch):
+    # Arrange
+    document_id, file_path = register_pdf(indexer)
+
+    def mark_deleting_during_pipeline(path):
+        with indexer.sessions.begin() as session:
+            session.get(Document, document_id).status = "deleting"
+        return [fixture_chunk()], False
+
+    monkeypatch.setattr(indexer_module, "process_pdf", mark_deleting_during_pipeline)
+
+    # Act
+    indexer.index_document(document_id, file_path)
+
+    # Assert
+    with indexer.sessions() as session:
+        assert session.get(Document, document_id).status == "deleting"
+        assert session.scalar(select(Chunk.id)) is None
+    assert original_path(document_id).is_file()
+
+
+def test_pipeline_error_is_persisted_and_duplicate_delivery_does_not_retry_it(indexer, monkeypatch):
+    # Arrange
+    document_id, file_path = register_pdf(indexer)
+    pipeline = Mock(side_effect=DocumentFailure(DocumentError.CHECKER_UNAVAILABLE))
+    monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
+
+    # Act
+    indexer.index_document(document_id, file_path)
+    indexer.index_document(document_id, file_path)
+
+    # Assert
+    pipeline.assert_called_once_with(original_path(document_id))
+    with indexer.sessions() as session:
+        document = session.get(Document, document_id)
+        assert (document.status, document.error_code) == ("failed", "checker_unavailable")
+    assert original_path(document_id).read_bytes() == PDF
+
+
+@pytest.mark.parametrize("file_path", ["../outside.pdf", "/absolute.pdf", f"raw/{uuid4()}.pdf"])
+def test_indexer_rejects_paths_outside_the_documents_original(indexer, monkeypatch, file_path):
+    # Arrange
+    document_id, _ = register_pdf(indexer)
+    pipeline = Mock()
+    monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
+
+    # Act
+    indexer.index_document(document_id, file_path)
+
+    # Assert
+    pipeline.assert_not_called()
+    with indexer.sessions() as session:
+        assert session.get(Document, document_id).status == "failed"
+
+
+def register_pdf(indexer: indexer_module.DocumentIndexer) -> tuple[UUID, str]:
+    document_id = uuid4()
+    with indexer.sessions.begin() as session:
+        session.add(Document(id=document_id, title="Test", filename="test.pdf", checksum=CHECKSUM,
+                             document_date=date(2024, 5, 6), status="queued"))
+    original_path(document_id).write_bytes(PDF)
+    return document_id, f"raw/{document_id}.pdf"
+
+
+def fixture_chunk():
+    return {"text": "Сведения о документе", "chunk_index": 0, "headings": [], "embedding": [1.0] * 768}

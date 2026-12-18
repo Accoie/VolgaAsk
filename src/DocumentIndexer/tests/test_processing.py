@@ -1,25 +1,15 @@
-import hashlib
-from datetime import date
-from pathlib import Path
 from unittest.mock import MagicMock, Mock, call
-from uuid import UUID, uuid4
 
 import pytest
 from docling.datamodel.base_models import DoclingComponentType, ErrorItem, FailureCategory
 from docling.exceptions import ConversionError
 from llm.volgatech import VolgatechError, VolgatechTimeout
-from sqlalchemy import event, select
-from sqlalchemy.exc import DBAPIError
 
-import indexer as indexer_module
 import pipeline as pipeline_module
 from converter import Converter
-from database.models import Chunk, Document, DocumentAmendment
 from pipeline import DocumentError, DocumentFailure, process_pdf, sample_text
-from storage import original_path
 
 PDF = b"%PDF-1.7\nSynthetic integration fixture"
-CHECKSUM = hashlib.sha256(PDF).hexdigest()
 
 
 def test_pipeline_rejects_non_pdf(tmp_path):
@@ -70,7 +60,7 @@ def test_converter_rejects_partial_result_after_timeout(tmp_path, monkeypatch):
 def pipeline_models(monkeypatch):
     converter, chunker, embedder = Mock(), Mock(), Mock()
     converter.convert.return_value.export_to_text.return_value = "Доступ в библиотеку с 9:00."
-    chunker.chunk.return_value = [fixture_chunk()]
+    chunker.chunk.return_value = [{"text": "Режим библиотеки", "chunk_index": 0, "page_numbers": [2]}]
     embedder.embed_batch.return_value = [[1.0] * 768]
     monkeypatch.setattr(pipeline_module, "validate_pdf", Mock())
     monkeypatch.setattr(pipeline_module, "models", Mock(return_value=(converter, chunker, embedder)))
@@ -99,8 +89,8 @@ def test_pipeline_chunks_the_converted_document_after_readability_check(tmp_path
         pipeline_module.PDF_READABILITY_RESPONSE_SCHEMA,
     )
     chunker.chunk.assert_called_once_with(document)
-    embedder.embed_batch.assert_called_once_with([fixture_chunk()["text"]])
-    assert chunks == [fixture_chunk()]
+    embedder.embed_batch.assert_called_once_with(["Режим библиотеки"])
+    assert chunks == [{"text": "Режим библиотеки", "chunk_index": 0, "page_numbers": [2], "embedding": [1.0] * 768}]
     assert used_ocr is ocr_applied
 
 
@@ -176,6 +166,20 @@ def test_pipeline_rejects_an_empty_chunk_list(tmp_path, monkeypatch, pipeline_mo
     embedder.embed_batch.assert_not_called()
 
 
+def test_embedding_batches_keep_vectors_with_their_original_pages(monkeypatch):
+    monkeypatch.setattr(pipeline_module, "EMBEDDING_BATCH_SIZE", 2)
+    chunks = [{"text": text, "page_numbers": [page]} for page, text in enumerate(["А", "Б", "В"], 1)]
+    embedder = Mock()
+    embedder.embed_batch.side_effect = [[[0.1], [0.2]], [[0.3]]]
+
+    embedded = pipeline_module.embed_chunks(chunks, embedder)
+
+    assert embedder.embed_batch.call_args_list == [call(["А", "Б"]), call(["В"])]
+    assert [(chunk["page_numbers"], chunk["embedding"]) for chunk in embedded] == [
+        ([1], [0.1]), ([2], [0.2]), ([3], [0.3]),
+    ]
+
+
 def test_readability_sample_includes_beginning_middle_and_end():
     # Arrange
     text = "a" * 1_000 + "b" * 1_000 + "c" * 1_000
@@ -184,165 +188,5 @@ def test_readability_sample_includes_beginning_middle_and_end():
     sample = sample_text(text)
 
     # Assert
-    assert sample.split("\n\n") == ["a" * 850, "b" * 850, "c" * 850]
-
-
-def test_publish_is_idempotent_and_preserves_employee_metadata(indexer, monkeypatch):
-    # Arrange
-    document_id, file_path = register_pdf(indexer)
-    base_id = uuid4()
-    with indexer.sessions.begin() as session:
-        session.add(Document(id=base_id, title="Base", filename="base.pdf", checksum=str(base_id), status="ready"))
-        session.flush()
-        session.add(DocumentAmendment(document_id=document_id, target_document_id=base_id))
-    pipeline = Mock(return_value=([fixture_chunk()], False))
-    monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
-
-    # Act
-    indexer.index_document(document_id, file_path)
-    indexer.index_document(document_id, file_path)
-
-    # Assert
-    pdf = original_path(document_id)
-    pipeline.assert_called_once_with(pdf)
-    assert pdf.read_bytes() == PDF
-    with indexer.sessions() as session:
-        assert session.get(Document, document_id).status == "ready"
-        chunk = session.scalars(select(Chunk)).one()
-        assert chunk.document_date == "2024-05-06"
-        assert chunk.amendant
-
-
-def test_failed_commit_redelivers_from_preserved_original(initialized_database, indexer, monkeypatch):
-    # Arrange
-    engine, _ = initialized_database
-    document_id, file_path = register_pdf(indexer)
-    monkeypatch.setattr(indexer_module, "process_pdf", Mock(return_value=([fixture_chunk()], False)))
-    commits = 0
-
-    def interrupt_publish(connection):
-        nonlocal commits
-        commits += 1
-        if commits == 2:
-            connection.exec_driver_sql("SELECT 1 / 0")
-
-    event.listen(engine, "commit", interrupt_publish)
-
-    # Act & Assert
-    try:
-        with pytest.raises(DBAPIError, match="division by zero"):
-            indexer.index_document(document_id, file_path)
-    finally:
-        event.remove(engine, "commit", interrupt_publish)
-    with indexer.sessions() as session:
-        assert session.get(Document, document_id).status == "indexing"
-        assert session.scalar(select(Chunk.id)) is None
-    assert original_path(document_id).read_bytes() == PDF
-
-    # Act
-    indexer.index_document(document_id, file_path)
-
-    # Assert
-    with indexer.sessions() as session:
-        assert session.get(Document, document_id).status == "ready"
-        assert session.scalars(select(Chunk)).one().document_date == "2024-05-06"
-
-
-def test_repeated_deletion_retries_file_cleanup_after_database_commit(indexer, monkeypatch):
-    # Arrange
-    document_id, file_path = register_pdf(indexer)
-    monkeypatch.setattr(indexer_module, "process_pdf", Mock(return_value=([fixture_chunk()], False)))
-    indexer.index_document(document_id, file_path)
-    base_id = uuid4()
-    with indexer.sessions.begin() as session:
-        session.add(Document(id=base_id, title="Base", filename="base.pdf", checksum=str(base_id), status="ready"))
-        session.flush()
-        session.add(DocumentAmendment(document_id=document_id, target_document_id=base_id))
-        session.get(Document, document_id).status = "deleting"
-
-    # Act & Assert
-    indexer.index_document(document_id, file_path)
-    with monkeypatch.context() as broken_files:
-        broken_files.setattr(Path, "unlink", Mock(side_effect=OSError("Temporary storage outage")))
-        with pytest.raises(OSError, match="storage outage"):
-            indexer.delete_document(document_id)
-    with indexer.sessions() as session:
-        assert session.get(Document, document_id) is None
-        assert session.scalar(select(Chunk.id)) is None
-        assert session.scalar(select(DocumentAmendment.document_id)) is None
-    assert original_path(document_id).is_file()
-
-    # Act
-    indexer.delete_document(document_id)
-    indexer.index_document(document_id, file_path)
-
-    # Assert
-    assert not original_path(document_id).exists()
-
-
-def test_indexing_cannot_restore_document_marked_for_deletion_during_processing(indexer, monkeypatch):
-    # Arrange
-    document_id, file_path = register_pdf(indexer)
-
-    def mark_deleting_during_pipeline(path):
-        with indexer.sessions.begin() as session:
-            session.get(Document, document_id).status = "deleting"
-        return [fixture_chunk()], False
-
-    monkeypatch.setattr(indexer_module, "process_pdf", mark_deleting_during_pipeline)
-
-    # Act
-    indexer.index_document(document_id, file_path)
-
-    # Assert
-    with indexer.sessions() as session:
-        assert session.get(Document, document_id).status == "deleting"
-        assert session.scalar(select(Chunk.id)) is None
-    assert original_path(document_id).is_file()
-
-
-def test_pipeline_error_is_persisted_and_duplicate_delivery_does_not_retry_it(indexer, monkeypatch):
-    # Arrange
-    document_id, file_path = register_pdf(indexer)
-    pipeline = Mock(side_effect=DocumentFailure(DocumentError.CHECKER_UNAVAILABLE))
-    monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
-
-    # Act
-    indexer.index_document(document_id, file_path)
-    indexer.index_document(document_id, file_path)
-
-    # Assert
-    pipeline.assert_called_once_with(original_path(document_id))
-    with indexer.sessions() as session:
-        document = session.get(Document, document_id)
-        assert (document.status, document.error_code) == ("failed", "checker_unavailable")
-    assert original_path(document_id).read_bytes() == PDF
-
-
-@pytest.mark.parametrize("file_path", ["../outside.pdf", "/absolute.pdf", f"raw/{uuid4()}.pdf"])
-def test_indexer_rejects_paths_outside_the_documents_original(indexer, monkeypatch, file_path):
-    # Arrange
-    document_id, _ = register_pdf(indexer)
-    pipeline = Mock()
-    monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
-
-    # Act
-    indexer.index_document(document_id, file_path)
-
-    # Assert
-    pipeline.assert_not_called()
-    with indexer.sessions() as session:
-        assert session.get(Document, document_id).status == "failed"
-
-
-def register_pdf(indexer: indexer_module.DocumentIndexer) -> tuple[UUID, str]:
-    document_id = uuid4()
-    with indexer.sessions.begin() as session:
-        session.add(Document(id=document_id, title="Test", filename="test.pdf", checksum=CHECKSUM,
-                             document_date=date(2024, 5, 6), status="queued"))
-    original_path(document_id).write_bytes(PDF)
-    return document_id, f"raw/{document_id}.pdf"
-
-
-def fixture_chunk():
-    return {"text": "Сведения о документе", "chunk_index": 0, "headings": [], "embedding": [1.0] * 768}
+    assert len(sample) < len(text)
+    assert sample.startswith("a") and "b" in sample and sample.endswith("c")

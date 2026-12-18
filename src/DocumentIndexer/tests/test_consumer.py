@@ -1,25 +1,36 @@
 import asyncio
+import json
 from threading import Event
 from unittest.mock import AsyncMock, Mock, call
 from uuid import uuid4
 
 import pytest
-from pydantic import ValidationError
 
 from consumer import Consumer, ProcessingCommand
 from indexer import DocumentIndexer
 
 
-def test_command_requires_supported_type_and_ids():
-    # Act & Assert
-    with pytest.raises(ValidationError):
-        ProcessingCommand.model_validate_json(b'{"message_type":"other","message_id":"bad","document_id":"bad"}')
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid", [
+    {"message_type": "unknown"}, {"message_id": "bad"}, {"document_id": "bad"},
+    {"file_path": None}, {"file_path": ""},
+])
+async def test_invalid_command_is_discarded_without_indexing_or_redelivery(invalid):
+    document_id = uuid4()
+    command = {
+        "message_type": "index_document", "message_id": str(uuid4()),
+        "document_id": str(document_id), "file_path": f"raw/{document_id}.pdf",
+    }
+    message = Mock(body=json.dumps(command | invalid).encode(), reject=AsyncMock(), ack=AsyncMock(), nack=AsyncMock())
+    indexer = Mock(spec=DocumentIndexer)
 
+    await Consumer(indexer)._process_delivery(message)
 
-def test_indexing_command_requires_file_path():
-    # Act & Assert
-    with pytest.raises(ValidationError, match="путь к PDF"):
-        ProcessingCommand(message_id=uuid4(), message_type="index_document", document_id=uuid4())
+    message.reject.assert_awaited_once_with(requeue=False)
+    message.ack.assert_not_awaited()
+    message.nack.assert_not_awaited()
+    indexer.index_document.assert_not_called()
+    indexer.delete_document.assert_not_called()
 
 
 @pytest.mark.asyncio
