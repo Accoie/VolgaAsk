@@ -34,8 +34,12 @@ class Embedder:
         if not isinstance(vectors, list) or len(vectors) != len(texts):
             raise ValueError("Число векторов не соответствует числу текстов")
         for vector in vectors:
-            if not isinstance(vector, list) or len(vector) != EMBEDDING_DIMENSIONS:
-                raise ValueError("Неверная размерность вектора")
-            if not all(type(value) in (float, int) and math.isfinite(value) for value in vector):
-                raise ValueError("Недопустимое значение вектора")
+            validate_vector(vector)
         return vectors
+
+
+def validate_vector(vector: object) -> None:
+    if not isinstance(vector, list) or len(vector) != EMBEDDING_DIMENSIONS:
+        raise ValueError("Неверная размерность вектора")
+    if not all(type(value) in (float, int) and math.isfinite(value) for value in vector):
+        raise ValueError("Недопустимое значение вектора")

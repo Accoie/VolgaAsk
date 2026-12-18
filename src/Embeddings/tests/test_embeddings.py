@@ -13,7 +13,8 @@ from src import api
 def test_query_and_documents_share_one_model(monkeypatch):
     model = Mock()
     vector = [1.0] * embeddings.EMBEDDING_DIMENSIONS
-    model.encode.side_effect = [np.array([vector]), np.array([vector, vector])]
+    second = [0.5] * embeddings.EMBEDDING_DIMENSIONS
+    model.encode.side_effect = [np.array([vector]), np.array([vector, second])]
     load = Mock(return_value=model)
     monkeypatch.setattr(api, "load_model", load)
 
@@ -25,14 +26,14 @@ def test_query_and_documents_share_one_model(monkeypatch):
         embedder = embeddings.Embedder()
         assert embedder.embed_text("Отпуск") == vector
         model.encode.assert_called_with(["Отпуск"], prompt_name="search_query")
-        assert embedder.embed_batch(["А", "Б"]) == [vector, vector]
+        assert embedder.embed_batch(["А", "Б"]) == [vector, second]
         model.encode.assert_called_with(["А", "Б"], prompt_name="search_document")
     load.assert_called_once_with()
 
 
 @pytest.mark.parametrize("texts,prompt", [
     ([], "search_query"),
-    (["текст"] * 33, "search_document"),
+    (["текст"] * (api.MAX_BATCH_SIZE + 1), "search_document"),
     (["текст"], "unknown"),
 ])
 def test_invalid_requests_are_rejected(texts, prompt):
@@ -40,7 +41,10 @@ def test_invalid_requests_are_rejected(texts, prompt):
     assert response.status_code == 422
 
 
-@pytest.mark.parametrize("vectors", [[], [[0.0]], [[float("nan")] * 768]])
+@pytest.mark.parametrize("vectors", [
+    [], [[0.0]], [[float("nan")] * embeddings.EMBEDDING_DIMENSIONS],
+    [[True] * embeddings.EMBEDDING_DIMENSIONS],
+], ids=["missing", "wrong-size", "non-finite", "boolean"])
 def test_client_rejects_invalid_vectors(monkeypatch, vectors):
     response = Mock()
     response.json.return_value = vectors

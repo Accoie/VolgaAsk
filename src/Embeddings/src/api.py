@@ -3,10 +3,13 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
+
+if TYPE_CHECKING:
+    from sentence_transformers import SentenceTransformer
 
 MODEL_NAME = "deepvk/USER2-base"
 MODEL_PATH = Path("/models") / MODEL_NAME.replace("/", "--")
@@ -35,16 +38,17 @@ class EncodeRequest(BaseModel):
 def encode(request: EncodeRequest) -> list[list[float]]:
     """Сохраняет порядок документов и режим кодирования USER2."""
     with inference_lock:
-        return app.state.model.encode(request.texts, prompt_name=request.prompt).tolist()
+        vectors = app.state.model.encode(request.texts, prompt_name=request.prompt)
+    return vectors.tolist()
 
 
 @app.get("/health")
-def health():
+def health() -> dict[str, str]:
     """Подтверждает готовность модели."""
     return {"model": MODEL_NAME}
 
 
-def load_model():
+def load_model() -> "SentenceTransformer":
     """Использует локальный каталог или заполняет его при первом запуске."""
     from sentence_transformers import SentenceTransformer
 

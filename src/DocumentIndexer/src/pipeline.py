@@ -3,6 +3,7 @@ from functools import cache
 from pathlib import Path
 
 import pypdfium2 as pdfium
+from llm.embeddings import Embedder
 from llm.volgatech import VolgatechProvider, VolgatechTimeout
 
 from instructions import PDF_READABILITY_INSTRUCTION
@@ -52,12 +53,16 @@ def process_pdf(path: Path) -> tuple[list[dict], bool]:
     chunks = chunker.chunk(document)
     if not chunks:
         raise DocumentFailure(DocumentError.UNREADABLE_TEXT)
+    return embed_chunks(chunks, embedder), converter.ocr_applied
+
+
+def embed_chunks(chunks: list[dict], embedder: Embedder) -> list[dict]:
     embedded_chunks = []
     for offset in range(0, len(chunks), EMBEDDING_BATCH_SIZE):
         batch = chunks[offset:offset + EMBEDDING_BATCH_SIZE]
-        vectors = embedder.embed_batch([item["text"] for item in batch])
-        embedded_chunks.extend({**item, "embedding": vector} for item, vector in zip(batch, vectors, strict=True))
-    return embedded_chunks, converter.ocr_applied
+        vectors = embedder.embed_batch([chunk["text"] for chunk in batch])
+        embedded_chunks.extend({**chunk, "embedding": vector} for chunk, vector in zip(batch, vectors, strict=True))
+    return embedded_chunks
 
 
 def validate_pdf(path: Path) -> None:
@@ -104,6 +109,5 @@ def models():
     """Загружает компоненты один раз на воркер."""
     from chunker import Chunker
     from converter import Converter
-    from llm.embeddings import Embedder
 
     return Converter(), Chunker(ModelsConfig.TOKENIZER), Embedder()
