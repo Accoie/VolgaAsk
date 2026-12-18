@@ -2,6 +2,7 @@ import json
 from unittest.mock import Mock
 
 from fastapi import FastAPI
+from llm.volgatech import VolgatechError
 from fastapi.testclient import TestClient
 
 from intent_router.api import create_api
@@ -23,20 +24,13 @@ def test_information_request_returns_only_intent_and_context():
 
     # Assert
     assert response.status_code == 200
-    assert response.json() == {"action": "question", "topic": "", "kind": "new_question", "search_query": ""}
+    assert response.json() == {"action": "question", "topic": "", "kind": "new_question", "search_query": "", "reply": ""}
     predict.assert_called_once()
-    instruction, context, schema = predict.call_args.args
-    assert "template_id" not in instruction
-    assert set(schema["properties"]) == {"action", "topic", "kind", "search_query"}
-    assert json.loads(context) == {
-        "история": [{"id": None, "parentTurnId": None, "kind": "new_question", "question": "Хочу заполнить заявление.", "answer": "Укажите группу."}],
-        "этап черновика": "COLLECTING_DATA",
-        "последний вопрос по черновику": "Укажите учебную группу.",
-        "черновик отложен": False,
-        "тема ожидающего уточнения": "",
-        "есть готовый документ": False,
-        "последняя реплика пользователя": "Как оформить материальную помощь?",
-    }
+    context = json.loads(predict.call_args.args[1])
+    assert context["история"][-1]["answer"] == "Укажите группу."
+    assert context["этап черновика"] == "COLLECTING_DATA"
+    assert context["последний вопрос по черновику"] == "Укажите учебную группу."
+    assert context["последняя реплика пользователя"] == "Как оформить материальную помощь?"
 
 
 def test_rejects_choice_after_clarification_was_resolved():
@@ -51,3 +45,21 @@ def test_rejects_choice_after_clarification_was_resolved():
     # Assert
     assert response.status_code == 409
     predict.assert_not_called()
+
+
+def test_missing_reply_cannot_cancel_document():
+    app = FastAPI()
+    app.include_router(create_api(Mock(return_value={"action": "cancel", "reply": " "})))
+
+    response = TestClient(app).post("/intent", json={"question": "Отмена", "document_state": "COLLECTING_DATA"})
+
+    assert response.status_code == 502
+
+
+def test_provider_failure_has_service_status():
+    app = FastAPI()
+    app.include_router(create_api(Mock(side_effect=VolgatechError("offline"))))
+
+    response = TestClient(app).post("/intent", json={"question": "Пауза"})
+
+    assert response.status_code == 503

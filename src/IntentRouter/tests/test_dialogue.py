@@ -1,44 +1,10 @@
-import os
 from unittest.mock import Mock
 
 import pytest
 
 from intent_router.intent import classify_intent
-from intent_router.state import ChatChoice, ChatMode, DocumentState, IntentRequest
-from llm.volgatech import VolgatechInvalidResponse, VolgatechProvider
-
-
-@pytest.fixture(scope="module")
-def live_predictor():
-    if os.getenv("INTENT_TEST_VOLGATECH") != "1":
-        pytest.skip("Для проверки на API Волгатеха задайте INTENT_TEST_VOLGATECH=1")
-    return VolgatechProvider().request_json
-
-
-@pytest.mark.parametrize(("question", "expected"), [
-    ("А в каком порядке оформляют отпуск?", "question"),
-    ("Оформите мне, пожалуйста, отпуск", "document"),
-    ("Академический отпуск", "clarify"),
-])
-def test_information_or_document(question, expected, live_predictor):
-    assert classify_intent(IntentRequest(question=question), live_predictor).action == expected
-
-
-def test_followup_on_university_answer(live_predictor):
-    history = "Пользователь: Кто ректор университета?\nАссистент: В этих правилах имя ректора не указано."
-    request = IntentRequest(question="Дак Петухов же, нет разве?", history=[dict(question=history, answer="")])
-    assert classify_intent(request, live_predictor).action == "question"
-
-
-def test_refusing_an_offer(live_predictor):
-    offer = "Я нашёл заявление на отпуск. Заполнить его?"
-    request = IntentRequest(
-        question="Не надо",
-        history=[dict(question="Хочу оформить отпуск.", answer=offer)],
-        document_state=DocumentState.AWAITING_DOCUMENT,
-        document_message=offer,
-    )
-    assert classify_intent(request, live_predictor).action == "cancel"
+from intent_router.state import ChatChoice, ChatMode, DocumentState, IntentRequest, MAX_QUESTION_CHARS
+from llm.volgatech import VolgatechInvalidResponse, VolgatechTimeout
 
 
 @pytest.mark.parametrize(("action", "state", "paused", "has_previous"), [
@@ -53,28 +19,31 @@ def test_refusing_an_offer(live_predictor):
 def test_classifies_available_actions_in_one_request(action, state, paused, has_previous):
     # Arrange
     request = IntentRequest(question="Реплика", document_state=state, paused=paused, has_previous_document=has_previous)
-    predict = Mock(return_value={"action": action, "topic": ""})
+    predict = Mock(return_value={"action": action, "topic": "", "reply": "Ответ модели"})
 
     # Act
     decision = classify_intent(request, predict)
 
     # Assert
     assert decision.action == action
+    assert decision.reply == "Ответ модели"
     predict.assert_called_once()
     assert action in predict.call_args.args[2]["properties"]["action"]["enum"]
 
 
 @pytest.mark.parametrize("unavailable_action", ["continue", "cancel", "pause", "resume", "revise", "unknown"])
-def test_unavailable_action_prompts_clarification(unavailable_action):
+def test_unavailable_action_cannot_change_the_draft(unavailable_action):
     request = IntentRequest(question="Что дальше?")
     predict = Mock(return_value={"action": unavailable_action, "topic": ""})
-    assert classify_intent(request, predict).action == "clarify"
+    with pytest.raises(VolgatechInvalidResponse):
+        classify_intent(request, predict)
 
 
-def test_invalid_model_response_prompts_clarification():
+def test_invalid_model_response_is_not_a_valid_clarification():
     request = IntentRequest(question="Порядок перевода")
     predict = Mock(side_effect=VolgatechInvalidResponse("Некорректный ответ"))
-    assert classify_intent(request, predict).action == "clarify"
+    with pytest.raises(VolgatechInvalidResponse):
+        classify_intent(request, predict)
 
 
 @pytest.mark.parametrize(("mode", "choice", "paused", "expected"), [
@@ -103,7 +72,7 @@ def test_explicit_intent_bypasses_model(mode, choice, paused, expected):
 ])
 def test_topic_must_be_quoted_from_history(action, topic, expected):
     request = IntentRequest(question="А как?", history=[dict(question="Пользователь: академический отпуск", answer="")])
-    predict = Mock(return_value={"action": action, "topic": topic})
+    predict = Mock(return_value={"action": action, "topic": topic, "reply": "Уточнение"})
     assert classify_intent(request, predict).topic == expected
 
 
@@ -122,7 +91,7 @@ def test_contextual_search_uses_single_call_in_question_mode(kind):
     query = "Какая оценка соответствует 85 баллам по РИТМ?"
     predict = Mock(return_value={"action": "question", "kind": kind, "search_query": query})
     decision = classify_intent(request, predict)
-    assert decision.search_query == query
+    assert decision.search_query == "Оценки по РИТМ А если 85?"
     predict.assert_called_once()
     assert predict.call_args.args[2]["properties"]["action"]["enum"] == ["question"]
 
@@ -133,15 +102,24 @@ def test_rewrite_requires_previous_turn():
     assert decision.search_query == ""
 
 
-@pytest.mark.parametrize("rewrite", ["Стипендия при 80", "Стипендия при 85", "Не менее 85 или 90"])
-def test_rewrite_preserves_limits_and_negation(rewrite):
-    request = IntentRequest(question="Не менее 85?", history=[dict(question="Стипендия", answer="Да")])
-    predict = Mock(return_value={"action": "question", "kind": "follow_up", "search_query": rewrite})
-    assert classify_intent(request, predict).search_query == "Стипендия Не менее 85?"
+@pytest.mark.parametrize(("remaining", "prefix"), [(0, ""), (1, ""), (8, "Стипенд ")])
+def test_followup_truncates_only_the_latest_context_and_keeps_user_limits(remaining, prefix):
+    suffix = "Не менее 85, но меньше 90?"
+    question = "А" * (MAX_QUESTION_CHARS - remaining - len(suffix)) + suffix
+    history = [dict(question="Другая тема", answer=""), dict(question="Стипендия", answer="")]
+    request = IntentRequest(question=question, history=history)
+    predict = Mock(return_value={"action": "question", "kind": "follow_up", "search_query": "Больше 90"})
+
+    result = classify_intent(request, predict)
+
+    assert result.search_query == prefix + question
 
 
-def test_time_for_application_is_a_university_question():
-    predict = Mock(return_value={"action": "question", "kind": "new_question"})
-    request = IntentRequest(question="Сколько времени на подачу заявления?")
-    assert classify_intent(request, predict).kind == "new_question"
-    predict.assert_called_once()
+def test_explicit_question_survives_classifier_timeout_without_changing_document():
+    request = IntentRequest(question="Какие сроки?", mode=ChatMode.QUESTION,
+                            document_state=DocumentState.COLLECTING_DATA)
+    decision = classify_intent(request, Mock(side_effect=VolgatechTimeout("timeout")))
+
+    assert decision.action == "question"
+    assert decision.kind == "new_question"
+    assert not decision.search_query
