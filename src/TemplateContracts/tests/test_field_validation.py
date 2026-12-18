@@ -2,6 +2,7 @@ import pytest
 
 from template_contracts.errors import FieldError
 from template_contracts.field_validation import FieldValidator
+from template_contracts.literal_text import matches_evidence
 from template_contracts.template_models import DocumentTemplate, TemplateField, FieldType
 
 
@@ -38,3 +39,25 @@ def test_docx_formats_valid_boundary_values_and_clears_optional_fields(form, cou
 def test_invalid_values_cannot_reach_the_docx(form, values):
     with pytest.raises(FieldError):
         FieldValidator.prepare_docx_substitutions(form, values)
+
+
+@pytest.mark.parametrize(("source", "quote", "value", "valid"), [
+    ("Курс 2", "2", 2, True),
+    ("Курс 12", "2", 2, False),
+    ("Цена 2 500", "2", 2, False),
+    ("Дата 02.03.2027", "02", 2, False),
+    ("Баланс −2", "2", 2, False),
+    ("Баланс −2", "−2", -2, True),
+    ("Вес 2,5", "2", 2, False),
+    ("Курс 2", "Курс 2", True, False),
+])
+def test_numeric_evidence_preserves_complete_value(form, source, quote, value, valid):
+    assert matches_evidence(form.fields[0], value, quote, source) is valid
+
+
+@pytest.mark.parametrize(("value", "valid"), [
+    ("2024-02-29", True), ("01.03.2024", False), ("29.02.2023", False),
+])
+def test_date_evidence_allows_only_equivalent_calendar_dates(form, value, valid):
+    source = "Дата выдачи 29.02.2024"
+    assert matches_evidence(form.fields[1], value, "29.02.2024", source) is valid

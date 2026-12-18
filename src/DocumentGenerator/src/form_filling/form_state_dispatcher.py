@@ -1,4 +1,5 @@
 from template_contracts.field_validation import FieldValidator
+from template_contracts.literal_text import parse_integer
 from template_contracts.template_models import DocumentTemplate, FieldType
 from template_contracts.errors import FieldError
 from .context import build_form_context
@@ -69,17 +70,23 @@ class FormStateDispatcher:
 
     @staticmethod
     def _direct_answer(session: DialogSession, template: DocumentTemplate, message: str) -> DialogDecision | None:
-        """Принимает только вариант текущего вопроса или явно введённую дату."""
+        """Принимает выбранный вариант, целое число или явно введённую дату."""
         missing = missing_required_fields(session, template)
         if not missing:
             return None
         field = missing[0]
-        if field.type == FieldType.DATE:
+        value: str | int = message
+        if field.type == FieldType.INTEGER:
+            number = parse_integer(message.strip())
+            if number is None:
+                return None
+            value = number
+        elif field.type == FieldType.DATE:
             if not all(char.isdecimal() or char in ".-" for char in message):
                 return None
         elif message not in field.options:
             return None
         return DialogDecision(
-            action=DialogAction.UPDATE, updates={field.key: message}, replacements=[],
+            action=DialogAction.UPDATE, updates={field.key: value}, evidence={field.key: message}, replacements=[],
             restore_fields=[], reply="", reply_state=session.state,
         )

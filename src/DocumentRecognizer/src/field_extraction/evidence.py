@@ -3,7 +3,7 @@ from collections.abc import Iterator
 
 from pydantic import ValidationError
 
-from template_contracts.literal_text import literal_spans, matches_single_choice
+from template_contracts.literal_text import literal_spans, matches_evidence
 from template_contracts.template_models import FieldType, TemplateField
 
 from ..schemas import FieldEvidence, Value
@@ -81,18 +81,13 @@ def evidence_span(proposal: FieldEvidence, source_text: str) -> tuple[int, int] 
 def value_matches_evidence(proposal: FieldEvidence, field: TemplateField, text: str) -> bool:
     """Проверяет цитату OCR перед применением типизированного значения."""
     evidence = " ".join(proposal.evidence.split())
-    if not evidence or evidence not in text:
-        return False
     value = proposal.value
-    if field.type == FieldType.CHOICE:
-        if not matches_single_choice(value, evidence, field.options):
-            return False
-        return has_complete_choice_quote(text, evidence, field.options)
-    if type(value) is int:
-        return any(start == 0 or evidence[start - 1] != "-" for start, _ in literal_spans(evidence, str(value)))
     if isinstance(value, str):
-        quoted_value = " ".join(value.split())
-        return bool(quoted_value) and quoted_value in evidence
+        value = " ".join(value.split())
+    if not matches_evidence(field, value, evidence, text):
+        return False
+    if field.type == FieldType.CHOICE:
+        return has_complete_choice_quote(text, evidence, field.options)
     return True
 
 

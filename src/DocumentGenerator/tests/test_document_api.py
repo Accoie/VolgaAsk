@@ -133,3 +133,55 @@ def test_revision_recreates_docx_only_for_an_actual_change(client, catalog, mode
     assert unchanged["file"] is None
     assert rendered_values(changed) == ["заочная"]
     assert rendered_values(original) == ["очная"]
+
+
+def test_integer_is_taken_from_user_without_model(client, catalog, model):
+    publish(catalog, TemplateField(key="count", type=FieldType.INTEGER))
+    form = send(client, "Справка", mode="start")
+
+    result = send(client, "2", session=form["session"])
+
+    assert rendered_values(result) == ["2"]
+    model.request_json.assert_not_called()
+
+
+@pytest.mark.parametrize(("text", "quote", "number"), [
+    ("Нужно 2 копии", "2", 8),
+    ("Нужно две копии", "две копии", 8),
+    ("Нужно 12 копий", "2", 2),
+    ("Нужно 2.5", "2", 2),
+    ("Нужно 2 или 3 копии", "2", 2),
+    ("Нужно две копии", "копии", 2),
+    ("Нужно двадцать две копии", "две", 2),
+])
+def test_unverified_number_cannot_reach_docx(client, catalog, model, text, quote, number):
+    publish(catalog, TemplateField(key="count", type=FieldType.INTEGER))
+    form = send(client, "Справка", mode="start")
+    model.request_json.return_value = dict(
+        action="update", updates={"count": number}, evidence={"count": quote},
+        replacements=[], restore_fields=[], reply="", reply_state="GENERATED",
+    )
+
+    result = send(client, text, session=form["session"])
+
+    assert result["file"] is None
+    assert result["session"]["values"] == {}
+    assert result["state"] == "COLLECTING_DATA"
+
+
+@pytest.mark.parametrize(("value", "accepted"), [("2027-03-01", True), ("2027-03-02", False)])
+def test_generator_checks_normalized_date_before_rendering(client, catalog, model, value, accepted):
+    publish(catalog, TemplateField(key="date", type=FieldType.DATE))
+    pending = send(client, "Справка", mode="start")
+    model.request_json.return_value = dict(
+        action="update", updates={"date": value}, evidence={"date": "01.03.2027"},
+        replacements=[], restore_fields=[], reply="", reply_state="GENERATED",
+    )
+
+    result = send(client, "Укажите 01.03.2027", session=pending["session"])
+
+    if accepted:
+        assert rendered_values(result) == ["01.03.2027"]
+    else:
+        assert result["file"] is None
+        assert result["session"]["values"] == {}

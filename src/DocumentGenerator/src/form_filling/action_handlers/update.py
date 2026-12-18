@@ -1,8 +1,10 @@
-from template_contracts.literal_text import literal_spans, matches_single_choice
+from number_parser import parse
 
-from template_contracts.template_models import DocumentTemplate, FieldType, FieldValue, TemplateField
-from ...errors import FieldError, ProviderError
 from template_contracts.field_validation import FieldValidator
+from template_contracts.literal_text import contains_value, literal_spans, matches_evidence, single_integer
+from template_contracts.template_models import DocumentTemplate, FieldType, FieldValue, TemplateField
+
+from ...errors import FieldError, ProviderError
 from .. import messages
 from ..fields import missing_required_fields
 from ..models import DialogDecision, DialogSession, DialogState, Replacement
@@ -45,6 +47,9 @@ class UpdateHandler:
         fields_by_key = {field.key: field for field in template.fields}
         requested_values = dict(decision.updates)
         for replacement in decision.replacements:
+            field = fields_by_key.get(replacement.key)
+            if field is None or field.type != FieldType.STRING:
+                raise ProviderError(messages.UNVERIFIED_REPLACEMENT)
             current_value = current_values.get(replacement.key)
             requested_values[replacement.key] = cls._replace_field_fragment(
                 current_value, replacement, source_messages
@@ -54,17 +59,8 @@ class UpdateHandler:
             raise ProviderError(messages.UNVERIFIED_UPDATE)
         for key, value in decision.updates.items():
             field = fields_by_key[key]
-            if field.type == FieldType.CHOICE:
-                if not any(matches_single_choice(value, text, field.options) for text in source_messages):
-                    raise ProviderError(messages.UNVERIFIED_UPDATE)
-                continue
-            value_appears_in_source = isinstance(value, str) and cls._appears_in_source(value, source_messages)
-            if value_appears_in_source:
-                continue
-            allows_normalization = fields_by_key[key].type != FieldType.STRING
-            evidence_text = decision.evidence.get(key, "")
-            has_grounded_normalization = allows_normalization and cls._appears_in_source(evidence_text, source_messages)
-            if not has_grounded_normalization:
+            evidence = decision.evidence.get(key, "")
+            if not any(cls._verified(field, value, evidence, text) for text in source_messages):
                 raise ProviderError(messages.UNVERIFIED_UPDATE)
         return cls._validate_field_values(fields_by_key, requested_values)
 
@@ -75,7 +71,7 @@ class UpdateHandler:
         """Заменяет однозначно найденный фрагмент текущего значения."""
         if not isinstance(current_value, str) or not replacement.old:
             raise ProviderError(messages.UNVERIFIED_REPLACEMENT)
-        if not cls._appears_in_source(replacement.new, source_messages):
+        if not replacement.new.strip() or not any(contains_value(text, replacement.new) for text in source_messages):
             raise ProviderError(messages.UNVERIFIED_REPLACEMENT)
 
         matches = list(literal_spans(current_value, replacement.old))
@@ -85,11 +81,15 @@ class UpdateHandler:
         return current_value[:fragment_start] + replacement.new + current_value[fragment_end:]
 
     @staticmethod
-    def _appears_in_source(value: str, source_messages: list[str]) -> bool:
-        """Проверяет, что значение встречается отдельным фрагментом реплики."""
-        if not value.strip():
+    def _verified(field: TemplateField, value: FieldValue, evidence: str, text: str) -> bool:
+        if field.type == FieldType.CHOICE:
+            return matches_evidence(field, value, text, text)
+        if field.type == FieldType.INTEGER:
+            return verify_integer(value, evidence, text)
+        if not isinstance(value, str):
             return False
-        return any(next(literal_spans(message, value), None) for message in source_messages)
+        quote = evidence if field.type == FieldType.DATE and evidence else value
+        return matches_evidence(field, value, quote, text)
 
     @staticmethod
     def _validate_field_values(
@@ -105,3 +105,14 @@ class UpdateHandler:
             except FieldError as error:
                 errors.append(messages.FIELD_ERROR.format(caption=field.caption, error=error))
         return validated_values, errors
+
+
+def verify_integer(value: FieldValue, evidence: str, text: str) -> bool:
+    """Цитата и полный ответ должны подтверждать одно и то же число."""
+    if type(value) is not int or not contains_value(text, evidence):
+        return False
+    if any(char.isdecimal() for char in text):
+        return single_integer(text) == value and single_integer(evidence) == value
+    normalized = parse(text, language="ru")
+    quote = parse(evidence, language="ru")
+    return single_integer(normalized) == value and single_integer(quote) == value

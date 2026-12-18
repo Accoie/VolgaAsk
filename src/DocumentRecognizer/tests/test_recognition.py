@@ -291,3 +291,14 @@ def test_failed_selection_preserves_original_text_for_employee(monkeypatch, temp
     assert result.templates == ([] if unavailable == "catalog" else [template])
     if unavailable != "model":
         model.request_json.assert_not_called()
+
+
+@pytest.mark.parametrize("text", ["12", "-2", "−2", "2.5", "2,5", "2 500"])
+def test_cut_number_is_not_a_valid_ocr_quote(fields, text):
+    reply = {"items": [dict(key="year", value=2, evidence="2")]}
+    assert extract_verified_values(reply, fields, text) == ({}, {})
+
+
+def test_partial_word_is_not_text_evidence(fields):
+    reply = {"items": [dict(key="comment", value="Иван", evidence="Иванов")]}
+    assert extract_verified_values(reply, fields, "Иванов") == ({}, {})

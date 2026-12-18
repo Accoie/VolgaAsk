@@ -65,7 +65,7 @@ class FieldValidator:
             raise FieldError("Введите непустое значение без управляющих символов.")
         match field.type:
             case FieldType.DATE:
-                normalized_text = cls._normalize_date(normalized_text)
+                normalized_text = cls.normalize_date(normalized_text)
             case FieldType.STRING | FieldType.CHOICE:
                 cls._check_bounds(field, len(normalized_text))
         if pattern := field.constraints.pattern:
@@ -90,7 +90,7 @@ class FieldValidator:
             raise FieldError(f"Максимальное {bound_label} — {bounds.max}.")
 
     @staticmethod
-    def _normalize_date(date_text: str) -> str:
+    def normalize_date(date_text: str) -> str:
         """Проверяет календарную дату и приводит её к формату DOCX."""
         for input_format in ("%d.%m.%Y", "%Y-%m-%d"):
             try:
