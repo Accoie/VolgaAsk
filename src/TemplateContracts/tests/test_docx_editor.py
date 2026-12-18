@@ -49,3 +49,19 @@ def test_word_edits_preserve_tabs_breaks_and_paragraph_addresses():
     form.apply_paragraph_edits(paragraph_edits, {})
     result = Document(BytesIO(form.serialize()))
     assert [p.text for p in result.paragraphs] == ["СОГЛАСОВАНО\tФИО\nДата"]
+
+
+def test_multiline_component_marks_each_fragment_for_redaction():
+    source = Document()
+    source.add_paragraph("Адрес: {{address}}.")
+    stream = BytesIO()
+    source.save(stream)
+    editor = DocxEditor(stream.getvalue())
+
+    editor.fill({"address": "Город\nУлица\tДом"}, {"address": "Адрес"})
+
+    rendered = Document(BytesIO(editor.serialize()))
+    assert rendered.paragraphs[0].text == "Адрес: Город\nУлица\tДом."
+    label = "{urn:volgaask:component:v1}label"
+    marked = [node.text for node in rendered.element.iter() if node.get(label)]
+    assert marked == ["Город", "Улица", "Дом"]

@@ -32,6 +32,9 @@ class CatalogClient:
         """Запрашивает ранжированные версии шаблонов."""
         return [TemplateCandidate.model_validate(row) for row in self.request("search", query)]
 
+    def get_metadata(self, template_id: str) -> DocumentTemplate:
+        return DocumentTemplate.model_validate(self.request(f"versions/{template_id}/metadata"))
+
     def get(self, template_id: str) -> DocumentTemplate:
         """Получает выбранную редакцию с исходным бланком."""
         result = self.request(f"versions/{template_id}")

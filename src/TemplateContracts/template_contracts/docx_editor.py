@@ -35,6 +35,10 @@ def replace_range(paragraph, start, end, value, component_label=None):
     paragraph_text_length = sum(len(text) for _, text in nodes)
     if not 0 <= start <= end <= paragraph_text_length:
         raise ValueError("Выделите текст внутри одного абзаца.")
+    if start == end:
+        insert_at(paragraph, nodes, start, value)
+        return
+
     offset = 0
     inserted = False
     for node, text in nodes:
@@ -44,19 +48,26 @@ def replace_range(paragraph, start, end, value, component_label=None):
             continue
         before = text[:max(0, start - left)]
         after = text[max(0, end - left):]
-        if node.tag != W + "t":
-            node.tag = W + "t"
-            node.attrib.clear()
-        can_mark_component = (
-            not inserted and bool(component_label and value) and not any(char in value for char in "\t\n")
-        )
-        if can_mark_component:
-            write_component(node, before, value, after, component_label)
+        ensure_text_node(node)
+        if inserted:
+            write_text(node, before + after)
         else:
-            write_text(node, before + ("" if inserted else value) + after)
-        inserted = True
-    if start == end:
-        insert_at(paragraph, nodes, start, value)
+            replace_first_node(node, before, value, after, component_label)
+            inserted = True
+
+
+def replace_first_node(node, before: str, value: str, after: str, label: str | None) -> None:
+    can_mark_component = bool(label and value)
+    if can_mark_component:
+        write_component(node, before, value, after, label)
+        return
+    write_text(node, before + value + after)
+
+
+def ensure_text_node(node) -> None:
+    if node.tag != W + "t":
+        node.tag = W + "t"
+        node.attrib.clear()
 
 
 def write_component(node, before, value, after, label):
@@ -64,12 +75,11 @@ def write_component(node, before, value, after, label):
     write_text(node, before)
     component = etree.Element(W + "t", nsmap={"va": COMPONENT_NS})
     component.set(f"{{{COMPATIBILITY_NS}}}Ignorable", "va")
-    component.set(f"{{{COMPONENT_NS}}}label", label)
     node.addnext(component)
-    write_text(component, value)
+    last = write_text(component, value, label)
     if after:
         suffix = etree.Element(W + "t")
-        component.addnext(suffix)
+        last.addnext(suffix)
         write_text(suffix, after)
 
 
@@ -92,7 +102,7 @@ def insert_at(paragraph, nodes, position, value):
     write_text(added, value)
 
 
-def write_text(node, value):
+def write_text(node, value, label=None):
     """Сохраняет пробелы, табуляцию и переносы как элементы Word."""
     for index, part in enumerate(RUN_TEXT_SEPARATOR.split(value)):
         if index:
@@ -100,8 +110,11 @@ def write_text(node, value):
             node.addnext(sibling)
             node = sibling
         if node.tag == W + "t":
+            if label and part:
+                node.set(f"{{{COMPONENT_NS}}}label", label)
             node.text = part
             node.set(SPACE, "preserve")
+    return node
 
 
 class DocxEditor:
