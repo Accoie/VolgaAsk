@@ -43,6 +43,18 @@ class PortalPdfTest(unittest.TestCase):
         self.assertEqual(destination.getvalue(), pdf)
         self.assertEqual(checksum, hashlib.sha256(pdf).hexdigest())
 
+    def test_not_modified_reuses_checksum_without_reading_response_body(self):
+        response = requests.Response()
+        response.status_code = 304
+        response.raw = BytesIO()
+        previous = ("checksum", '"version"')
+
+        with patch("requests.sessions.Session.send", return_value=response) as send:
+            result = fetch("https://www.volgatech.net/form.pdf", previous=previous)
+
+        self.assertEqual(send.call_args.args[0].headers["If-None-Match"], previous[1])
+        self.assertEqual(result, previous)
+
     def test_listing_treats_download_attribute_as_metadata(self):
         # Arrange
         html = r'<a href="/upload/doc.pdf" download="..\../Приказ № 7.pdf">Приказ о закупке</a>'

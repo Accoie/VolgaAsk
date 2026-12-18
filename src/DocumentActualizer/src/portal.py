@@ -1,6 +1,7 @@
+import tomllib
 import hashlib
 import re
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import BinaryIO
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit, urlunsplit
 
@@ -13,11 +14,11 @@ PDF_CHUNK_BYTES = 64 * 1024
 MAX_REQUEST_ATTEMPTS = 5
 CONNECT_TIMEOUT_SECONDS = 8
 READ_TIMEOUT_SECONDS = 30
-PDF_CAPTION_NOISE = re.compile(r"\(?\.?pdf\)?|скачать|открыть", re.I)
-TITLE_WORD = re.compile(r"[а-яёa-z]{3}", re.I)
-GENERIC_PDF_LINK_LABEL = re.compile(
-    r"(скачать|открыть|смотреть|файл|pdf|download)(\s+(файл|pdf|документ))?", re.I
-)
+with Path(__file__).with_name("portal.toml").open("rb") as settings:
+    CAPTIONS = tomllib.load(settings)
+
+UNIVERSITY_DOMAIN = "volgatech.net"
+UNSAFE_LINK_CHARACTER = re.compile(r"[\x00-\x1f\x7f\\]")
 INVALID_PERCENT_ESCAPE = re.compile(r"%(?![a-fA-F0-9]{2})")
 
 
@@ -77,7 +78,7 @@ def checked_url(base: str, link: str) -> str:
 
 def portal_url(base: str, link: str) -> str | None:
     """Разрешает только HTTPS-ссылки университета."""
-    if "\\" in link or any(ord(char) < 32 or ord(char) == 127 for char in link):
+    if UNSAFE_LINK_CHARACTER.search(link):
         return None
     try:
         url = urlsplit(urljoin(base, link))
@@ -90,7 +91,7 @@ def portal_url(base: str, link: str) -> str | None:
     allowed_port = port in (None, 443)
     if not allowed_scheme or has_credentials or not allowed_port:
         return None
-    belongs_to_university = host == "volgatech.net" or host.endswith(".volgatech.net")
+    belongs_to_university = host == UNIVERSITY_DOMAIN or host.endswith("." + UNIVERSITY_DOMAIN)
     if not belongs_to_university:
         return None
     return urlunsplit(("https", url.netloc, url.path, url.query, ""))
@@ -123,20 +124,32 @@ def official_title(anchor: Tag, filename: str) -> str | None:
 
     if parent and len(parent.find_all("a", href=True)) == 1:
         caption = parent.get_text(" ", strip=True).replace(filename, "")
-        titles.append(PDF_CAPTION_NOISE.sub("", caption).strip(" —:.-"))
+        titles.append(clean_caption(caption))
 
-    for value in titles:
-        if not isinstance(value, str):
+    for caption in titles:
+        if not isinstance(caption, str):
             continue
-        title = " ".join(value.split())
-        has_words = bool(TITLE_WORD.search(title))
-        is_filename = title.lower().endswith(".pdf")
-        if not has_words or is_filename:
-            continue
-        if not GENERIC_PDF_LINK_LABEL.fullmatch(title):
+        title = " ".join(caption.split())
+        if is_document_title(title):
             return title
-
     return None
+
+
+def clean_caption(caption: str) -> str:
+    words = caption.split()
+    kept = [word for word in words if word.casefold().strip("().") not in CAPTIONS["noise"]]
+    return " ".join(kept).strip(" —:.-")
+
+
+def is_document_title(title: str) -> bool:
+    if title.casefold().endswith(".pdf"):
+        return False
+    if not any(char.isalpha() for char in title):
+        return False
+    words = title.casefold().split()
+    if words[0] not in CAPTIONS["actions"]:
+        return True
+    return len(words) > 2 or (len(words) == 2 and words[1] not in CAPTIONS["objects"])
 
 
 def pdf_checksum(response: requests.Response, sink: BinaryIO | None) -> str:

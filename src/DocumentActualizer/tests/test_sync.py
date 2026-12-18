@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
@@ -6,8 +7,8 @@ import requests
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
-from catalog_database import Base, CatalogDocument
-from main import synchronize
+from catalog_database import Base, CatalogDocument, CatalogSync
+from main import refresh_catalog, synchronize
 
 OLD = "https://www.volgatech.net/old.pdf"
 NEW = "https://www.volgatech.net/new.pdf"
@@ -118,6 +119,32 @@ class SynchronizationTest(unittest.TestCase):
         self.assertNotIn(catalog[THIRD].id, previous_ids)
         self.assertFalse(catalog[OLD].available)
         self.assertFalse(catalog[NEW].available)
+
+    def test_empty_listing_preserves_catalog_and_last_success_until_recovery(self):
+        self.sync({OLD: (ORDER, "v1")})
+        original = self.catalog()[OLD]
+        last_success = datetime(2020, 1, 1)
+        with self.sessions.begin() as db:
+            db.add(CatalogSync(id=True, refreshed=last_success))
+
+        with patch("main.requests.get", return_value=Mock(content="<html></html>")), self.assertLogs(level="ERROR"):
+            refresh_catalog(self.sessions)
+
+        self.assertTrue(self.catalog()[OLD].available)
+        with self.sessions() as db:
+            status = db.get(CatalogSync, True)
+            self.assertEqual(status.refreshed, last_success)
+            self.assertTrue(status.error)
+
+        page = Mock(content=f'<a href="{OLD}">{ORDER}</a>')
+        with patch("main.requests.get", return_value=page), patch("main.fetch", return_value=("v2", None)):
+            refresh_catalog(self.sessions)
+
+        with self.sessions() as db:
+            status = db.get(CatalogSync, True)
+            self.assertIsNone(status.error)
+            self.assertGreater(status.refreshed, last_success)
+        self.assertEqual(self.catalog()[OLD].id, original.id)
 
     def test_portal_failure_keeps_document_available(self):
         # Arrange
