@@ -1,0 +1,14 @@
+namespace VolgaAsk;
+
+public record ChatTurn(
+    long Id,
+    Guid ChatId,
+    string Question,
+    string Answer,
+    Guid? FileId,
+    string? DocumentTitle,
+    string? Report,
+    bool AwaitingConfirmation,
+    bool AwaitingIntent,
+    string[] Options,
+    ChatSource[] Sources);

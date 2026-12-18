@@ -12,8 +12,8 @@ __pycache__/
 /src/TemplateManagement/.venv/
 /src/DocumentRecognizer/build/
 /src/DocumentRecognizer/.venv/
-/src/Backend/bin/
-/src/Backend/obj/
+/src/Backend/**/bin/
+/src/Backend/**/obj/
 /src/Frontend/node_modules/
 /src/Frontend/dist/
 .idea/

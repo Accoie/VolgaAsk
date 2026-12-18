@@ -1,39 +1,55 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 
 namespace VolgaAsk;
 
 public static class Auth
 {
+    public const string StaffRoles = nameof(Role.Admin) + "," + nameof(Role.Employee);
+
     public static void Configure(CookieAuthenticationOptions options)
     {
         options.Cookie.Name = "volgaask.session";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Strict;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
-        options.Events.OnRedirectToLogin = context => Status(context.Response, 401);
-        options.Events.OnRedirectToAccessDenied = context => Status(context.Response, 403);
-        options.Events.OnValidatePrincipal = ValidateSession;
+        options.Events.OnRedirectToLogin = context => SetStatusAsync(context.Response, 401);
+        options.Events.OnRedirectToAccessDenied = context => SetStatusAsync(context.Response, 403);
+        options.Events.OnValidatePrincipal = ValidateSessionAsync;
     }
 
-    private static Task Status(HttpResponse response, int status)
+    private static Task SetStatusAsync(HttpResponse response, int status)
     {
         response.StatusCode = status;
         return Task.CompletedTask;
     }
 
-    private static async Task ValidateSession(CookieValidatePrincipalContext context)
+    private static async Task ValidateSessionAsync(CookieValidatePrincipalContext context)
     {
-        var db = context.HttpContext.RequestServices.GetRequiredService<AppDb>();
-        var account = await db.Accounts.FindAsync(context.Principal!.AccountId());
-        if (account is null || !account.Accepts(context.Principal!))
-            context.RejectPrincipal();
-        else
+        if (context.Principal is not { } principal)
         {
-            var role = await db.EffectiveRole(account, context.HttpContext.RequestAborted);
-            if (!context.Principal!.IsInRole(role.ToString()))
-                context.ReplacePrincipal(account.Principal(role));
+            context.RejectPrincipal();
+            return;
+        }
+
+        AccountSessions sessions = context.HttpContext.RequestServices.GetRequiredService<AccountSessions>();
+        if (!int.TryParse(principal.FindFirst("version")?.Value, out int version))
+        {
+            context.RejectPrincipal();
+            return;
+        }
+
+        SessionKey key = new(principal.GetAccountId(), version);
+        AccountType type = principal.IsInRole(nameof(Role.Student)) ? AccountType.Student : AccountType.Employee;
+        if (await sessions.ValidateAsync(key, type, context.HttpContext.RequestAborted) is not { } session)
+        {
+            context.RejectPrincipal();
+            return;
+        }
+
+        if (!principal.IsInRole(session.Info.Role.ToString()))
+        {
+            context.ReplacePrincipal(session.CreatePrincipal());
+            context.ShouldRenew = true;
         }
     }
 }

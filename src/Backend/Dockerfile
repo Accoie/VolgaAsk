@@ -1,6 +1,9 @@
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /code
-COPY *.csproj ./
+COPY Directory.Build.props *.csproj ./
+COPY Domain/*.csproj Domain/
+COPY Application/*.csproj Application/
+COPY Infrastructure/*.csproj Infrastructure/
 RUN dotnet restore
 COPY . .
 RUN dotnet publish -c Release --no-restore -o /out

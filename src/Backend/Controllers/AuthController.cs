@@ -1,35 +1,43 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.EntityFrameworkCore;
 
 namespace VolgaAsk;
 
-[ApiController, Route("api/auth")]
-public sealed class AuthController(AppDb db, PasswordHasher<Account> hasher) : ControllerBase
+[ApiController]
+[Route("api/auth")]
+public sealed class AuthController(AccountSessions sessions) : ControllerBase
 {
-    [AllowAnonymous, EnableRateLimiting("login"), HttpPost("login")]
-    public async Task<ActionResult<AccountInfo>> Login(Credentials input, CancellationToken ct)
+    [AllowAnonymous]
+    [EnableRateLimiting("login")]
+    [HttpPost("login")]
+    public async Task<ActionResult<AccountInfo>> SignInAsync(Credentials input, CancellationToken cancellationToken)
     {
-        var account = await db.Accounts.SingleOrDefaultAsync(x => x.Login == input.Login, ct);
-        if (input.Password.Length > 128 || account is null || !account.IsActive || !account.Authenticate(input.Password, hasher))
+        if (await sessions.SignInAsync(input, cancellationToken) is not { } session)
+        {
             return Unauthorized();
-        await db.SaveChangesAsync(ct);
-        var summary = await db.AccountSummary(account.Id, ct);
-        await HttpContext.SignInAsync(account.Principal(summary.Role));
-        return summary;
+        }
+
+        await HttpContext.SignInAsync(session.CreatePrincipal());
+        return session.Info;
     }
 
     [HttpGet("me")]
-    public Task<AccountInfo> Me(CancellationToken ct) => db.AccountSummary(User.AccountId(), ct);
+    public AccountInfo GetCurrentAccount()
+    {
+        return sessions.GetCurrentAccount(User.GetAccountId());
+    }
 
-    [HttpGet("profile"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public Task<UserProfile> Profile(CancellationToken ct) => db.Profile(User.AccountId(), ct);
+    [HttpGet("profile")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<UserProfile> GetProfileAsync(CancellationToken cancellationToken)
+    {
+        return sessions.GetProfileAsync(User.GetAccountId(), cancellationToken);
+    }
 
     [HttpPost("logout")]
-    public async Task<IActionResult> Logout()
+    public async Task<IActionResult> SignOutAsync()
     {
         await HttpContext.SignOutAsync();
         return NoContent();

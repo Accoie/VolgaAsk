@@ -26,6 +26,7 @@ services:
       ADMIN_LOGIN: ${ADMIN_LOGIN:?Set ADMIN_LOGIN in .env}
       ADMIN_NAME: ${ADMIN_NAME:?Set ADMIN_NAME in .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      LoginLimitAtProxy: "true"
       RAG_URL: http://rag:8000
     depends_on:
       kb-init:

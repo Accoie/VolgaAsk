@@ -1,141 +1,99 @@
 using System.Text.Json;
+
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+
+using VolgaAsk.Infrastructure.Serialization;
 
 namespace VolgaAsk;
 
-[ApiController, Route("api/chats")]
-public sealed class ChatsController(AppDb db, ChatGeneration generation, ILogger<ChatsController> logger) : ControllerBase
+[ApiController]
+[Route("api/chats")]
+public sealed class ChatsController(ChatHistory history, SendMessage sendMessage, ILogger<ChatsController> logger) : ControllerBase, IChatOutput
 {
-    private const string AnswerFailed = "Не удалось завершить ответ. Попробуйте ещё раз.";
-    private const string RevisionDocumentRequired = "Укажите документ, который хотите исправить.";
-    private const string ChatAnswerInProgress = "Дождитесь завершения ответа в этом чате.";
-    private const string RoutingQuestionAlreadyResolved = "Уточнение уже завершено.";
-
-    private IQueryable<Chat> Owned => db.Chats.Where(x => x.OwnerId == User.AccountId());
+    private static readonly JsonSerializerOptions EventJson = new(ServiceJson.Options)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     [HttpGet]
-    public Task<List<ChatInfo>> List(CancellationToken ct) => Owned.OrderByDescending(x => x.UpdatedAt)
-        .Select(x => new ChatInfo(x.Id, x.Title, x.UpdatedAt)).ToListAsync(ct);
-
-    [HttpPost]
-    public async Task<ActionResult<ChatInfo>> Create(CancellationToken ct)
+    public Task<List<ChatInfo>> ListAsync([FromQuery] ListWindow window, CancellationToken cancellationToken)
     {
-        var chat = Chat.Start(User.AccountId());
-        db.Chats.Add(chat);
-        await db.SaveChangesAsync(ct);
-        return CreatedAtAction(nameof(History), new { id = chat.Id }, new ChatInfo(chat.Id, chat.Title, chat.UpdatedAt));
+        return history.ListAsync(User.GetAccountId(), window, cancellationToken);
     }
 
-    [HttpGet("{id:guid}/messages")]
-    public async Task<ActionResult<List<ChatTurn>>> History(Guid id, CancellationToken ct)
+    [HttpPost]
+    public async Task<ActionResult<ChatInfo>> CreateAsync(CancellationToken cancellationToken)
     {
-        var chat = await Owned.Where(x => x.Id == id).Select(x => new { x.Draft }).SingleOrDefaultAsync(ct);
-        if (chat is null)
-            return NotFound();
-        var turns = await db.Turns.Where(x => x.ChatId == id).OrderBy(x => x.Id).ToListAsync(ct);
-        var draft = ChatDraft.Load(chat.Draft);
-        var awaitingIntent = draft.RoutingQuestion.Length > 0;
-        return turns.Select((t, i) => new ChatTurn(t.Id, t.ChatId, t.Question, t.Answer, t.FileId,
-            t.DocumentTitle, t.Report, t.AwaitingConfirmation, awaitingIntent && i == turns.Count - 1,
-            i == turns.Count - 1 ? draft.Options : [], SourceProjection.ReadSources(t.Sources))).ToList();
+        ChatInfo chat = await history.CreateAsync(User.GetAccountId(), cancellationToken);
+        return CreatedAtRoute(nameof(GetHistoryAsync), new { id = chat.Id }, chat);
+    }
+
+    [HttpGet("{id:guid}/messages", Name = nameof(GetHistoryAsync))]
+    public async Task<ActionResult<List<ChatTurn>>> GetHistoryAsync(Guid id, [FromQuery] HistoryQuery query, CancellationToken cancellationToken)
+    {
+        HistoryWindow window = new(query.Limit, query.Before);
+        ChatKey key = new(User.GetAccountId(), id);
+        List<ChatTurn>? turns = await history.ReadAsync(key, window, cancellationToken);
+        return turns is null ? NotFound() : turns;
     }
 
     [HttpPost("{id:guid}/messages")]
     [ProducesResponseType(typeof(string), 200, "text/event-stream")]
-    public async Task<IActionResult> Send(Guid id, Ask input, CancellationToken ct)
+    public async Task<IActionResult> SendAsync(Guid id, MessageInput input, CancellationToken cancellationToken)
     {
-        if (input.Mode == ChatMode.Revise && !input.ReviseFile.HasValue)
-            return BadRequest(RevisionDocumentRequired);
-        var token = Guid.NewGuid();
-        var expiresAt = DateTime.UtcNow + LeaseDuration;
-        var acquired = await Available(id).ExecuteUpdateAsync(set => set
-            .SetProperty(x => x.ProcessingToken, token)
-            .SetProperty(x => x.ProcessingUntil, expiresAt), ct);
-        if (acquired == 0) return await BusyOrMissing(id, ct);
-
-        try
-        {
-            var chat = await Owned.SingleAsync(x => x.Id == id && x.ProcessingToken == token, ct);
-            return await HandleMessage(chat, input, ct);
-        }
-        finally
-        {
-            await Owned.Where(x => x.Id == id && x.ProcessingToken == token)
-                .ExecuteUpdateAsync(set => set.SetProperty(x => x.ProcessingToken, (Guid?)null)
-                    .SetProperty(x => x.ProcessingUntil, (DateTime?)null), CancellationToken.None);
-        }
-    }
-
-    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan LeaseDuration = AnswerTimeout + TimeSpan.FromMinutes(1);
-
-    private IQueryable<Chat> Available(Guid id) => Owned.Where(x => x.Id == id &&
-        (x.ProcessingToken == null || x.ProcessingUntil < DateTime.UtcNow));
-
-    private async Task<IActionResult> BusyOrMissing(Guid id, CancellationToken ct) =>
-        await Owned.AnyAsync(x => x.Id == id, ct) ? Conflict(ChatAnswerInProgress) : NotFound();
-
-    private async Task<IActionResult> HandleMessage(Chat chat, Ask input, CancellationToken ct)
-    {
-        var draft = ChatDraft.Load(chat.Draft);
-        if (!ValidAction(input, draft)) return Conflict(RoutingQuestionAlreadyResolved);
-        if (input.ReviseFile.HasValue)
-        {
-            var saved = await db.Turns.Where(t => t.ChatId == chat.Id && t.FileId == input.ReviseFile)
-                .Select(t => t.Revision).SingleOrDefaultAsync(ct);
-            if (saved == null) return NotFound();
-            draft = ChatDraft.Load(saved);
-            input = input with { Mode = ChatMode.Revise };
-        }
-        await db.Entry(chat).Collection(x => x.Turns).Query().OrderByDescending(x => x.Id)
-            .Take(Chat.HistoryLimit).LoadAsync(ct);
-        PrepareStream();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(AnswerTimeout);
-        try
-        {
-            await generation.Generate(chat, input, draft, (text, token) => Emit("token", text, token), timeout.Token);
-            await Emit("done", "", ct);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "Ошибка ответа в чате {Id}", chat.Id);
-            await Emit("error", ex is RagException ? ex.Message : AnswerFailed, ct);
-        }
-        return new EmptyResult();
-    }
-
-    private static bool ValidAction(Ask input, ChatDraft draft)
-    {
-        if (input.Mode is ChatMode.Select or ChatMode.Confirm)
-            return draft.Document != null && !draft.Paused && draft.RoutingQuestion.Length == 0 &&
-                input.Choice == null && input.ReviseFile == null;
-        return input.Choice == null || (draft.RoutingQuestion.Length > 0 && !input.ReviseFile.HasValue);
+        ChatKey key = new(User.GetAccountId(), id);
+        Ask message = new(input.Question, input.Mode, input.ReviseFile, input.Choice);
+        ChatOutcome outcome = await sendMessage.ExecuteAsync(key, message, this, cancellationToken);
+        return Present(outcome, new EmptyResult());
     }
 
     [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    public async Task<IActionResult> DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (await Available(id).ExecuteDeleteAsync(ct) == 0) return await BusyOrMissing(id, ct);
-        if (Directory.Exists(Documents.Folder(id))) Directory.Delete(Documents.Folder(id), true);
-        return NoContent();
+        ChatOutcome outcome = await history.DeleteAsync(User.GetAccountId(), id, cancellationToken);
+        return Present(outcome, NoContent());
     }
 
-    private void PrepareStream()
+    void IChatOutput.Start()
     {
         Response.ContentType = "text/event-stream; charset=utf-8";
         Response.Headers.CacheControl = "no-cache, no-store";
     }
 
-    private async Task Emit(string type, string text, CancellationToken ct)
+    Task IChatOutput.WriteAsync(string text, CancellationToken cancellationToken)
     {
-        await Response.WriteAsync($"data: {JsonSerializer.Serialize(new { type, text }, EventJson)}\n\n", ct);
-        await Response.Body.FlushAsync(ct);
+        return EmitAsync(StreamEventType.Token, text, cancellationToken);
     }
 
-    private static readonly JsonSerializerOptions EventJson = new()
+    Task IChatOutput.CompleteAsync(ChatInfo chat, CancellationToken cancellationToken)
     {
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
+        return EmitAsync(StreamEventType.Done, "", cancellationToken, chat);
+    }
+
+    Task IChatOutput.FailAsync(Exception error, CancellationToken cancellationToken)
+    {
+        logger.LogWarning(error, "Ошибка ответа в чате {Id}", RouteData.Values["id"]);
+        bool showDetails = error is ChatServiceException or DocumentConflictException;
+        string message = showDetails ? error.Message : "Не удалось завершить ответ. Попробуйте ещё раз.";
+        return EmitAsync(StreamEventType.Error, message, cancellationToken);
+    }
+
+    private IActionResult Present(ChatOutcome outcome, IActionResult success)
+    {
+        return outcome switch
+        {
+            ChatOutcome.Completed => success,
+            ChatOutcome.Busy => Conflict("Дождитесь завершения ответа в этом чате."),
+            ChatOutcome.Missing => NotFound(),
+            ChatOutcome.StaleChoice => Conflict("Этот вариант больше недоступен. Обновите чат и проверьте последний вопрос."),
+            ChatOutcome.RevisionRequired => BadRequest("Укажите документ, который хотите исправить."),
+            _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
+        };
+    }
+
+    private async Task EmitAsync(StreamEventType type, string text, CancellationToken cancellationToken, ChatInfo? chat = null)
+    {
+        await Response.WriteAsync($"data: {JsonSerializer.Serialize(new { type, text, chat }, EventJson)}\n\n", cancellationToken);
+        await Response.Body.FlushAsync(cancellationToken);
+    }
 }

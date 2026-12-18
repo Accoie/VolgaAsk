@@ -1,0 +1,38 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace VolgaAsk.Infrastructure.Persistence;
+
+/// <summary>Блокировка PostgreSQL освобождается при завершении текущей транзакции.</summary>
+internal static class PostgresTransactionLock
+{
+    internal static void Configure(ModelBuilder model)
+    {
+        model.Entity<SchemaName>().HasNoKey().ToView("pg_namespace", "pg_catalog").Property(row => row.Name).HasColumnName("nspname");
+        model.HasDbFunction(() => TryAcquire(default)).HasName("pg_try_advisory_xact_lock").IsBuiltIn();
+    }
+
+    internal static async Task AcquireAsync(DbContext db, Guid resource, CancellationToken cancellationToken)
+    {
+        long key = BitConverter.ToInt64(resource.ToByteArray());
+        if (db.Database.CurrentTransaction == null)
+        {
+            throw new InvalidOperationException("Для блокировки требуется транзакция.");
+        }
+
+        IQueryable<bool> attempt = db.Set<SchemaName>().Where(row => row.Name == "pg_catalog").Select(row => TryAcquire(key));
+        while (!await attempt.SingleAsync(cancellationToken))
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
+        }
+    }
+
+    private static bool TryAcquire(long key)
+    {
+        throw new NotSupportedException("Функция блокировки выполняется только в PostgreSQL.");
+    }
+
+    private sealed class SchemaName
+    {
+        public string Name { get; set; } = "";
+    }
+}

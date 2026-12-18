@@ -1,134 +1,164 @@
-using System.ComponentModel.DataAnnotations;
-using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using System.Text.Json.Serialization;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+
+using VolgaAsk.Infrastructure.Clients;
+using VolgaAsk.Infrastructure.Serialization;
 
 namespace VolgaAsk;
 
-public sealed record ExtractionInput([property: JsonPropertyName("template_id")] [Required] string TemplateId,
-    [Range(1, int.MaxValue)] int Revision, [MaxLength(60000)] string? Text);
-public sealed record RecognitionFields([property: JsonPropertyName("template_id")] [Required] string TemplateId,
-    [Range(1, int.MaxValue)] int Revision, [Required] Dictionary<string, JsonElement> Values);
-public sealed record CheckedFields(JsonElement Values, Dictionary<string, string> Errors);
-
-[ApiController, Route("api/recognition"), Authorize(Roles = "Admin,Employee")]
-public sealed class RecognitionController(IHttpClientFactory clients, AppDb db) : ControllerBase
+[ApiController]
+[Route("api/recognition")]
+[Authorize(Roles = Auth.StaffRoles)]
+public sealed class RecognitionController(DocumentRecognitionClient recognizer, ConfirmRecognition confirmation) : ControllerBase
 {
+    internal const int FieldsLimit = 512 * 1024;
+    internal const int TranscriptLimit = 60000;
     private const string InvalidFile = "Выберите файл JPEG, PNG, DOCX, PDF или TXT до 12 МБ.";
     private const string Docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-    private const string RecognitionFailed = "Не удалось выполнить распознавание. Повторите попытку.";
-    private const string ApplicationAlreadySaved = "Эта запись уже сохранена с другими значениями.";
 
     private const int FileLimit = 12 * 1024 * 1024;
 
-    [HttpPost, Consumes("image/jpeg", "image/png", Docx, "application/pdf", "text/plain"), RequestSizeLimit(FileLimit)]
-    public async Task<IActionResult> Recognize(CancellationToken ct)
+    [HttpPost]
+    [Consumes("image/jpeg", "image/png", Docx, "application/pdf", "text/plain")]
+    [RequestSizeLimit(FileLimit)]
+    public async Task<IActionResult> RecognizeAsync(CancellationToken cancellationToken)
     {
-        if (Request.ContentLength is 0 or > FileLimit)
+        if (Request.ContentLength is 0 or > FileLimit ||
+            !MediaTypeHeaderValue.TryParse(Request.ContentType, out MediaTypeHeaderValue? contentType))
+        {
             return BadRequest(InvalidFile);
-        using var content = new StreamContent(Request.Body);
-        content.Headers.ContentType = MediaTypeHeaderValue.Parse(Request.ContentType!);
-        return await Forward("recognize", content, ct);
+        }
+
+        using StreamContent content = new StreamContent(Request.Body);
+        content.Headers.ContentType = contentType;
+        return await ForwardAsync("recognize", content, cancellationToken);
     }
 
-    [HttpPost("extract"), RequestSizeLimit(512 * 1024)]
-    public async Task<IActionResult> Extract(ExtractionInput input, CancellationToken ct)
+    [HttpPost("extract")]
+    [RequestSizeLimit(FieldsLimit)]
+    public async Task<IActionResult> ExtractAsync(ExtractionInput input, CancellationToken cancellationToken)
     {
-        using var content = JsonContent.Create(input with { Text = input.Text ?? "" });
-        return await Forward("extract", content, ct);
+        using JsonContent content = JsonContent.Create(input with { Text = input.Text ?? "" });
+        return await ForwardAsync("extract", content, cancellationToken);
     }
 
-    [HttpPost("validate"), RequestSizeLimit(512 * 1024)]
-    public async Task<IActionResult> Validate(RecognitionFields input, CancellationToken ct)
+    [HttpPost("validate")]
+    [RequestSizeLimit(FieldsLimit)]
+    public async Task<IActionResult> ValidateAsync(RecognitionInput input, CancellationToken cancellationToken)
     {
-        using var content = JsonContent.Create(input);
-        return await Forward("validate", content, ct);
+        using JsonContent content = JsonContent.Create(input, options: ServiceJson.Options);
+        return await ForwardAsync("validate", content, cancellationToken);
     }
 
-    [HttpPut("{id:guid}/source"), Consumes("multipart/form-data"), RequestSizeLimit(FileLimit + 1024 * 1024)]
-    public async Task<IActionResult> ConfirmWithSource(Guid id, [FromForm] IFormFile file,
-        [FromForm, MaxLength(512 * 1024)] string fields, [FromForm, MaxLength(60000)] string? transcript, CancellationToken ct)
+    [HttpPut("{id:guid}/source")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(FileLimit + 1024 * 1024)]
+    public async Task<IActionResult> ConfirmWithSourceAsync(Guid id, [FromForm] RecognitionUpload upload, CancellationToken cancellationToken)
     {
+        string filename = Path.GetFileName(upload.File.FileName);
+        if (!IsValidUpload(upload, filename))
+        {
+            return BadRequest(InvalidFile);
+        }
+
+        RecognitionInput? input = ParseFields(upload.Fields);
+        if (input is null || !TryValidateModel(input))
+        {
+            return BadRequest();
+        }
+
+        OriginalFile source = await ReadSourceAsync(id, upload, filename, cancellationToken);
+        return await SaveAsync(id, input, source, cancellationToken);
+    }
+
+    [HttpPut("{id:guid}")]
+    [RequestSizeLimit(FieldsLimit)]
+    public Task<IActionResult> ConfirmAsync(Guid id, RecognitionInput input, CancellationToken cancellationToken)
+    {
+        return SaveAsync(id, input, null, cancellationToken);
+    }
+
+    private static bool IsValidUpload(RecognitionUpload upload, string filename)
+    {
+        IFormFile file = upload.File;
+        string? transcript = upload.Transcript;
         if (file.Length is 0 or > FileLimit ||
             file.ContentType is not ("image/jpeg" or "image/png" or Docx or "application/pdf" or "text/plain"))
-            return BadRequest(InvalidFile);
+        {
+            return false;
+        }
 
-        var filename = Path.GetFileName(file.FileName);
-        if (string.IsNullOrWhiteSpace(filename) || filename.Length > 255 || filename.Any(char.IsControl) ||
-            transcript?.Contains('\0') == true) return BadRequest(InvalidFile);
-        RecognitionFields? input;
+        bool invalidFilename = string.IsNullOrWhiteSpace(filename) || filename.Length > 255 || filename.Any(char.IsControl);
+        return !invalidFilename && transcript?.Contains('\0') != true;
+    }
+
+    private static RecognitionInput? ParseFields(string fields)
+    {
         try
         {
-            input = JsonSerializer.Deserialize<RecognitionFields>(fields, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            return JsonSerializer.Deserialize<RecognitionInput>(fields, ServiceJson.Options);
         }
-        catch (JsonException) { return BadRequest(); }
-        if (input is null || !TryValidateModel(input)) return BadRequest();
-
-        var content = new byte[file.Length];
-        await using var stream = file.OpenReadStream();
-        await stream.ReadExactlyAsync(content, ct);
-        var source = new ApplicationSource {
-            Id = id, Filename = filename, ContentType = file.ContentType, Content = content, Transcript = transcript ?? ""
-        };
-        return await Save(id, input, source, ct);
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
-    [HttpPut("{id:guid}"), RequestSizeLimit(512 * 1024)]
-    public Task<IActionResult> Confirm(Guid id, RecognitionFields input, CancellationToken ct) =>
-        Save(id, input, null, ct);
-
-    private async Task<IActionResult> Save(Guid id, RecognitionFields input, ApplicationSource? source, CancellationToken ct)
+    private static async Task<OriginalFile> ReadSourceAsync(Guid id, RecognitionUpload upload, string filename, CancellationToken cancellationToken)
     {
-        using var client = clients.CreateClient("document-recognizer");
-        using var response = await client.PostAsJsonAsync("validate", input, ct);
-        if (!response.IsSuccessStatusCode) return await ServiceError(response, ct);
-        var checkedFields = await response.Content.ReadFromJsonAsync<CheckedFields>(cancellationToken: ct);
-        if (checkedFields is null) return StatusCode(502);
-        if (checkedFields.Errors.Count > 0) return Ok(new { errors = checkedFields.Errors });
-
-        var document = new RecognizedDocument {
-            Id = id, TemplateId = input.TemplateId, Revision = input.Revision,
-            Values = checkedFields.Values.GetRawText(), CreatedBy = User.AccountId(), Source = source
+        IFormFile file = upload.File;
+        byte[] content = new byte[file.Length];
+        await using Stream stream = file.OpenReadStream();
+        await stream.ReadExactlyAsync(content, cancellationToken);
+        return new OriginalFile
+        {
+            Id = id,
+            Filename = filename,
+            ContentType = file.ContentType,
+            Content = content,
+            Transcript = upload.Transcript ?? "",
         };
-        db.RecognizedDocuments.Add(document);
+    }
+
+    private async Task<IActionResult> SaveAsync(Guid id, RecognitionInput input, OriginalFile? source, CancellationToken cancellationToken)
+    {
         try
         {
-            await db.SaveChangesAsync(ct);
+            RecognitionFields fields = new(input.TemplateId, input.Revision, input.Values);
+            RecognitionSubmission submission = new(User.GetAccountId(), id, fields, source);
+            ConfirmationResult result = await confirmation.SaveAsync(submission, cancellationToken);
+            if (result.Errors is not null)
+            {
+                return Ok(new { result.Errors });
+            }
+
+            return result.Saved ? Ok(new { id }) : Conflict("Эта запись уже сохранена с другими значениями.");
         }
-        catch (DbUpdateException error) when (error.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+        catch (HttpRequestException error) when (error.StatusCode.HasValue)
         {
-            var existing = db.RecognizedDocuments.AsNoTracking().Where(row =>
-                row.Id == id && row.CreatedBy == document.CreatedBy && row.TemplateId == document.TemplateId &&
-                row.Revision == document.Revision && row.Values == document.Values);
-            var alreadySaved = source is null
-                ? await existing.AnyAsync(row => row.Source == null, ct)
-                : await existing.AnyAsync(row => row.Source != null && row.Source.Content == source.Content &&
-                    row.Source.Filename == source.Filename && row.Source.ContentType == source.ContentType &&
-                    row.Source.Transcript == source.Transcript, ct);
-            if (!alreadySaved) return Conflict(ApplicationAlreadySaved);
+            return CreateErrorResponse(error);
         }
-        return Ok(new { id });
     }
 
-    private async Task<IActionResult> Forward(string path, HttpContent content, CancellationToken ct)
+    private async Task<IActionResult> ForwardAsync(string path, HttpContent content, CancellationToken cancellationToken)
     {
-        using var client = clients.CreateClient("document-recognizer");
-        using var response = await client.PostAsync(path, content, ct);
-        if (!response.IsSuccessStatusCode) return await ServiceError(response, ct);
-        Response.Headers.CacheControl = "no-store";
-        return File(await response.Content.ReadAsByteArrayAsync(ct), "application/json");
+        try
+        {
+            byte[] result = await recognizer.ForwardAsync(path, content, cancellationToken);
+            Response.Headers.CacheControl = "no-store";
+            return File(result, "application/json");
+        }
+        catch (HttpRequestException error) when (error.StatusCode.HasValue)
+        {
+            return CreateErrorResponse(error);
+        }
     }
 
-    private static async Task<IActionResult> ServiceError(HttpResponseMessage response, CancellationToken ct)
+    private static ContentResult CreateErrorResponse(HttpRequestException error)
     {
-        var message = RecognitionFailed;
-        if (response.Content.Headers.ContentType?.MediaType == "text/plain" &&
-            response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity)
-            message = await response.Content.ReadAsStringAsync(ct);
-        return new ContentResult { StatusCode = (int)response.StatusCode, ContentType = "text/plain; charset=utf-8", Content = message };
+        return new() { StatusCode = (int?)error.StatusCode, ContentType = "text/plain; charset=utf-8", Content = error.Message };
     }
 }
