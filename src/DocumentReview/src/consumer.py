@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import sqlite3
 from uuid import uuid5
 
 from aio_pika import DeliveryMode, Message
@@ -9,6 +10,7 @@ from pamqp.commands import Basic
 from pydantic import ValidationError
 
 from .document_review_service import DocumentReviewService
+from .result_store import ResultMismatchError, ResultStore
 from .schemas import ReviewCommand, ReviewResult
 
 COMMAND_QUEUE = "document_review"
@@ -20,7 +22,8 @@ logger = logging.getLogger(__name__)
 
 
 class Consumer:
-    def __init__(self, service: DocumentReviewService) -> None:
+    def __init__(self, service: DocumentReviewService, results: ResultStore) -> None:
+        self._results = results
         self._service = service
 
     async def run(self, connection: AbstractRobustConnection) -> None:
@@ -48,6 +51,39 @@ class Consumer:
             await message.reject(requeue=False)
             return
 
+        try:
+            result = await self._get_result(command)
+        except ResultMismatchError:
+            logger.warning("Несогласованная команда проверки %s", command.message_id)
+            await message.reject(requeue=False)
+            return
+        except sqlite3.Error:
+            logger.exception("Недоступен журнал проверок")
+            await asyncio.sleep(RETRY_DELAY_SECONDS)
+            await message.nack(requeue=True)
+            return
+        if message.channel.is_closed:
+            return
+        try:
+            confirmation = await self._publish_result(exchange, result)
+        except (AMQPError, ChannelInvalidStateError, OSError):
+            confirmation = False
+        if confirmation:
+            try:
+                await asyncio.to_thread(self._results.mark_published, result)
+            except sqlite3.Error:
+                logger.exception("Не удалось отметить опубликованный результат")
+            await message.ack()
+            return
+
+        logger.warning("Результат проверки %s не подтверждён RabbitMQ", command.message_id)
+        await asyncio.sleep(RETRY_DELAY_SECONDS)
+        await message.nack(requeue=True)
+
+    async def _get_result(self, command: ReviewCommand) -> ReviewResult:
+        saved = await asyncio.to_thread(self._results.find, command)
+        if saved is not None:
+            return saved
         status, report = await self._service.review_stored_document(
             command.chat_id, command.file_id, allow_external=command.allow_external,
         )
@@ -56,19 +92,8 @@ class Consumer:
             turn_id=command.turn_id, chat_id=command.chat_id, file_id=command.file_id,
             status=status, report=report,
         )
-        if message.channel.is_closed:
-            return
-        try:
-            confirmation = await self._publish_result(exchange, result)
-        except (AMQPError, ChannelInvalidStateError, OSError):
-            confirmation = False
-        if confirmation:
-            await message.ack()
-            return
-
-        logger.warning("Результат проверки %s не подтверждён RabbitMQ", command.message_id)
-        await asyncio.sleep(RETRY_DELAY_SECONDS)
-        await message.nack(requeue=True)
+        await asyncio.to_thread(self._results.save, command, result)
+        return result
 
     @staticmethod
     async def _publish_result(exchange: AbstractExchange, result: ReviewResult) -> bool:
