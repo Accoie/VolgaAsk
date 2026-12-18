@@ -207,3 +207,53 @@ async def test_missed_duplicate_blocks_external_review(service, applicant_docx, 
     with pytest.raises(AnonymizationError):
         await service.review(applicant_docx, allow_external=True)
     service.gateway.generate_async.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replacement", ["Соколов Антон", "Петров Антон"])
+async def test_remaining_family_name_blocks_external_review(service, applicant_docx, name_replacement, replacement):
+    document = Document(applicant_docx)
+    if replacement == "Соколов Антон":
+        document.add_paragraph("Подпись: Петров")
+    document.save(applicant_docx)
+    name_replacement["items"][0]["replacement"] = replacement
+    service.model.request_json_async.return_value = name_replacement
+
+    with pytest.raises(AnonymizationError):
+        await service.review(applicant_docx, allow_external=True)
+    service.gateway.generate_async.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("value", "body"), [
+    ("2", "Приказ от 12.06.2026"),
+    ("очная", "Заочная форма недоступна"),
+    ("в связи с болезнью", "Прошу продлить срок в связи с указанными обстоятельствами"),
+])
+async def test_unrelated_fragment_does_not_block_marked_form(service, applicant_docx, value, body):
+    document = Document()
+    document.add_paragraph(body)
+    field = document.add_paragraph().add_run(value)
+    field._r[0].set("{urn:volgaask:component:v1}label", "Поле")
+    document.save(applicant_docx)
+    service.model.request_json_async.return_value = {"items": []}
+
+    await service.review(applicant_docx, allow_external=True)
+
+    service.gateway.generate_async.assert_awaited_once()
+    assert body in service.gateway.generate_async.await_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_signature_cannot_reuse_surname_from_removed_component(service, applicant_docx):
+    document = Document()
+    document.add_paragraph("Подпись ПЕТРОВ")
+    field = document.add_paragraph().add_run("Петров Пётр")
+    field._r[0].set("{urn:volgaask:component:v1}label", "Поле")
+    document.save(applicant_docx)
+    service.model.request_json_async.return_value = {"items": []}
+
+    with pytest.raises(AnonymizationError):
+        await service.review(applicant_docx, allow_external=True)
+
+    service.gateway.generate_async.assert_not_awaited()

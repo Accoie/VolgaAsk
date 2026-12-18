@@ -1,3 +1,5 @@
+import re
+
 from llm.volgatech import VolgatechInvalidResponse, VolgatechProvider
 
 from ..docx_input.text_extraction import ReviewText
@@ -6,6 +8,9 @@ from ..schemas import AnonymizationError, REPLACEMENTS_RESPONSE_SCHEMA
 from .replacements import replace_text, validate_replacements
 
 
+WORD = re.compile(r"[^\W\d_]+")
+NUMERIC_SEQUENCE = re.compile(r"\d+(?:[ ()+./-]*\d+)*")
+MIN_NAME_PART_LENGTH = 2
 MAX_DOCUMENT_CHARS = 10_000
 MAX_REPLACEMENT_ATTEMPTS = 2
 
@@ -20,7 +25,7 @@ class Anonymizer:
     async def anonymize_for_review(self, document: ReviewText) -> list[str]:
         paragraphs, originals = await self._replace_personal_data(document.paragraphs)
         protected = document.component_values | originals
-        if not protected or contains_originals(paragraphs, protected):
+        if not protected or contains_originals(paragraphs, protected, originals):
             raise AnonymizationError("Не удалось подтвердить обезличивание. Внешняя проверка отменена.")
         return paragraphs
 
@@ -65,18 +70,35 @@ class Anonymizer:
         raise AnonymizationError("Модель дважды предложила некорректный набор замен.")
 
 
-def contains_originals(paragraphs: list[str], originals: set[str]) -> bool:
-    """Проверяет и повторы, пропущенные при замене в другом абзаце."""
+def contains_originals(paragraphs: list[str], originals: set[str], personal_data: set[str]) -> bool:
+    """Сравнивает слова целиком, не склеивая цифры из разных реквизитов."""
     text = " ".join(" ".join(paragraphs).casefold().split())
-    digits = "".join(char for char in text if char.isdecimal())
+    words = set(WORD.findall(text))
+    numbers = {decimal_digits(match.group()) for line in paragraphs for match in NUMERIC_SEQUENCE.finditer(line)}
     for original in originals:
         value = " ".join(original.casefold().split())
         if not value:
             continue
-        if value in text:
-            return True
         if not any(char.isalpha() for char in value):
-            number = "".join(char for char in value if char.isdecimal())
-            if number and number in digits:
+            if decimal_digits(value) in numbers:
                 return True
+            continue
+        if re.search(r"(?<!\w)" + re.escape(value) + r"(?!\w)", text):
+            return True
+        if has_repeated_name_part(original, words, identified=original in personal_data):
+            return True
     return False
+
+
+def decimal_digits(text: str) -> str:
+    return "".join(char for char in text if char.isdecimal())
+
+
+def has_repeated_name_part(original: str, words: set[str], *, identified: bool) -> bool:
+    """Проверяет подписи и частичные замены ФИО, в том числе с инициалами."""
+    parts = WORD.findall(original)
+    if len(parts) < 2:
+        return False
+    if not identified and not all(part[0].isupper() for part in parts):
+        return False
+    return any(len(part) >= MIN_NAME_PART_LENGTH and part.casefold() in words for part in parts)
