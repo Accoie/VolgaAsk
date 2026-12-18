@@ -14,7 +14,7 @@ VolgaAsk помогает студентам Волгатеха найти от�
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Заполните все поля [образца](.env.example) в локальном `.env`. Секреты храните вне Git.
+Заполните обязательные поля [образца](.env.example) в локальном `.env`. Секреты храните вне Git.
 
 | Переменные | Что указать |
 | --- | --- |
@@ -24,6 +24,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 | `ADMIN_LOGIN`, `ADMIN_NAME`, `ADMIN_PASSWORD` | Логин, имя и пароль первого администратора |
 | `VOLGATECH_BASE_URL`, `VOLGATECH_API_KEY` | Адрес API, например `https://aiweb.volgatech.net/api`, и выданный ключ |
 | `VOLGATECH_MODEL` | Доступная модель для чата, маршрутизации и заполнения документов |
+| `VOLGATECH_ANONYMIZATION_MODEL` | Необязательно. Модель обезличивания перед внешней проверкой. По умолчанию используется `VOLGATECH_MODEL` |
 | `VOLGATECH_DOCUMENT_MODEL`, `VOLGATECH_RECOGNITION_MODEL` | Модели для оценки читаемости PDF и извлечения полей заявлений соответственно |
 | `OLLAMA_MODEL` | Имя модели, которую загрузит служба `model` для Ollama |
 | `VOLGAASK_VOLUME_PREFIX`, `VOLGAASK_EXTERNAL_VOLUMES` | Для новой установки, например, `volgaask` и `false`. Значение `true` предполагает заранее созданные внешние тома |

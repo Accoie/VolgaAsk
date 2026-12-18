@@ -8,6 +8,7 @@ import httpx
 
 from .base import BaseLLMProvider
 
+DOCUMENT_TIMEOUT_SECONDS = 360
 VOLGATECH_UNAVAILABLE = "API Волгатеха недоступен."
 VOLGATECH_INCOMPLETE_STREAM = "Поток Волгатеха завершился без подтверждения."
 
@@ -30,7 +31,7 @@ class VolgatechProvider(BaseLLMProvider):
         """Читает параметры API Волгатеха."""
         base_url = os.getenv("VOLGATECH_BASE_URL", "https://aiweb.volgatech.net/api").rstrip("/")
         self.endpoint = base_url + "/chat/completions"
-        self.model = model or os.getenv("VOLGATECH_MODEL", "qwen3.5:27b")
+        self.model = model or os.getenv("VOLGATECH_MODEL", "")
         self.timeout = timeout
         self.think = think
         self.structured_output = structured_output
@@ -38,12 +39,17 @@ class VolgatechProvider(BaseLLMProvider):
     @classmethod
     def for_recognition(cls) -> "VolgatechProvider":
         """Выбирает модель для определения бланка и извлечения полей из текста OCR."""
-        return cls(model=os.getenv("VOLGATECH_RECOGNITION_MODEL") or "qwen3.5:27b")
+        return cls(model=os.getenv("VOLGATECH_RECOGNITION_MODEL"))
+
+    @classmethod
+    def for_anonymization(cls) -> "VolgatechProvider":
+        return cls(model=os.getenv("VOLGATECH_ANONYMIZATION_MODEL"),
+                   timeout=DOCUMENT_TIMEOUT_SECONDS, structured_output=True)
 
     @classmethod
     def for_documents(cls, *, think: bool = True, structured_output: bool = False) -> "VolgatechProvider":
         """Подключает модель для обработки документов."""
-        return cls(model=os.getenv("VOLGATECH_DOCUMENT_MODEL") or "deepseek-r1:8b", timeout=360,
+        return cls(model=os.getenv("VOLGATECH_DOCUMENT_MODEL"), timeout=DOCUMENT_TIMEOUT_SECONDS,
                    think=think, structured_output=structured_output)
 
     def request_json(self, instruction: str, message: str | list, schema: dict) -> dict:
@@ -79,7 +85,7 @@ class VolgatechProvider(BaseLLMProvider):
             self._check(response)
             if response.headers.get("content-type", "").startswith("application/json"):
                 response.read()
-                return response.json()["choices"][0]["message"]["content"]
+                return completion_content(response.json())
             parts = []
             for line in response.iter_lines():
                 if not line.startswith("data:"):
@@ -96,7 +102,7 @@ class VolgatechProvider(BaseLLMProvider):
                 self._check(response)
                 if response.headers.get("content-type", "").startswith("application/json"):
                     await response.aread()
-                    return response.json()["choices"][0]["message"]["content"]
+                    return completion_content(response.json())
                 parts = []
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):
@@ -133,6 +139,8 @@ class VolgatechProvider(BaseLLMProvider):
 
     def _headers(self) -> dict[str, str]:
         """Добавляет ключ к запросу."""
+        if not self.model.strip():
+            raise VolgatechError("Не задана модель Волгатеха.")
         key = os.getenv("VOLGATECH_API_KEY", "").strip()
         if not key:
             raise VolgatechError("Не задан ключ API Волгатеха.")
@@ -170,12 +178,26 @@ def parse_json_completion(content: str) -> dict:
     return result
 
 
+def verify_finish(choice: dict) -> None:
+    """Часть серверов передаёт только [DONE] без отдельной причины завершения."""
+    reason = choice.get("finish_reason")
+    if reason is not None and reason != "stop":
+        raise VolgatechInvalidResponse("Модель Волгатеха не завершила ответ.")
+
+
+def completion_content(response: dict) -> str:
+    choice = response["choices"][0]
+    verify_finish(choice)
+    return choice["message"]["content"]
+
+
 def completion_deltas(data: str) -> Iterator[str]:
     """Читает фрагменты ответа из одного SSE-события."""
     event = json.loads(data)
     if event.get("error"):
         raise VolgatechError("Волгатех прервал генерацию.")
     for choice in event.get("choices", []):
+        verify_finish(choice)
         text = choice.get("delta", {}).get("content")
         if text:
             yield text

@@ -48,3 +48,20 @@ async def test_async_volgatech_maps_timeout_and_incomplete_stream(monkeypatch, t
     # Act & Assert
     with pytest.raises(VolgatechTimeout if timeout else VolgatechInvalidResponse):
         await VolgatechProvider().request_json_async("Подбери замены", [], {"type": "object"})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("structured", [False, True])
+async def test_interrupted_stream_cannot_finish_successfully(monkeypatch, structured):
+    monkeypatch.setenv("VOLGATECH_API_KEY", "test-key")
+    events = 'data: {"choices":[{"delta":{"content":"{}"},"finish_reason":"length"}]}\n\ndata: [DONE]\n\n'
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, text=events))
+    client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **options: client(transport=transport, **options))
+    provider = VolgatechProvider()
+    with pytest.raises(VolgatechInvalidResponse):
+        if structured:
+            await provider.request_json_async("", [], {})
+        else:
+            async for _ in provider.stream([]):
+                pass

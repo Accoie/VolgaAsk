@@ -23,7 +23,7 @@ class OllamaProvider(BaseLLMProvider):
         self.host = host.hostname
         self.port = host.port or 11434
         self.timeout = timeout
-        self.model = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+        self.model = os.environ["OLLAMA_MODEL"]
         self.options = {"temperature": 0}
         if num_ctx is not None:
             self.options["num_ctx"] = num_ctx

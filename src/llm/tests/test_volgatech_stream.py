@@ -2,7 +2,7 @@ import json
 
 import httpx
 import pytest
-from llm.volgatech import VolgatechInvalidResponse, VolgatechProvider
+from llm.volgatech import VolgatechError, VolgatechInvalidResponse, VolgatechProvider
 
 
 @pytest.mark.parametrize("completion", ["data: [DONE]\n\n", ""])
@@ -35,3 +35,51 @@ def test_json_stream_requires_completion(monkeypatch, completion):
         else:
             with pytest.raises(VolgatechInvalidResponse):
                 provider.request_json("instruction", "message", {"type": "object"})
+
+
+@pytest.mark.parametrize("as_stream", [True, False])
+def test_valid_json_with_truncated_finish_is_not_a_completed_answer(monkeypatch, as_stream):
+    monkeypatch.setenv("VOLGATECH_API_KEY", "test-token")
+    content = {"content": '{"count": 2}'}
+    choice = {"finish_reason": "length", "message": content, "delta": content}
+    event = {"choices": [choice]}
+    response = httpx.Response(200, json=event)
+    if as_stream:
+        response = httpx.Response(200, text=f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n")
+    with httpx.Client(transport=httpx.MockTransport(lambda _: response)) as client:
+        monkeypatch.setattr(httpx, "stream", client.stream)
+        with pytest.raises(VolgatechInvalidResponse):
+            VolgatechProvider().request_json("instruction", "message", {})
+
+
+@pytest.mark.parametrize(("variable", "provider"), [
+    ("VOLGATECH_DOCUMENT_MODEL", VolgatechProvider.for_documents),
+    ("VOLGATECH_RECOGNITION_MODEL", VolgatechProvider.for_recognition),
+    ("VOLGATECH_ANONYMIZATION_MODEL", VolgatechProvider.for_anonymization),
+])
+def test_specialized_provider_uses_configured_model_or_common_model(monkeypatch, variable, provider):
+    monkeypatch.setenv("VOLGATECH_API_KEY", "test-token")
+    monkeypatch.setenv("VOLGATECH_MODEL", "common")
+    selected = []
+
+    def respond(request):
+        selected.append(json.loads(request.content)["model"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        monkeypatch.setattr(httpx, "stream", client.stream)
+        monkeypatch.delenv(variable, raising=False)
+        provider().request_json("instruction", "message", {})
+        monkeypatch.setenv(variable, "specialized")
+        provider().request_json("instruction", "message", {})
+
+    assert selected == ["common", "specialized"]
+
+
+def test_missing_model_stops_request_before_transport(monkeypatch):
+    monkeypatch.setenv("VOLGATECH_API_KEY", "test-token")
+    monkeypatch.delenv("VOLGATECH_MODEL")
+    monkeypatch.setattr(httpx, "stream", lambda *args, **kwargs: pytest.fail("Запрос без модели"))
+
+    with pytest.raises(VolgatechError, match="модель"):
+        VolgatechProvider().request_json("instruction", "message", {})

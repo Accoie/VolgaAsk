@@ -14,8 +14,6 @@ from .docx_input.text_extraction import ReviewText, extract_review_text
 from .instructions.legal_and_accounting_review import DOCUMENT_REVIEW_INSTRUCTION, REVIEW_REQUEST
 from .schemas import AnonymizationError, ReviewError, ReviewStatus
 
-ANONYMIZATION_MODEL = "qwen3.5:27b"
-ANONYMIZATION_TIMEOUT_SECONDS = 360
 STORAGE_ROOT = Path("/storage")
 MAX_REVIEW_ATTEMPTS = 3
 RETRY_DELAY_SECONDS = 5
@@ -25,9 +23,7 @@ logger = logging.getLogger(__name__)
 class DocumentReviewService:
     def __init__(self, gateway: AsyncLLMGateway | None = None):
         """Подключает модели обезличивания и ревью."""
-        self.model = VolgatechProvider(
-            model=ANONYMIZATION_MODEL, timeout=ANONYMIZATION_TIMEOUT_SECONDS, structured_output=True
-        )
+        self.model = VolgatechProvider.for_anonymization()
         self.anonymizer = Anonymizer(self.model)
         self.gateway = gateway if gateway is not None else GigaChatProvider(DOCUMENT_REVIEW_INSTRUCTION)
 
