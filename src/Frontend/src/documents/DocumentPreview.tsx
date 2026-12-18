@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { request } from './api'
+import { request } from '../shared/api'
 import { DocxViewer } from './DocxViewer'
 
 const DOCUMENT_PREVIEW_LOAD_FAILED = 'Не удалось загрузить документ для предпросмотра.'
@@ -11,13 +11,37 @@ type Props = { title: string; close: () => void } & (
 
 export function DocumentPreview({ file, path, title, close, format = 'docx' }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => { dialog.current?.showModal() }, [])
+  const { downloaded, mediaUrl, text, failed } = usePreviewFile(path, format)
+  const docx = file ?? downloaded
+  return <dialog className="preview-dialog" ref={dialog} aria-label={title} onCancel={close}>
+    <div className="preview-heading">
+      <strong>{title}</strong>
+      <div className="actions">
+        {mediaUrl && format === 'pdf' && path && <a href={`/api/${path}?download=true`}>Скачать PDF</a>}
+        <button type="button" onClick={close}>Закрыть</button>
+      </div>
+    </div>
+    {docx && <DocxViewer file={docx} title={title} />}
+    {text !== undefined && <pre className="original-text">{text}</pre>}
+    {mediaUrl && format === 'image' && <div className="original-photo"><img src={mediaUrl} alt={title} /></div>}
+    {mediaUrl && format === 'pdf' && <iframe src={mediaUrl} title={title} />}
+    {!docx && !mediaUrl && text === undefined && !failed && <div className="loading" role="status"><span className="spinner" aria-hidden="true" />Готовлю предпросмотр…</div>}
+    {failed && <p role="alert">{DOCUMENT_PREVIEW_LOAD_FAILED}</p>}
+  </dialog>
+}
+
+function usePreviewFile(path: string | undefined, format: Props['format']) {
   const [downloaded, setDownloaded] = useState<Blob>()
   const [mediaUrl, setMediaUrl] = useState<string>()
   const [text, setText] = useState<string>()
   const [failed, setFailed] = useState(false)
 
-  useEffect(() => { dialog.current?.showModal() }, [])
   useEffect(() => {
+    setDownloaded(undefined)
+    setMediaUrl(undefined)
+    setText(undefined)
+    setFailed(false)
     if (!path) return
     const controller = new AbortController()
     let objectUrl: string | undefined
@@ -45,20 +69,5 @@ export function DocumentPreview({ file, path, title, close, format = 'docx' }: P
     }
   }, [path, format])
 
-  const docx = file ?? downloaded
-  return <dialog className="preview-dialog" ref={dialog} aria-label={title} onCancel={close}>
-    <div className="preview-heading">
-      <strong>{title}</strong>
-      <div className="actions">
-        {mediaUrl && format === 'pdf' && path && <a href={`/api/${path}?download=true`}>Скачать PDF</a>}
-        <button type="button" onClick={close}>Закрыть</button>
-      </div>
-    </div>
-    {docx && <DocxViewer file={docx} title={title} />}
-    {text !== undefined && <pre className="original-text">{text}</pre>}
-    {mediaUrl && format === 'image' && <div className="original-photo"><img src={mediaUrl} alt={title} /></div>}
-    {mediaUrl && format === 'pdf' && <iframe src={mediaUrl} title={title} />}
-    {!docx && !mediaUrl && text === undefined && !failed && <div className="loading" role="status"><span className="spinner" aria-hidden="true" />Готовлю предпросмотр…</div>}
-    {failed && <p role="alert">{DOCUMENT_PREVIEW_LOAD_FAILED}</p>}
-  </dialog>
+  return { downloaded, mediaUrl, text, failed }
 }

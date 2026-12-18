@@ -1,15 +1,16 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { api, post, type Account } from './api'
-import { SettingsButton } from './WorkspaceNavigation'
-import { GuestChat, type Example } from './ChatWelcome'
-import { Workspace } from './Workspace'
-import { Brand } from './Brand'
+import { api, errorMessage, post, type Account } from './shared/api'
+import { SettingsButton } from './shared/SettingsButton'
+import { GuestChat, type Example } from './chat/ChatWelcome'
+import { Brand } from './shared/Brand'
 import './styles.css'
 import './theme.css'
 import './workspace.css'
 import './people.css'
-import { WorkspaceIcon } from './WorkspaceIcon'
+import { WorkspaceIcon } from './shared/WorkspaceIcon'
+
+const Workspace = lazy(() => import('./workspace/Workspace'))
 
 function Login({ signedIn, themeToggle, back }: {
   signedIn: (account: Account) => void; themeToggle: ReactNode; back: () => void
@@ -23,7 +24,7 @@ function Login({ signedIn, themeToggle, back }: {
     try {
       const data = Object.fromEntries(new FormData(e.currentTarget))
       signedIn(await api<Account>('auth/login', post(data)))
-    } catch (e) { setError((e as Error).message) }
+    } catch (e) { setError(errorMessage(e)) }
     finally { setBusy(false) }
   }
   return <div className="shell"><main className="login">
@@ -61,8 +62,8 @@ function App() {
     onClick={() => setDark(value => !value)}>
     <WorkspaceIcon name={dark ? 'sun' : 'moon'} />{themeLabel}
   </button>
-  if (account) return <Workspace key={account.id} account={account} example={example}
-    signedOut={() => { setAccount(null); setExample(undefined) }} themeToggle={themeToggle} />
+  if (account) return <Suspense fallback={<main className="login">Загрузка…</main>}><Workspace key={account.id} account={account} example={example}
+    signedOut={() => { setAccount(null); setExample(undefined) }} themeToggle={themeToggle} /></Suspense>
   if (loginOpen) return <Login themeToggle={themeToggle} back={() => setLoginOpen(false)}
     signedIn={user => { setLoginOpen(false); setAccount(user) }} />
   return <GuestChat themeToggle={themeToggle} signIn={selected => {

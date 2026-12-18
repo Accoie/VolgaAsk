@@ -131,3 +131,7 @@
   .people-page { padding: 12px 14px 32px }
   .people-page input, .people-page select { font-size: 16px }
 }
+
+.account-pages { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 20px }
+.account-pages span { font-variant-numeric: tabular-nums }
+.account-pages button { padding: 8px 14px; border-radius: 10px }

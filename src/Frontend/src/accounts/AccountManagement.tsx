@@ -1,28 +1,43 @@
+import { searchDelayMs, useResource } from '../shared/useResource'
+import { Pagination } from '../shared/Pagination'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, post, roles, type Account, type Role } from './api'
-import { WorkspaceIcon as Icon } from './WorkspaceIcon'
+import { api, errorMessage, post, roles, type Account, type Role } from '../shared/api'
+import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
 
 const filters = { all: 'Все', Student: 'Студенты', Employee: 'Сотрудники', Admin: 'Администраторы' }
 type Filter = keyof typeof filters
 const options = Object.entries(roles).map(([role, name]) => <option value={role} key={role}>{name}</option>)
 
-export function Management({ account }: { account: Account }) {
-  const [accounts, setAccounts] = useState<Account[]>([])
+type AccountPage = {
+  items: Account[]
+  total: number
+  page: number
+  pageCount: number
+  students: number
+  employees: number
+  administrators: number
+}
+
+function accountsUrl(page: number, filter: Filter, status: string, search: string) {
+  const params = new URLSearchParams({ page: String(page) })
+  if (filter !== 'all') params.set('role', filter)
+  if (status !== 'all') params.set('isActive', String(status === 'active'))
+  if (search.trim()) params.set('search', search.trim())
+  return 'accounts?' + params
+}
+
+function useAccountDirectory() {
+  const [page, setPage] = useState(1)
   const [filter, setFilter] = useState<Filter>('all')
   const [status, setStatus] = useState('all')
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    api<Account[]>('accounts', { signal: controller.signal }).then(setAccounts)
-      .catch(e => { if (!controller.signal.aborted) setError(e.message) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [])
+  const url = accountsUrl(page, filter, status, search)
+  const { value: results, error: loadError, loading, reload } = useResource<AccountPage>(url, search.trim() ? searchDelayMs : 0)
+  const counts = { all: results?.total, Student: results?.students, Employee: results?.employees, Admin: results?.administrators }
 
   async function update(user: Account, changes: { role: Role } | { isActive: boolean }) {
     const setting = 'role' in changes ? 'role' : 'access'
@@ -30,25 +45,27 @@ export function Management({ account }: { account: Account }) {
     setError('')
     try {
       await api(`accounts/${user.id}/${setting}`, { ...post(changes), method: 'PUT' })
-      setAccounts(list => list.map(a => a.id === user.id ? { ...a, ...changes } : a))
-    } catch (e) { setError((e as Error).message) }
+      reload()
+    } catch (e) { setError(errorMessage(e)) }
     finally { setBusy(false) }
   }
 
   function created(user: Account) {
-    setAccounts(list => [...list, user].sort((a, b) => a.login.localeCompare(b.login)))
     setFilter('all')
     setStatus('all')
-    setSearch('')
+    setSearch(user.login)
+    setPage(1)
+    reload()
     setCreating(false)
   }
 
-  const query = search.trim().toLocaleLowerCase('ru')
-  const visible = accounts.filter(user =>
-    (filter === 'all' || user.role === filter) &&
-    (status === 'all' || user.isActive === (status === 'active')) &&
-    (user.name + ' ' + user.login).toLocaleLowerCase('ru').includes(query))
+  return { page, setPage, filter, setFilter, search, setSearch, status, setStatus, counts, loading, busy,
+    results, update, created, creating, setCreating, error: error || loadError }
+}
 
+export default function AccountManagement({ account }: { account: Account }) {
+  const { setPage, filter, setFilter, search, setSearch, status, setStatus, counts, loading, busy,
+    results, update, created, creating, setCreating, error } = useAccountDirectory()
   return <main className="management people-page accounts">
     <header>
       <h1>Пользователи</h1>
@@ -58,16 +75,16 @@ export function Management({ account }: { account: Account }) {
     </header>
     <div className="role-filters" role="group" aria-label="Фильтр по роли">
       {(Object.keys(filters) as Filter[]).map(key =>
-        <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
-          {filters[key]}<span>{key === 'all' ? accounts.length : accounts.filter(a => a.role === key).length}</span>
+        <button key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); setPage(1) }}>
+          {filters[key]}<span>{counts[key] ?? '–'}</span>
         </button>)}
     </div>
     <div className="account-tools">
       <label><Icon name="search" />
         <input type="search" aria-label="Поиск по имени или логину" placeholder="Поиск по имени или логину"
-          value={search} onChange={event => setSearch(event.target.value)} />
+          value={search} onChange={event => { setSearch(event.target.value); setPage(1) }} />
       </label>
-      <select aria-label="Статус" value={status} onChange={event => setStatus(event.target.value)}>
+      <select aria-label="Статус" value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}>
         <option value="all">Все статусы</option>
         <option value="active">Активные</option>
         <option value="blocked">Заблокированные</option>
@@ -75,7 +92,9 @@ export function Management({ account }: { account: Account }) {
     </div>
     {error && <p role="alert">{error}</p>}
     {loading ? <p role="status">Загрузка пользователей…</p> :
-      <AccountList users={visible} currentId={account.id} busy={busy} update={update} />}
+      results && <AccountList users={results.items} currentId={account.id} busy={busy} update={update} />}
+    {results && <Pagination label="Страницы пользователей" page={results.page} pageCount={results.pageCount}
+      disabled={busy || loading} onChange={setPage} />}
     {creating && <CreateAccount created={created} close={() => setCreating(false)} />}
   </main>
 }
@@ -129,7 +148,7 @@ function CreateAccount({ created, close }: { created: (account: Account) => void
     setBusy(true)
     setError('')
     try { created(await api<Account>('accounts', post(fields))) }
-    catch (e) { setError((e as Error).message) }
+    catch (e) { setError(errorMessage(e)) }
     finally { setBusy(false) }
   }
 

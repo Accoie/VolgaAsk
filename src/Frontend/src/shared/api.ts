@@ -26,7 +26,12 @@ export async function request(path: string, options?: RequestInit) {
   const fallback = response.status === 429
     ? (path.startsWith('auth/') ? 'Слишком много попыток входа.' : 'Сервис занят. Попробуйте чуть позже.')
     : HTTP_ERROR_MESSAGES[response.status]
-  const message = response.headers.get('content-type')?.startsWith('text/plain') && await response.text()
+  const contentType = response.headers.get('content-type') ?? ''
+  if (contentType.startsWith('application/json')) {
+    const failure = await response.json().catch(() => null)
+    if (typeof failure?.detail === 'string') throw new Error(failure.detail)
+  }
+  const message = contentType.startsWith('text/plain') && await response.text()
   throw new Error(message || fallback || 'Сервис временно недоступен.')
 }
 
@@ -37,29 +42,7 @@ export async function api(path: string, options?: RequestInit): Promise<unknown>
   return text ? JSON.parse(text) : undefined
 }
 
-export async function stream(id: string, input: { question: string; mode?: string; reviseFile?: string; choice?: IntentChoice },
-  token: (s: string) => void, status: (s: string) => void, signal: AbortSignal) {
-  const response = await request(`chats/${id}/messages`, { ...post(input), signal })
-  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
-  let pending = ''
-  try {
-    while (true) {
-      const chunk = await reader.read()
-      if (chunk.done) throw new Error('Соединение прервано до завершения ответа.')
-      pending += chunk.value
-      let end: number
-      while ((end = pending.indexOf('\n')) >= 0) {
-        const line = pending.slice(0, end).trimEnd()
-        pending = pending.slice(end + 1)
-        if (!line.startsWith('data: ')) continue
-        const event = JSON.parse(line.slice(6))
-        if (event.type === 'done') return
-        if (event.type === 'error') throw new Error(event.text)
-        if (event.type === 'token') token(event.text)
-        if (event.type === 'status') status(event.text)
-      }
-    }
-  } finally {
-    reader.releaseLock()
-  }
+
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Не удалось выполнить операцию.'
 }

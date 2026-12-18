@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { SettingsButton } from './WorkspaceNavigation'
-import { WorkspaceIcon as Icon } from './WorkspaceIcon'
-import university from './assets/volgatech.jpg'
+import { SettingsButton } from '../shared/SettingsButton'
+import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
+import university from '../assets/volgatech.jpg'
 
 const suggestions = [
   { mode: 'document', text: 'Хочу оформить заявление на материальную помощь' },

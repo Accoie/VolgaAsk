@@ -1,0 +1,78 @@
+import type { ChatSource, Turn } from '../shared/api'
+import type { SendMessage } from './chatStream'
+import { DocumentCard } from './DocumentCard'
+import { MarkdownText } from './MarkdownText'
+import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
+
+type MessageProps = {
+  chatId: string
+  turn: Turn
+  busy: boolean
+  active: boolean
+  revising: boolean
+  progress?: string
+  send: SendMessage
+  revise: (turn: Turn) => void
+}
+
+export function ChatMessage({ chatId, turn, busy, active, revising, progress, send, revise }: MessageProps) {
+  return <article>
+    <div className="question">{turn.question}</div>
+    <div className="answer">
+      {turn.answer && <MarkdownText text={turn.answer} />}
+      {turn.id && turn.sources?.length ? <AnswerSources chatId={chatId} turnId={turn.id} sources={turn.sources} /> : null}
+      {active && <AnswerActions turn={turn} revising={revising} busy={busy} send={send} />}
+      {progress !== undefined && <ReplyProgress status={progress} answer={turn.answer} />}
+      {turn.fileId && <DocumentCard key={turn.fileId} chatId={chatId} turn={turn} busy={busy} revise={() => revise(turn)} />}
+    </div>
+  </article>
+}
+
+function ReplyProgress({ status, answer }: { status: string; answer: string }) {
+  return <div className="loading" role="status">
+    <span className="answer-wave" aria-hidden="true">
+      <span /><span /><span /><span /><span />
+    </span>
+    {status || (answer ? 'Продолжаю ответ…' : 'Думаю…')}
+  </div>
+}
+
+function AnswerActions({ turn, busy, revising, send }: Pick<MessageProps, 'turn' | 'busy' | 'revising' | 'send'>) {
+  return <>
+    {turn.awaitingConfirmation && !revising &&
+      <div className="actions intent-choices">
+        <button type="button" disabled={busy} onClick={() => send('Создать документ', undefined, 'confirm')}>
+          Создать документ
+        </button>
+      </div>}
+    {!!turn.options?.length && !revising &&
+      <div className="actions intent-choices" role="group" aria-label="Варианты ответа">
+        {turn.options.map(option => <button key={option} type="button" disabled={busy}
+          onClick={() => send(option, undefined, 'select')}>{option}</button>)}
+      </div>}
+    {turn.awaitingIntent &&
+      <div className="actions intent-choices" role="group" aria-label="Уточнение сценария">
+        <button type="button" disabled={busy} onClick={() => send('Оформить документ', 'document')}>Оформить документ</button>
+        <button type="button" disabled={busy} onClick={() => send('Получить справочный ответ', 'question')}>Получить справочный ответ</button>
+      </div>}
+  </>
+}
+
+function AnswerSources({ chatId, turnId, sources }: { chatId: string; turnId: number; sources: ChatSource[] }) {
+  const base = `/api/chats/${chatId}/files/sources/${turnId}`
+  return <details className="answer-sources">
+    <summary><Icon name="doc" />Источники · {sources.length}<Icon name="next" /></summary>
+    <ul>
+      {sources.map(({ documentId, title, pages }, index) => {
+        const pdf = documentId && `${base}/${documentId}`
+        return <li key={documentId ?? index}>
+          {pdf ? <a href={pdf} target="_blank" rel="noopener noreferrer">{title}</a> : title}
+          {!!pages.length && <span>стр. {pdf ? pages.map(page =>
+            <a key={page} href={`${pdf}#page=${page}`} target="_blank" rel="noopener noreferrer"
+              aria-label={`${title}, страница ${page}, открыть PDF в новой вкладке`}>{page}</a>
+          ) : pages.join(', ')}</span>}
+        </li>
+      })}
+    </ul>
+  </details>
+}

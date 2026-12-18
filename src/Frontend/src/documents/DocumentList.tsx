@@ -29,7 +29,7 @@ export function DocumentAction({ icon, label, href, onClick, disabled }: {
   const props = { className: 'document-icon-action document-icon-action--' + icon, title: label, 'aria-label': label }
   const image = icon === 'preview'
     ? <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
       <circle cx="12" cy="12" r="3" />
     </svg>
@@ -69,7 +69,7 @@ export function ExpandableTitle({ title, href, onActivate, disabled = false }: {
     ? <a className={titleClass} href={href} target="_blank" rel="noreferrer">{title}</a>
     : onActivate
       ? <button className={titleClass + ' expandable-title__open'} type="button" disabled={disabled}
-          onClick={onActivate}>{title}</button>
+        onClick={onActivate}>{title}</button>
       : <strong className={titleClass}>{title}</strong>
 
   return <div className="expandable-title" ref={container}>

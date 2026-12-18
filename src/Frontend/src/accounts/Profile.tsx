@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { WorkspaceIcon as Icon } from './WorkspaceIcon'
-import { api, roles, type Account } from './api'
+import { useResource } from '../shared/useResource'
+import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
+import { roles, type Account } from '../shared/api'
 
 const dateFormat = new Intl.DateTimeFormat('ru', {
   day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
@@ -22,15 +22,8 @@ type Profile = {
   educationLevel?: string
 }
 
-export function ProfilePage({ account, back }: { account: Account; back: () => void }) {
-  const [profile, setProfile] = useState<Profile>()
-  const [error, setError] = useState('')
-  useEffect(() => {
-    const controller = new AbortController()
-    api<Profile>('auth/profile', { signal: controller.signal }).then(setProfile)
-      .catch(error => { if (!controller.signal.aborted) setError(error.message) })
-    return () => controller.abort()
-  }, [])
+export default function ProfilePage({ account, back }: { account: Account; back: () => void }) {
+  const { value: profile, error } = useResource<Profile>('auth/profile')
 
   return <main className="management people-page personal-profile">
     <button className="back-button profile-back" onClick={back}>Назад</button>

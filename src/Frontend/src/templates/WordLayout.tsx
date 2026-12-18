@@ -1,11 +1,12 @@
-import { useEffect, useRef } from 'react'
-import { DocxViewer } from './DocxViewer'
+import { fieldMarker } from './fieldMarker'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { DocxViewer } from '../documents/DocxViewer'
 
 export type WordSelection = { paragraph: number; start: number; end: number }
 export type WordEdit = WordSelection & { text: string; component?: string; deleteParagraph?: boolean }
 
-const length = (text: string) => Array.from(text).length
-const marker = /\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g
+const characterCount = (text: string) => Array.from(text).length
+
 
 function wordText(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent || ''
@@ -20,7 +21,7 @@ function wordText(node: Node): string {
 }
 
 function readRange(row: HTMLElement, range: Range): WordSelection {
-  const size = length(rowText(row))
+  const size = characterCount(rowText(row))
   const measure = (container: Node, offset: number, end: boolean) => {
     const element = container.nodeType === Node.ELEMENT_NODE ? container as HTMLElement : container.parentElement
     const chip = element?.closest<HTMLElement>('[data-marker]')
@@ -28,7 +29,7 @@ function readRange(row: HTMLElement, range: Range): WordSelection {
     prefix.selectNodeContents(row)
     if (chip) end ? prefix.setEndAfter(chip) : prefix.setEndBefore(chip)
     else prefix.setEnd(container, offset)
-    return Math.min(size, length(wordText(prefix.cloneContents())))
+    return Math.min(size, characterCount(wordText(prefix.cloneContents())))
   }
   const start = measure(range.startContainer, range.startOffset, false)
   const end = measure(range.endContainer, range.endOffset, !range.collapsed)
@@ -55,7 +56,7 @@ function decorate(row: HTMLElement, labels: Map<string, string>) {
     offset = start + text.length
     nodes.push({ node, start, end: offset })
   }
-  for (const match of Array.from(visible.matchAll(marker)).reverse()) {
+  for (const match of Array.from(visible.matchAll(fieldMarker)).reverse()) {
     const start = match.index!
     const end = start + match[0].length
     const first = nodes.find(part => part.start <= start && part.end > start)
@@ -123,7 +124,9 @@ type Props = {
 export function WordLayout({ file, blocks, labels, select, change, activeField, configure }: Props) {
   const rendered = useRef<HTMLElement>(null)
   const current = useRef({ blocks, labels, select, change, activeField, configure })
-  current.current = { blocks, labels, select, change, activeField, configure }
+  useLayoutEffect(() => {
+    current.current = { blocks, labels, select, change, activeField, configure }
+  })
   function prepareEditing(body: HTMLElement) {
     rendered.current = body
     for (const bookmark of body.querySelectorAll<HTMLElement>('[id^="va_edit_para_"]')) {
@@ -140,27 +143,12 @@ export function WordLayout({ file, blocks, labels, select, change, activeField, 
         current.current.configure(field.dataset.key)
         return
       }
-      current.current.select(selected() ?? emptyParagraph(event.target))
+      current.current.select(readSelection(body) ?? emptyParagraph(event.target, current.current.blocks))
     }
     highlightField(body, current.current.activeField)
-    body.onkeyup = () => current.current.select(selected())
-    body.oninput = () => current.current.select(selected())
+    body.onkeyup = () => current.current.select(readSelection(body))
+    body.oninput = () => current.current.select(readSelection(body))
 
-    function selected() {
-      const selection = body.ownerDocument.getSelection()
-      if (!selection?.rangeCount) return
-      const range = selection.getRangeAt(0)
-      const parent = (node: Node) => node.nodeType === Node.ELEMENT_NODE ? node as HTMLElement : node.parentElement
-      const row = parent(range.startContainer)?.closest<HTMLElement>('p[data-paragraph]')
-      if (!row?.isContentEditable || row !== parent(range.endContainer)?.closest('p[data-paragraph]')) return
-      return readRange(row, range)
-    }
-    function emptyParagraph(target: EventTarget | null) {
-      const row = (target as HTMLElement | null)?.closest?.<HTMLElement>('p[data-paragraph]')
-      if (!row) return
-      const paragraph = Number(row.dataset.paragraph)
-      if (current.current.blocks[paragraph] === '') return { paragraph, start: 0, end: 0 }
-    }
   }
 
   useEffect(() => {
@@ -181,4 +169,21 @@ function highlightField(body: HTMLElement, key: string) {
   for (const chip of body.querySelectorAll<HTMLElement>('.word-component')) {
     chip.classList.toggle('active', chip.dataset.key === key)
   }
+}
+
+function readSelection(body: HTMLElement) {
+  const selection = body.ownerDocument.getSelection()
+  if (!selection?.rangeCount) return
+  const range = selection.getRangeAt(0)
+  const parent = (node: Node) => node.nodeType === Node.ELEMENT_NODE ? node as HTMLElement : node.parentElement
+  const row = parent(range.startContainer)?.closest<HTMLElement>('p[data-paragraph]')
+  if (!row?.isContentEditable || row !== parent(range.endContainer)?.closest('p[data-paragraph]')) return
+  return readRange(row, range)
+}
+
+function emptyParagraph(target: EventTarget | null, blocks: string[]) {
+  const row = (target as HTMLElement | null)?.closest?.<HTMLElement>('p[data-paragraph]')
+  if (!row) return
+  const paragraph = Number(row.dataset.paragraph)
+  if (blocks[paragraph] === '') return { paragraph, start: 0, end: 0 }
 }

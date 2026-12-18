@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 const DOCX_RENDER_FAILED = 'Не удалось показать макет DOCX.'
 
@@ -12,7 +12,7 @@ export function DocxViewer({ file, title, className, onRender, thumbnail = false
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const afterRender = useRef(onRender)
-  afterRender.current = onRender
+  useLayoutEffect(() => { afterRender.current = onRender }, [onRender])
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
