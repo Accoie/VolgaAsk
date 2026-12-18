@@ -41,26 +41,12 @@ services.AddControllers().AddJsonOptions(
 services.AddSwaggerGen();
 
 WebApplication app = builder.Build();
-bool seed = args.Contains("--seed-university");
-if (seed && !app.Environment.IsDevelopment())
-{
-    throw new InvalidOperationException("Демонстрационные аккаунты доступны только в Development.");
-}
-
 await DatabaseInitializer.InitializeAsync(app.Services, config);
-if (seed)
-{
-    using IServiceScope scope = app.Services.CreateScope();
-    await scope.ServiceProvider.GetRequiredService<UniversityDemoSeeder>().SeedAsync();
-    return;
-}
-
 ConfigurePipeline(app);
 await app.RunAsync();
 
 static void ConfigureUseCases(IServiceCollection services)
 {
-    services.AddScoped<UniversityDemoSeeder>();
     services.AddScoped<AccountProfileWriter>();
     services.AddScoped<IAccountRepository, AccountRepository>();
     services.AddScoped<AccountSessions>();

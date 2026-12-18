@@ -158,7 +158,7 @@ function CreateAccount({ created, close }: { created: (account: Account) => void
       <h2 id="create-title">Создать аккаунт</h2>
       <label>Роль<select name="role" value={newRole} onChange={event => setNewRole(event.target.value)}>{options}</select></label>
       <label>Логин
-        <input name="login" required maxLength={64} placeholder={newRole === 'Student' ? 's000123250' : 'Логин'}
+        <input name="login" required maxLength={64}
           pattern={newRole === 'Student' ? 's[0-9]{2,50}' : undefined} />
         {newRole === 'Student' && <small>Латинская s и номер студента, включая начальные нули</small>}
       </label>

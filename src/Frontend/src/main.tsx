@@ -31,7 +31,7 @@ function Login({ signedIn, themeToggle, back }: {
     <form className="card" onSubmit={submit}>
       <div className="login-brand"><Brand showEmblem /><SettingsButton>{themeToggle}</SettingsButton></div>
       <h1>Вход в чат</h1>
-      <label>Логин<input autoFocus name="login" maxLength={64} required placeholder="s000123250 или обычный логин" autoComplete="username" /></label>
+      <label>Логин<input autoFocus name="login" maxLength={64} required placeholder="Студентам — s и номер студента" autoComplete="username" /></label>
       <label>Пароль<input name="password" type="password" required maxLength={128} autoComplete="current-password" /></label>
       {error && <p role="alert">{error}</p>}<button className="primary" disabled={busy}>Войти</button>
       <button type="button" disabled={busy} onClick={back}>Назад к чату</button>

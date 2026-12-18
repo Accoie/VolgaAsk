@@ -3,7 +3,7 @@ namespace VolgaAsk;
 /// <summary>Проверка логина и извлечение студенческого номера.</summary>
 public static partial class StudentLogin
 {
-    public const string Error = "Логин студента — латинская s и номер студента, например s000123250.";
+    public const string Error = "Логин студента — латинская s и номер студента, включая начальные нули.";
 
     public static bool IsValid(string? login)
     {
