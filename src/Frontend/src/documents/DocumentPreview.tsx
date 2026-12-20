@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { request } from '../shared/api'
+import { WorkspaceIcon } from '../shared/WorkspaceIcon'
 import { DocxViewer } from './DocxViewer'
 
 const DOCUMENT_PREVIEW_LOAD_FAILED = 'Не удалось загрузить документ для предпросмотра.'
@@ -18,7 +19,10 @@ export function DocumentPreview({ file, path, title, close, format = 'docx' }: P
     <div className="preview-heading">
       <strong>{title}</strong>
       <div className="actions">
-        {mediaUrl && format === 'pdf' && path && <a href={`/api/${path}?download=true`}>Скачать PDF</a>}
+        {format === 'pdf' && path && <a className="preview-download" href={`/api/${path}?download=true`}
+          aria-label="Скачать PDF" title="Скачать PDF">
+          <WorkspaceIcon name="download" />
+        </a>}
         <button type="button" onClick={close}>Закрыть</button>
       </div>
     </div>

@@ -11,6 +11,7 @@ internal static class PersonQueries
                select new PersonProfile<EmployeeRow>
                {
                    Person = employee,
+                   BirthYear = GetBirthYear(employee.BirthDate),
                    FullName = FormatFullName(employee.LastName, employee.FirstName, employee.MiddleName),
                };
     }
@@ -23,6 +24,7 @@ internal static class PersonQueries
             return students.Select(student => new StudentProfile
             {
                 Person = student,
+                BirthYear = GetBirthYear(student.BirthDate),
                 FullName = FormatFullName(student.LastName, student.FirstName, student.MiddleName),
             });
         }
@@ -33,6 +35,7 @@ internal static class PersonQueries
                select new StudentProfile
                {
                    Person = student,
+                   BirthYear = GetBirthYear(student.BirthDate),
                    Education = education,
                    FullName = FormatFullName(student.LastName, student.FirstName, student.MiddleName),
                };
@@ -42,6 +45,11 @@ internal static class PersonQueries
     {
         IQueryable<StudentEducationRow> active = db.Set<StudentEducationRow>().Where(row => row.StudentStatus == StudentEducationRow.ActiveStatus);
         return active.Where(row => !active.Any(other => other.StudentId == row.StudentId && other.StudentEducationId != row.StudentEducationId));
+    }
+
+    private static int? GetBirthYear(DateOnly? birthDate)
+    {
+        return birthDate?.Year;
     }
 
     private static string FormatFullName(string? last, string? first, string? middle)

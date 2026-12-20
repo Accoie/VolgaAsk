@@ -23,6 +23,9 @@ internal sealed class StudentEducationRow
     public DateOnly EnrollmentDate { get; set; }
 
     [ProfileField]
+    public DateOnly? StudyStartDate { get; set; }
+
+    [ProfileField]
     public DateOnly? GraduationDate { get; set; }
 
     [ProfileField]

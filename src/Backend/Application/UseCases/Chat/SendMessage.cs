@@ -4,7 +4,7 @@ namespace VolgaAsk;
 public sealed class SendMessage(IChatProcessing processing, IChatRepository store, GenerateReply generation)
 {
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan LeaseDuration = AnswerTimeout + TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan ProcessingLockDuration = AnswerTimeout + TimeSpan.FromMinutes(1);
 
     public async Task<ChatOutcome> ExecuteAsync(ChatKey key, Ask input, IChatOutput output, CancellationToken cancellationToken)
     {
@@ -13,8 +13,8 @@ public sealed class SendMessage(IChatProcessing processing, IChatRepository stor
             return ChatOutcome.RevisionRequired;
         }
 
-        ChatLease lease = new(key, Guid.NewGuid(), DateTime.UtcNow + LeaseDuration);
-        ChatOutcome acquired = await processing.AcquireAsync(lease, cancellationToken);
+        ChatProcessingLock processingLock = new(key, Guid.NewGuid(), DateTime.UtcNow + ProcessingLockDuration);
+        ChatOutcome acquired = await processing.AcquireAsync(processingLock, cancellationToken);
         if (acquired != ChatOutcome.Completed)
         {
             return acquired;
@@ -22,12 +22,12 @@ public sealed class SendMessage(IChatProcessing processing, IChatRepository stor
 
         try
         {
-            ChatSnapshot chat = await processing.LoadAsync(lease, input.Mode == ChatMode.Auto, cancellationToken);
+            ChatSnapshot chat = await processing.LoadAsync(processingLock, input.Mode == ChatMode.Auto, cancellationToken);
             return await ProcessAsync(chat, input, output, cancellationToken);
         }
         finally
         {
-            await processing.ReleaseAsync(lease);
+            await processing.ReleaseAsync(processingLock);
         }
     }
 

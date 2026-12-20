@@ -1,4 +1,4 @@
-# <img src="../Frontend/src/assets/favicon.png" width="32" alt=""> llm
+# llm
 
 [VolgaAsk](../../README.md) · [Запуск проекта](../../README.md#запуск)
 

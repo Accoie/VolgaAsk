@@ -23,6 +23,9 @@ def tokens(paragraph):
     for node in paragraph.iter():
         if node.tag not in SPECIAL and node.tag != W + "t":
             continue
+        # В w:tabs элемент w:tab задаёт позицию табуляции, символом он является только в w:r.
+        if node.tag == W + "tab" and node.getparent().tag != W + "r":
+            continue
         if node.tag == W + "br" and node.get(W + "type") not in (None, "textWrapping"):
             continue
         if next(node.iterancestors(W + "p")) is paragraph:

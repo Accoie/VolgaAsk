@@ -154,7 +154,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
     <div className="library-tabs" role="group" aria-label="Источник документов">
       {filters.map(filter => <button key={filter.key} aria-pressed={tab === filter.key}
         onClick={() => { setRemoving(''); setOffset(0); setTab(filter.key) }}>
-        {filter.label}{!loading && <span>{filter.count}</span>}
+        {filter.label}<span>{filter.count}</span>
       </button>)}
     </div>
     {(error || loadError) && !adding && <p role="alert">{error || loadError}</p>}

@@ -51,19 +51,19 @@ public sealed class ChatRepository(
         return await ResolveOutcomeAsync(key, deleted, cancellationToken);
     }
 
-    public async Task<ChatOutcome> AcquireAsync(ChatLease lease, CancellationToken cancellationToken)
+    public async Task<ChatOutcome> AcquireAsync(ChatProcessingLock processingLock, CancellationToken cancellationToken)
     {
-        ChatKey key = lease.Chat;
+        ChatKey key = processingLock.Chat;
         int acquired = await QueryAvailableChat(key.Owner, key.Id).ExecuteUpdateAsync(
-            update => update.SetProperty(chat => chat.ProcessingToken, lease.Token)
-                .SetProperty(chat => chat.ProcessingUntil, lease.Until),
+            update => update.SetProperty(chat => chat.ProcessingToken, processingLock.Token)
+                .SetProperty(chat => chat.ProcessingUntil, processingLock.ExpiresAt),
             cancellationToken);
         return await ResolveOutcomeAsync(key, acquired, cancellationToken);
     }
 
-    public Task<ChatSnapshot> LoadAsync(ChatLease lease, bool checkPreviousFile, CancellationToken cancellationToken)
+    public Task<ChatSnapshot> LoadAsync(ChatProcessingLock processingLock, bool checkPreviousFile, CancellationToken cancellationToken)
     {
-        return QueryLeasedChat(lease.Chat.Owner, lease.Chat.Id, lease.Token)
+        return QueryLockedChat(processingLock)
             .Select(chat => new ChatSnapshot(
                 chat,
                 chat.Turns.OrderByDescending(turn => turn.Id).Take(Chat.HistoryLimit)
@@ -80,9 +80,9 @@ public sealed class ChatRepository(
             .SingleAsync(cancellationToken);
     }
 
-    public Task ReleaseAsync(ChatLease lease)
+    public Task ReleaseAsync(ChatProcessingLock processingLock)
     {
-        return QueryLeasedChat(lease.Chat.Owner, lease.Chat.Id, lease.Token).ExecuteUpdateAsync(
+        return QueryLockedChat(processingLock).ExecuteUpdateAsync(
             update => update.SetProperty(chat => chat.ProcessingToken, (Guid?)null)
                 .SetProperty(chat => chat.ProcessingUntil, (DateTime?)null),
             CancellationToken.None);
@@ -137,8 +137,9 @@ public sealed class ChatRepository(
         return QueryOwnedChats(owner).Where(chat => chat.Id == id && (chat.ProcessingToken == null || chat.ProcessingUntil < DateTime.UtcNow));
     }
 
-    private IQueryable<Chat> QueryLeasedChat(Guid owner, Guid id, Guid token)
+    private IQueryable<Chat> QueryLockedChat(ChatProcessingLock processingLock)
     {
-        return QueryOwnedChats(owner).Where(chat => chat.Id == id && chat.ProcessingToken == token);
+        return QueryOwnedChats(processingLock.Chat.Owner)
+            .Where(chat => chat.Id == processingLock.Chat.Id && chat.ProcessingToken == processingLock.Token);
     }
 }

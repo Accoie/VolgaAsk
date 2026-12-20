@@ -281,6 +281,10 @@ input[type=checkbox]:disabled { cursor: default }
 .preview-dialog[open] { display: flex; flex-direction: column; gap: 8px }
 .preview-dialog::backdrop { background: #19253699 }
 .preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+.preview-heading strong { min-width: 0; overflow-wrap: anywhere }
+.preview-heading .actions { flex: none; flex-wrap: nowrap }
+.preview-download { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px }
+.preview-download:hover { background: var(--blue-light) }
 .preview-dialog iframe { flex: 1; border: 0; width: 100% }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
 .intent-choices { margin-top: 12px }

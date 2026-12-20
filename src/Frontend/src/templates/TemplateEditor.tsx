@@ -1,6 +1,6 @@
 import { fieldMarker } from './fieldMarker'
 import { ComponentForm } from './ComponentForm'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, errorMessage, post, request, type FieldType } from '../shared/api'
 import { DocumentPreview } from '../documents/DocumentPreview'
 import { DocumentAction } from '../documents/DocumentList'
@@ -230,11 +230,42 @@ function createFieldCommands(state: EditorState, clearDeletion: () => void) {
       setFields(current => current.filter(item => item.key !== field.key))
       forgetSettings(field.key)
       clearDeletion()
-    } catch (e) {
-      setError(errorMessage(e))
     } finally { setDeletingField(false) }
   }
   return { saveField, removeField }
+}
+
+function DeleteComponentDialog({ field, pending, remove, cancel }: {
+  field: TemplateField; pending: boolean; remove: (field: TemplateField) => Promise<void>; cancel: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [error, setError] = useState('')
+  useEffect(() => { dialog.current?.showModal() }, [])
+
+  async function confirm() {
+    setError('')
+    try {
+      await remove(field)
+    } catch (failure) {
+      setError(errorMessage(failure))
+    }
+  }
+
+  return <dialog className="delete-dialog" ref={dialog} aria-labelledby="delete-component-title"
+    onCancel={event => {
+      if (pending) event.preventDefault()
+      else cancel()
+    }}>
+    <h2 id="delete-component-title">Удалить компонент?</h2>
+    <p>«{field.label}» исчезнет из библиотеки компонентов.</p>
+    {error && <p role="alert">{error}</p>}
+    <div className="actions">
+      <button type="button" disabled={pending} onClick={cancel}>Отмена</button>
+      <button type="button" className="danger" disabled={pending} onClick={confirm}>
+        {pending ? 'Удаляю…' : 'Удалить'}
+      </button>
+    </div>
+  </dialog>
 }
 
 function FieldPanel({ state }: { state: EditorState }) {
@@ -243,17 +274,12 @@ function FieldPanel({ state }: { state: EditorState }) {
   const { deletingField, fieldForm, components, formValues, setFormValues, componentSearch,
     setComponentSearch, visibleComponents, openFieldForm } = state.library
   const { apply } = createEditorCommands(state)
-  const { saveField, removeField } = createFieldCommands(state, () => setDeleteField(undefined))
+  const closeDeletion = () => setDeleteField(undefined)
+  const { saveField, removeField } = createFieldCommands(state, closeDeletion)
   return <section className="component-panel"><h2>Поля документа</h2>
     <p>Нажмите на поле в документе для настройки. Чтобы вставить поле, поставьте курсор или выделите текст и выберите компонент ниже.</p>
-    {deleteField && <div role="group" aria-label="Подтверждение удаления компонента">
-      <p>Удалить «{deleteField.label}» из библиотеки?</p>
-      <div className="actions">
-        <button type="button" disabled={deletingField || used.has(deleteField.key)}
-          onClick={() => removeField(deleteField)}>Удалить</button>
-        <button type="button" disabled={deletingField} onClick={() => setDeleteField(undefined)}>Отмена</button>
-      </div>
-    </div>}
+    {deleteField && <DeleteComponentDialog field={deleteField} pending={deletingField}
+      remove={removeField} cancel={closeDeletion} />}
     {!fieldForm && used.size > 0 && <div className="bound-fields">
       {Array.from(used).map(key => {
         const field = components.get(key)

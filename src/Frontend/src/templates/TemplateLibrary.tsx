@@ -202,12 +202,13 @@ function useTemplateActions({ edit, setSelectedId, setSearch, setView, setRemovi
 
 function TemplateRows({ state }: { state: TemplateState }) {
   const { tabs, opening, view, selectView, library, portalRequested, portal, loading, items, visibleLists, query, selected, setSelectedId, setRemoving, setError, details } = state
+  const portalReady = portalRequested && !portal.loading && !portal.error
+  const showCount = { library: !library.loading, portal: portalReady, all: portalReady && !library.loading }
   return <div>
     <div className="library-tabs">
       {tabs.map(tab => <button key={tab.key} disabled={opening} aria-pressed={tab.key === view}
         onClick={() => selectView(tab.key)}>{tab.label}
-        {(tab.key === 'library' ? !library.loading : portalRequested && !portal.loading && !portal.error) &&
-          <span>{tab.count}</span>}
+        <span>{showCount[tab.key] && tab.count}</span>
       </button>)}
     </div>
     {view !== 'portal' && library.error && <p role="alert">{library.error} <button onClick={library.retry}>Повторить</button></p>}

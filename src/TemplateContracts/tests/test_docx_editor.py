@@ -1,6 +1,7 @@
 from io import BytesIO
 
 from docx import Document
+from docx.shared import Cm
 
 from template_contracts.template_models import Edit
 from template_contracts.docx_editor import DocxEditor
@@ -49,6 +50,28 @@ def test_word_edits_preserve_tabs_breaks_and_paragraph_addresses():
     form.apply_paragraph_edits(paragraph_edits, {})
     result = Document(BytesIO(form.serialize()))
     assert [p.text for p in result.paragraphs] == ["СОГЛАСОВАНО\tФИО\nДата"]
+
+
+def test_tab_stops_do_not_shift_component_selection_in_table():
+    source = Document()
+    paragraph = source.add_table(1, 1).cell(0, 0).paragraphs[0]
+    paragraph.paragraph_format.tab_stops.add_tab_stop(Cm(2))
+    paragraph.add_run("Дата окончания обучения: ")
+    paragraph.add_run("__________")
+    paragraph.add_run(" г.")
+    stream = BytesIO()
+    source.save(stream)
+    editor = DocxEditor(stream.getvalue())
+    assert editor.blocks()[0]["text"] == paragraph.text
+    start = paragraph.text.index("_")
+    edit = Edit(paragraph=0, start=start, end=start + 10, component="graduation_date")
+
+    editor.apply_paragraph_edits([edit], {"graduation_date"})
+    editor.fill({"graduation_date": "30.06.2027"})
+
+    result = Document(BytesIO(editor.serialize())).tables[0].cell(0, 0).paragraphs[0]
+    assert result.text == "Дата окончания обучения: 30.06.2027 г."
+    assert len(result.paragraph_format.tab_stops) == 1
 
 
 def test_multiline_component_marks_each_fragment_for_redaction():
