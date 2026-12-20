@@ -31,7 +31,7 @@ export function ChatPage({ session, name }: { session: ChatSession; name: string
         {pending && <ChatMessage {...messageProps} turn={pending.turn} active={false} progress={pending.status} />}
       </div>
     </section>}
-    <ChatComposer state={composer} composer={input} busy={busy} welcome={welcome} error={error} send={send} />
+    <ChatComposer state={composer} composer={input} busy={busy} error={error} send={send} />
     {welcome && <Suggestions choose={suggestion => {
       composer.setDraft(suggestion.text)
       composer.setMode(suggestion.mode)

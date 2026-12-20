@@ -3,9 +3,20 @@ using System.Text.Json;
 
 namespace VolgaAsk.Infrastructure.Clients;
 
-public sealed class TemplateManagementClient(IHttpClientFactory clients) : IFieldCatalog
+public sealed class TemplateManagementClient(IHttpClientFactory clients) : IFieldCatalog, IPublishedTemplates
 {
     private const string CatalogRequestFailed = "Не удалось обработать запрос к каталогу шаблонов.";
+
+    public async Task<List<string>> GetTitlesAsync(int limit, CancellationToken cancellationToken)
+    {
+        using HttpClient client = clients.CreateClient("template-management");
+        List<PublishedTitle>? templates = await client.GetFromJsonAsync<List<PublishedTitle>>("templates/published", cancellationToken);
+        return (templates ?? []).Select(template => template.Title)
+            .Where(title => !string.IsNullOrWhiteSpace(title))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(limit)
+            .ToList();
+    }
 
     public async Task<List<ArchivedField>> GetFieldsAsync(TemplateVersion[] versions, CancellationToken cancellationToken)
     {
@@ -43,4 +54,6 @@ public sealed class TemplateManagementClient(IHttpClientFactory clients) : IFiel
             ? detail.GetString() ?? CatalogRequestFailed
             : CatalogRequestFailed;
     }
+
+    private sealed record PublishedTitle(string Title);
 }

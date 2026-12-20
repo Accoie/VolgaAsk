@@ -1,36 +1,40 @@
 from template_contracts.template_models import DocumentTemplate
 from ..fields import missing_required_fields
 from ..action_handlers import RestoreHandler, UpdateHandler, cancel_document
-from ..form_replies import build_form_reply
+from ..form_replies import FormReplyWriter
 from ..models import DialogAction, DialogDecision, DialogSession, DialogState
 
 
-def handle_form_action(
-    session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
-) -> None:
-    """Обрабатывает действия, доступные при заполнении и проверке полей."""
-    previous_values = session.values.copy()
-    errors: list[str] = []
-    match decision.action:
-        case DialogAction.CANCEL:
-            cancel_document(session, decision)
-            return
-        case DialogAction.UPDATE:
-            errors = UpdateHandler.update_fields(session, template, decision, message)
-        case DialogAction.RESTORE:
-            RestoreHandler.restore_fields(session, template, decision.restore_fields)
+class FormTransitions:
+    def __init__(self, writer: FormReplyWriter):
+        self._writer = writer
 
-    advance_form_state(session, template, decision, errors)
-    if previous_values == session.values:
-        session.ready_to_render = False
+    def handle_form_action(
+        self, session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
+    ) -> None:
+        """Обрабатывает действия, доступные при заполнении и проверке полей."""
+        previous_values = session.values.copy()
+        errors: list[str] = []
+        match decision.action:
+            case DialogAction.CANCEL:
+                cancel_document(session, decision)
+                return
+            case DialogAction.UPDATE:
+                errors = UpdateHandler.update_fields(session, template, decision, message)
+            case DialogAction.RESTORE:
+                RestoreHandler.restore_fields(session, template, decision.restore_fields)
 
+        self.advance_form_state(session, template, decision, errors)
+        if previous_values == session.values:
+            session.ready_to_render = False
 
-def advance_form_state(
-    session: DialogSession, template: DocumentTemplate, decision: DialogDecision | None, errors: list[str]
-) -> None:
-    """Переходит к заполнению обязательных полей или подтверждению сводки."""
-    missing = missing_required_fields(session, template)
-    session.state = DialogState.COLLECTING_DATA if missing else DialogState.AWAITING_GENERATION_CONFIRMATION
-    session.ready_to_render = not missing and not errors
-    session.options = list(missing[0].options) if missing else []
-    session.message = build_form_reply(session, template, decision, missing, errors)
+    def advance_form_state(
+        self, session: DialogSession, template: DocumentTemplate, decision: DialogDecision | None, errors: list[str]
+    ) -> None:
+        """Переходит к заполнению обязательных полей или подтверждению сводки."""
+        missing = missing_required_fields(session, template)
+        session.state = DialogState.COLLECTING_DATA if missing else DialogState.AWAITING_GENERATION_CONFIRMATION
+        session.ready_to_render = not missing and not errors
+        current = missing[0] if missing else None
+        session.options = list(current.options) if current else []
+        session.message = self._writer.compose(session, template, decision, errors, current)

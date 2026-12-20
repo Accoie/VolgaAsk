@@ -2,14 +2,10 @@ import type { ReactNode } from 'react'
 import { SettingsButton } from '../shared/SettingsButton'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
 import university from '../assets/volgatech.jpg'
+import { useResource } from '../shared/useResource'
+import { buildSuggestions, intentActions, type Example, type SuggestionTopics } from './suggestions'
 
-const suggestions = [
-  { mode: 'document', text: 'Хочу оформить заявление на материальную помощь' },
-  { mode: 'question', text: 'Как рассчитывается оценка по системе РИТМ?' },
-  { mode: 'question', text: 'Где заказать справку о месте обучения?' },
-] as const
-
-export type Example = typeof suggestions[number]
+export type { Example } from './suggestions'
 
 export function Greeting({ name }: { name?: string }) {
   return <div className="greeting">
@@ -22,9 +18,16 @@ export function Greeting({ name }: { name?: string }) {
 }
 
 export function Suggestions({ choose }: { choose: (example: Example) => void }) {
+  const { value } = useResource<SuggestionTopics>('/api/chats/suggestions')
+  if (!value) return null
+  return <SuggestionList items={buildSuggestions(value)} choose={choose} />
+}
+
+function SuggestionList({ items, choose }: { items: Example[]; choose: (example: Example) => void }) {
+  if (!items.length) return null
   return <section className="suggestions">
     <h2>С чего начать</h2>
-    {suggestions.map(example => <button key={example.text} onClick={() => choose(example)}>
+    {items.map(example => <button key={example.text} onClick={() => choose(example)}>
       <Icon name={example.mode === 'document' ? 'doc' : 'help'} />
       <span>{example.text}</span>
       <Icon name="arrow" />
@@ -50,7 +53,8 @@ export function GuestChat({ signIn, themeToggle }: {
             </div>
           </div>
         </div></div>
-        <Suggestions choose={signIn} />
+        <SuggestionList items={intentActions.map(action => ({ mode: action.mode, text: action.label }))}
+          choose={({ mode }) => signIn({ mode, text: '' })} />
       </main>
     </div>
   </div>

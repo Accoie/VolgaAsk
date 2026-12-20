@@ -21,12 +21,12 @@ class UpdateHandler:
         """Применяет проверенные правки и сохраняет прежние значения."""
         requested = set(decision.updates) | {change.key for change in decision.replacements}
         if requested.intersection(session.profile_keys):
-            return ["Данные из профиля нельзя изменить в чате."]
+            return ["Поле профиля доступно только для чтения."]
         validated_values, errors = cls.validate_requested_updates(template, session.values, decision, [message])
         if session.state == DialogState.COLLECTING_DATA and requested - session.values.keys():
             missing = missing_required_fields(session, template)
             if not missing or requested != {missing[0].key}:
-                return ["Ответьте только на текущий вопрос.", *errors]
+                return ["Допустимо заполнить только текущее поле.", *errors]
         values_before_update = {
             key: session.values.get(key)
             for key, value in validated_values.items()

@@ -29,24 +29,22 @@ type ComposerProps = {
   state: ReturnType<typeof useComposer>
   composer: RefObject<HTMLTextAreaElement | null>
   busy: boolean
-  welcome: boolean
   error: string
   send: SendMessage
 }
 
-function placeholder(revision: Turn | null, welcome: boolean) {
+function placeholder(revision: Turn | null) {
   if (revision) return 'Что нужно исправить в документе?'
-  if (welcome) return 'Например, как получить социальную стипендию?'
   return 'Напишите сообщение…'
 }
 
-export function ChatComposer({ state, composer, busy, welcome, error, send }: ComposerProps) {
+export function ChatComposer({ state, composer, busy, error, send }: ComposerProps) {
   const { draft, setDraft, revision, setRevision, mode, setMode } = state
   return <div className="compose-area"><div className="compose">{error && <p role="alert">{error}</p>}
     <form onSubmit={e => { e.preventDefault(); void send(draft.trim()) }}>
       {revision && <small>Доработка · {revision.documentTitle}</small>}
       <textarea ref={composer} aria-label="Сообщение" value={draft} maxLength={maxMessageLength}
-        placeholder={placeholder(revision, welcome)} rows={2}
+        placeholder={placeholder(revision)} rows={2}
         onChange={e => setDraft(e.target.value)} onKeyDown={event => {
           if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
           event.preventDefault()

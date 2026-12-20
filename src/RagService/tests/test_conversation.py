@@ -116,3 +116,21 @@ def test_interrupted_generation_ends_with_error_without_confirming_sources(monke
     assert "internal provider details" not in result[-1]["text"]
     assert all(event["type"] != "done" for event in result)
     assert "Частичный ответ" in "".join(event["text"] for event in result[:-1])
+
+
+@pytest.mark.parametrize("kind", ["follow_up", "verification", "explanation"])
+def test_missing_history_requests_clarification_without_retrieval(monkeypatch, kind):
+    provider = Mock()
+    search = Mock()
+
+    async def stream(messages):
+        assert "предыдущего ответа нет" in messages[0]["content"]
+        yield "Что именно нужно уточнить?"
+
+    provider.stream = stream
+    monkeypatch.setattr(app.state, "answers", AnswerService(search, Generator(provider)), raising=False)
+
+    result = asyncio.run(events(Question(question="А почему?", kind=kind)))
+
+    search.passages.assert_not_called()
+    assert result[-1]["sources"] == []

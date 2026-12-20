@@ -73,6 +73,8 @@ static void ConfigureChat(IServiceCollection services)
     services.AddScoped<RouteMessage>();
     services.AddScoped<GenerateReply>();
     services.AddScoped<SendMessage>();
+    services.AddScoped<IPublishedTemplates>(provider => provider.GetRequiredService<TemplateManagementClient>());
+    services.AddScoped<ChatSuggestions>();
     services.AddScoped<ChatHistory>();
     services.AddScoped<ChatFiles>();
 }

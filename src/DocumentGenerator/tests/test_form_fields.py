@@ -62,7 +62,7 @@ def test_profile_summary_is_excluded_from_revision_context(generator, template_s
     assert "Иван" not in request_json.call_args.args[1]
 
 
-def test_choice_buttons_follow_missing_fields_without_model(generator, template_selector, request_json):
+def test_choice_buttons_follow_missing_fields_without_interpretation(generator, template_selector, request_json):
     session = DialogSession()
     template_selector.select_template.return_value = TemplateSelection("form")
     generator.template_repository.get_metadata.return_value = DocumentTemplate.model_validate({
@@ -197,7 +197,7 @@ def test_invalid_date_blocks_rendering_until_corrected(generator, template_selec
 
 
 @pytest.mark.parametrize("answer", ["очная", "очно-заочная", "заочная"])
-def test_study_choice_advances_to_course_without_model(generator, template_selector, request_json, answer):
+def test_study_choice_advances_to_course_without_interpretation(generator, template_selector, request_json, feedback, answer):
     study_form = {"key": "study_form", "label": "Форма обучения", "type": "choice",
                   "options": ["очная", "очно-заочная", "заочная"]}
 
@@ -210,11 +210,13 @@ def test_study_choice_advances_to_course_without_model(generator, template_selec
     generator.process_message(session, "Изменение ФИО")
     assert session.options == ["очная", "очно-заочная", "заочная"]
 
+    feedback.side_effect = None
+    feedback.return_value = {"reply": "На каком курсе вы учитесь?"}
     generator.process_message(session, answer)
 
     assert session.values == {"study_form": answer}
     assert session.options == []
-    assert "Курс" in session.message
+    assert session.message == "На каком курсе вы учитесь?"
     request_json.assert_not_called()
 
 
@@ -231,3 +233,26 @@ def test_matching_field_key_does_not_enable_autofill(generator, template_selecto
     assert not session.values
     assert session.state == DialogState.COLLECTING_DATA
     request_json.assert_not_called()
+
+
+def test_profile_error_is_explained_without_disclosing_values(
+    generator, template_selector, request_json, feedback
+):
+    session = DialogSession()
+    template_selector.select_template.return_value = TemplateSelection("form")
+    feedback.side_effect = None
+    feedback.return_value = {"reply": "Какой у вас код?"}
+    generator.process_message(session, "Анкета", profile={"full_name": "Пётр"})
+    assert session.message.endswith("Какой у вас код?")
+    request_json.assert_not_called()
+    feedback.return_value = {"reply": "Имя берётся из профиля. Укажите код."}
+    request_json.return_value = decision("update", updates={"person": "Иван"})
+
+    generator.process_message(session, "Иван")
+
+    assert session.message == feedback.return_value["reply"]
+    assert session.values == {"person": "Пётр"}
+    payload = feedback.call_args.args[1]
+    assert json.loads(payload)["errors"]
+    assert "Пётр" not in payload and "Иван" not in payload
+    assert feedback.call_count == 2

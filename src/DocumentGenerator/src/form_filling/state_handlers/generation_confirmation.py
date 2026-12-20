@@ -1,10 +1,13 @@
 from template_contracts.template_models import DocumentTemplate
 from ..models import DialogAction, DialogDecision, DialogSession, DialogState
-from .form_transitions import handle_form_action
+from .form_transitions import FormTransitions
 from ..fields import missing_required_fields
 
 
 class GenerationConfirmationHandler:
+    def __init__(self, transitions: FormTransitions):
+        self._transitions = transitions
+
     def handle_state(
         self, session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
     ) -> DialogDecision | None:
@@ -16,5 +19,5 @@ class GenerationConfirmationHandler:
         if confirms_generation and not missing_required_fields(session, template):
             return decision
 
-        handle_form_action(session, template, decision, message)
+        self._transitions.handle_form_action(session, template, decision, message)
         return None

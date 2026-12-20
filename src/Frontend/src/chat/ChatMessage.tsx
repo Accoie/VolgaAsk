@@ -1,3 +1,4 @@
+import { intentActions } from './suggestions'
 import type { ChatOption, ChatSource, Turn } from '../shared/api'
 import type { SendMessage } from './chatStream'
 import { DocumentCard } from './DocumentCard'
@@ -64,8 +65,8 @@ function AnswerActions({ turn, busy, revising, send }: Pick<MessageProps, 'turn'
       </div>}
     {turn.awaitingIntent &&
       <div className="actions intent-choices" role="group" aria-label="Уточнение сценария">
-        <button type="button" disabled={busy} onClick={() => send('Оформить документ', 'document')}>Оформить документ</button>
-        <button type="button" disabled={busy} onClick={() => send('Получить справочный ответ', 'question')}>Получить справочный ответ</button>
+        {intentActions.map(({ label, mode }) => <button key={mode} type="button" disabled={busy}
+          onClick={() => send(label, mode)}>{label}</button>)}
       </div>}
   </>
 }

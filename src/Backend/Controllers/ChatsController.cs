@@ -15,6 +15,12 @@ public sealed class ChatsController(ChatHistory history, SendMessage sendMessage
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    [HttpGet("suggestions")]
+    public Task<SuggestionTopics> GetSuggestionsAsync([FromServices] ChatSuggestions suggestions, CancellationToken cancellationToken)
+    {
+        return suggestions.GetTopicsAsync(cancellationToken);
+    }
+
     [HttpGet]
     public Task<List<ChatInfo>> ListAsync([FromQuery] ListWindow window, CancellationToken cancellationToken)
     {

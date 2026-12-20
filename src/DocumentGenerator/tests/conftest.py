@@ -1,6 +1,8 @@
 from unittest.mock import Mock
 import pytest
 from document_generator import DocumentGenerator
+from document_generator.instructions.form_replies import FIELD_FEEDBACK
+from llm.volgatech import VolgatechError
 from document_generator.form_filling.models import DialogSession, DialogState
 from template_contracts.template_models import DocumentTemplate
 
@@ -28,6 +30,23 @@ def request_json():
 
 
 @pytest.fixture
+def feedback():
+    return Mock(side_effect=VolgatechError("Сервис недоступен"))
+
+
+@pytest.fixture
+def model(request_json, feedback):
+    provider = Mock()
+
+    def respond(instruction, context, schema):
+        handler = feedback if instruction == FIELD_FEEDBACK else request_json
+        return handler(instruction, context, schema)
+
+    provider.request_json.side_effect = respond
+    return provider
+
+
+@pytest.fixture
 def renderer():
     return Mock()
 
@@ -38,8 +57,8 @@ def template_selector():
 
 
 @pytest.fixture
-def generator(template_repository, template_selector, request_json, renderer, monkeypatch):
-    generator = DocumentGenerator(Mock(request_json=request_json))
+def generator(template_repository, template_selector, model, renderer, monkeypatch):
+    generator = DocumentGenerator(model)
     monkeypatch.setattr(generator, "template_repository", template_repository)
     monkeypatch.setattr(generator, "_template_selector", template_selector)
     monkeypatch.setattr(generator, "_renderer", renderer)

@@ -1,6 +1,11 @@
+import json
 import re
 
-from ..instructions.form_replies import SUMMARY_FIELDS_PLACEHOLDER
+from llm.base import BaseLLMProvider
+from llm.volgatech import VolgatechError
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from ..instructions.form_replies import FIELD_FEEDBACK, SUMMARY_FIELDS_PLACEHOLDER
 from template_contracts.template_models import DocumentTemplate, TemplateField
 from .models import DialogAction, DialogDecision, DialogSession, DialogState
 
@@ -9,30 +14,52 @@ MARKDOWN_PUNCTUATION = re.compile(r"[\\\x60*_[\]<>#&~!()+.-]")
 BACKTICK_RUN = re.compile(r"`+")
 
 
-def build_form_reply(
-    session: DialogSession,
-    template: DocumentTemplate,
-    decision: DialogDecision | None,
-    missing: list[TemplateField],
-    errors: list[str],
-) -> str:
-    """Формирует вопрос или сводку из проверенных значений."""
-    reply = ""
-    if decision and not errors and decision.action != DialogAction.GENERATE:
-        reply = get_state_reply(decision, session.state)
-    if missing:
-        reply = build_question_reply(reply, decision.question_key if decision else "", missing)
-    else:
-        reply = build_summary_reply(reply, template, session)
-    return "\n".join([*errors, reply])
+class FieldFeedback(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reply: str
 
 
-def build_question_reply(reply: str, question_key: str, missing: list[TemplateField]) -> str:
-    """Формирует вопрос по незаполненным полям в порядке шаблона."""
-    first_field = missing[0]
-    if not reply or question_key != first_field.key:
-        reply = first_field.question or f"{inline_code(first_field.caption)}?"
-    return reply
+class FormReplyWriter:
+    def __init__(self, provider: BaseLLMProvider):
+        self._provider = provider
+
+    def compose(
+        self, session: DialogSession, template: DocumentTemplate,
+        decision: DialogDecision | None, errors: list[str], field: TemplateField | None,
+    ) -> str:
+        """Использует готовую реплику только для подтверждённого шага."""
+        if errors:
+            return self._request_feedback(field, errors)
+        reply = ""
+        if decision and decision.action != DialogAction.GENERATE:
+            reply = get_state_reply(decision, session.state)
+        if field is None:
+            return build_summary_reply(reply, template, session)
+        if reply and decision and decision.question_key == field.key:
+            return reply
+        return self._request_feedback(field, [])
+
+    def _request_feedback(self, field: TemplateField | None, errors: list[str]) -> str:
+        """Запрашивает формулировку без передачи заполненных значений."""
+        context: dict[str, object] = {"errors": errors}
+        if field:
+            context["field"] = {
+                "caption": field.caption, "type": field.type.value,
+                "hint": field.question, "buttons": bool(field.options),
+            }
+        try:
+            raw = self._provider.request_json(
+                FIELD_FEEDBACK, json.dumps(context, ensure_ascii=False), FieldFeedback.model_json_schema()
+            )
+            reply = FieldFeedback.model_validate(raw).reply.strip()
+            if reply and SUMMARY_FIELDS_PLACEHOLDER not in reply:
+                return reply
+        except (VolgatechError, ValidationError):
+            pass
+        fallback = list(errors)
+        if field:
+            fallback.append(field.question or inline_code(field.caption))
+        return "\n".join(fallback)
 
 
 def get_state_reply(decision: DialogDecision, state: DialogState) -> str:

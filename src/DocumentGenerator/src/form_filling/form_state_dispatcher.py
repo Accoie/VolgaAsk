@@ -5,7 +5,8 @@ from template_contracts.errors import FieldError
 from .context import build_form_context
 from .form_message_interpreter import FormMessageInterpreter
 from .models import DialogAction, DialogDecision, DialogSession, DialogState
-from .state_handlers.form_transitions import advance_form_state
+from .form_replies import FormReplyWriter
+from .state_handlers.form_transitions import FormTransitions
 from .fields import missing_required_fields
 from .state_handlers import (
     CollectingDataHandler,
@@ -17,15 +18,15 @@ from .state_handlers import (
 class FormStateDispatcher:
     def __init__(self, interpreter: FormMessageInterpreter):
         self._interpreter = interpreter
-        generation_confirmation = GenerationConfirmationHandler()
+        self._transitions = FormTransitions(FormReplyWriter(interpreter.provider))
+        generation_confirmation = GenerationConfirmationHandler(self._transitions)
         self._state_handlers: dict[DialogState, StateHandler] = {
-            DialogState.COLLECTING_DATA: CollectingDataHandler(),
+            DialogState.COLLECTING_DATA: CollectingDataHandler(self._transitions),
             DialogState.AWAITING_GENERATION_CONFIRMATION: generation_confirmation,
             DialogState.GENERATED: generation_confirmation,
         }
 
-    @staticmethod
-    def start_form(session: DialogSession, template: DocumentTemplate, profile: dict[str, str | int]) -> None:
+    def start_form(self, session: DialogSession, template: DocumentTemplate, profile: dict[str, str | int]) -> None:
         """Подставляет только проверенные данные компонентов выбранного документа."""
         session.template_id = template.id
         session.values = FieldValidator.resolve_template_defaults(template)
@@ -41,7 +42,7 @@ class FormStateDispatcher:
             except FieldError:
                 continue
             session.profile_keys.append(field.key)
-        advance_form_state(session, template, None, [])
+        self._transitions.advance_form_state(session, template, None, [])
 
     def dispatch_state(
         self, session: DialogSession, template: DocumentTemplate, message: str, *, confirm: bool = False
@@ -50,7 +51,7 @@ class FormStateDispatcher:
         state_handler = self._state_handlers[session.state]
         decision = self._decide(session, template, message, confirm)
         if decision.action == DialogAction.GENERATE and not confirm:
-            advance_form_state(session, template, None, [])
+            self._transitions.advance_form_state(session, template, None, [])
             session.ready_to_render = False
             return None
         return state_handler.handle_state(session, template, decision, message)
