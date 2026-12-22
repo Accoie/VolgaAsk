@@ -1,6 +1,7 @@
+import { mockStaffWorkspace } from './staff'
 import { expect, test, type Page } from '@playwright/test'
 import JSZip from 'jszip'
-import { deferred } from '../support'
+import { createDeferred } from '../support'
 
 const documentTitle = 'Справка'
 const paragraph = 'Окончание обучения: ____ г.'
@@ -27,9 +28,9 @@ async function makeDocument(text: string) {
 }
 
 async function openEditor(page: Page) {
-  await page.route('**/api/**', async (route) => {
+  await mockStaffWorkspace(page)
+  await page.route('**/api/templates**', async (route) => {
     const path = new URL(route.request().url()).pathname
-    if (path === '/api/auth/me') return route.fulfill({ json: { id: 'staff', role: 'Employee', name: 'Анна' } })
     if (path === '/api/templates') return route.fulfill({ json: [template] })
     if (path.endsWith('/editor'))
       return route.fulfill({
@@ -46,8 +47,6 @@ async function openEditor(page: Page) {
       const text = edits.length ? paragraph.replace('____', '{{ graduation }}') : paragraph
       return route.fulfill({ body: await makeDocument(text) })
     }
-    if (path.endsWith('/suggestions')) return route.fulfill({ json: { templates: [], documents: [] } })
-    if (path.endsWith('/browse')) return route.fulfill({ json: { items: [], libraryCount: 0, portalCount: 0 } })
     return route.fulfill({ json: [] })
   })
   await page.goto('/')
@@ -59,7 +58,7 @@ async function openEditor(page: Page) {
 
 test('сотрудник заменяет пропуск в DOCX полем и публикует только выбранную правку', async ({ page }) => {
   await openEditor(page)
-  const finish = deferred<void>()
+  const finish = createDeferred<void>()
   await page.route('**/api/templates/form/publish', async (route) => {
     await finish.promise
     await route.fulfill({ json: { revision: 2 } })
@@ -78,7 +77,9 @@ test('сотрудник заменяет пропуск в DOCX полем и �
   await page.getByRole('button', { name: 'Опубликовать' }).click()
   const request = await publication
   try {
-    expect(request.postDataJSON().edits).toEqual([{ paragraph: 0, start, end: start + 4, text: '', component: field.key }])
+    expect(request.postDataJSON().edits).toEqual([
+      { paragraph: 0, start, end: start + 4, text: '', component: field.key },
+    ])
     await expect(page.getByLabel('Название шаблона')).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Отменить правку' })).toBeDisabled()
   } finally {
@@ -108,4 +109,21 @@ test('перенос и вставка в середине абзаца сохр
     { paragraph: 0, start: 1, end: 1, text: '\n' },
     { paragraph: 0, start: 2, end: 2, text: 'Первая\nВторая' },
   ])
+})
+
+test('в мобильном редакторе действия компонента выровнены и помещаются в строку', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await openEditor(page)
+  const row = page.locator('.component-row').filter({ hasText: field.label })
+  await expect(row).toBeVisible()
+  const sizes = await row.getByRole('button').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { width, height } = button.getBoundingClientRect()
+      return { width, height }
+    })
+  )
+  expect(sizes).toHaveLength(3)
+  expect(new Set(sizes.map(({ height }) => height)).size).toBe(1)
+  expect(sizes.every(({ width }) => width >= 44)).toBe(true)
+  expect(await row.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 })

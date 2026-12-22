@@ -2,13 +2,13 @@ import { useState, useRef } from 'react'
 import { errorMessage } from './http/errors'
 
 export function useOperation() {
-  const active = useRef(false)
+  const operationInProgressRef = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   async function execute(operation: () => Promise<void>) {
-    if (active.current) return
-    active.current = true
+    if (operationInProgressRef.current) return
+    operationInProgressRef.current = true
     setBusy(true)
     setError('')
     try {
@@ -16,7 +16,7 @@ export function useOperation() {
     } catch (error) {
       setError(errorMessage(error))
     } finally {
-      active.current = false
+      operationInProgressRef.current = false
       setBusy(false)
     }
   }

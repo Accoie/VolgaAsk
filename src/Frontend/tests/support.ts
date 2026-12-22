@@ -1,4 +1,4 @@
-export function deferred<T>() {
+export function createDeferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (reason: Error) => void
   const promise = new Promise<T>((accept, decline) => {
@@ -7,6 +7,6 @@ export function deferred<T>() {
   })
   return { promise, resolve, reject }
 }
-export function json(value: unknown) {
+export function jsonResponse(value: unknown) {
   return new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } })
 }

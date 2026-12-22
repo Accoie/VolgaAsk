@@ -1,23 +1,23 @@
-export type Example = { mode: 'document' | 'question'; text: string }
+export type ChatSuggestion = { mode: 'document' | 'question'; text: string }
 export type SuggestionTopics = { templates: string[]; documents: string[] }
 
 const intentLabels = {
   document: 'Оформить документ',
   question: 'Получить справочный ответ',
 }
-export const intentActions = (Object.keys(intentLabels) as Example['mode'][]).map((mode) => ({
+export const intentActions = (Object.keys(intentLabels) as ChatSuggestion['mode'][]).map((mode) => ({
   mode,
   label: intentLabels[mode],
 }))
-export function intentLabel(mode: Example['mode']) {
+export function getIntentLabel(mode: ChatSuggestion['mode']) {
   return intentLabels[mode]
 }
 
-export function buildSuggestions({ templates, documents }: SuggestionTopics): Example[] {
-  const examples: Example[] = []
+export function buildSuggestions({ templates, documents }: SuggestionTopics): ChatSuggestion[] {
+  const examples: ChatSuggestion[] = []
   const seen = new Set<string>()
 
-  function include(mode: Example['mode'], title?: string) {
+  function addSuggestion(mode: ChatSuggestion['mode'], title?: string) {
     const name = title?.trim()
     if (!name || seen.has(name.toLowerCase())) return
     seen.add(name.toLowerCase())
@@ -26,8 +26,8 @@ export function buildSuggestions({ templates, documents }: SuggestionTopics): Ex
   }
 
   for (let index = 0; index < Math.max(templates.length, documents.length); index++) {
-    include('document', templates[index])
-    include('question', documents[index])
+    addSuggestion('document', templates[index])
+    addSuggestion('question', documents[index])
   }
   return examples.slice(0, 3)
 }

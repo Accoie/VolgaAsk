@@ -9,48 +9,61 @@ export type ChatList = ReturnType<typeof useChatList>
 export function useChatList() {
   const [rows, setRows] = useState<Chat[]>([])
   const [query, setQuery] = useState('')
-  const currentQuery = useRef('')
+  const currentQueryRef = useRef('')
   const search = query.trim()
 
-  const { request, loading, setLoading, hasNextPage, setHasNextPage, error, load } = useChatPages(search, setRows)
+  const { chatListRequestRef, loading, setLoading, hasNextPage, setHasNextPage, error, loadChatPage } = useChatPages(
+    search,
+    setRows
+  )
 
   useEffect(() => {
-    currentQuery.current = search
+    currentQueryRef.current = search
     setRows([])
     setHasNextPage(false)
     setLoading(true)
-    const timer = window.setTimeout(() => void load(0), search ? searchDelayMs : 0)
+    const timer = window.setTimeout(() => void loadChatPage(0), search ? searchDelayMs : 0)
     return () => {
       window.clearTimeout(timer)
-      request.current?.abort()
-      request.current = null
+      chatListRequestRef.current?.abort()
+      chatListRequestRef.current = null
     }
   }, [search])
 
-  function promote(chat: Chat) {
+  function moveChatToTop(chat: Chat) {
     setRows((previous) => {
       const rest = previous.filter((item) => item.id !== chat.id)
-      if (!chat.title.toLocaleLowerCase().includes(currentQuery.current.toLocaleLowerCase())) return rest
+      if (!chat.title.toLocaleLowerCase().includes(currentQueryRef.current.toLocaleLowerCase())) return rest
       return [chat, ...rest]
     })
   }
 
-  function remove(id: string) {
+  function removeFromList(id: string) {
     setRows((previous) => previous.filter((chat) => chat.id !== id))
   }
 
-  return { rows, query, setQuery, loading, error, hasNextPage, promote, remove, next: () => load(rows.length) }
+  return {
+    rows,
+    query,
+    setQuery,
+    loading,
+    error,
+    hasNextPage,
+    moveChatToTop,
+    removeFromList,
+    next: () => loadChatPage(rows.length),
+  }
 }
 
 function useChatPages(search: string, setRows: Dispatch<SetStateAction<Chat[]>>) {
   const [hasNextPage, setHasNextPage] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const request = useRef<AbortController | null>(null)
-  async function load(offset: number) {
-    if (request.current) return
+  const chatListRequestRef = useRef<AbortController | null>(null)
+  async function loadChatPage(offset: number) {
+    if (chatListRequestRef.current) return
     const controller = new AbortController()
-    request.current = controller
+    chatListRequestRef.current = controller
 
     setLoading(true)
     setError('')
@@ -65,12 +78,12 @@ function useChatPages(search: string, setRows: Dispatch<SetStateAction<Chat[]>>)
     } catch (error) {
       if (!controller.signal.aborted) setError(errorMessage(error))
     } finally {
-      if (request.current === controller) {
-        request.current = null
+      if (chatListRequestRef.current === controller) {
+        chatListRequestRef.current = null
         setLoading(false)
       }
     }
   }
 
-  return { request, loading, setLoading, hasNextPage, setHasNextPage, error, load }
+  return { chatListRequestRef, loading, setLoading, hasNextPage, setHasNextPage, error, loadChatPage }
 }

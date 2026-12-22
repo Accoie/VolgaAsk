@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { display, type PendingApplication, type Extraction, type TextBlock } from './recognitionTypes'
+import { formatFieldValue, type PendingApplication, type FieldExtraction, type OcrTextBlock } from './recognitionTypes'
 
 export function SourceDocument({
   application,
@@ -7,11 +7,11 @@ export function SourceDocument({
   focused,
 }: {
   application: PendingApplication
-  draft: Extraction | null
+  draft: FieldExtraction | null
   focused: string
 }) {
   const lines = useMemo(() => indexTranscript(application.blocks), [application.blocks])
-  const markers = useMemo(() => fieldMarkers(lines, draft, focused), [lines, draft, focused])
+  const markers = useMemo(() => buildFieldMarkers(lines, draft, focused), [lines, draft, focused])
   if (application.blocks.some((block) => block.corners.length) || !application.blocks.length) {
     return <SourcePhoto file={application.file} markers={markers} />
   }
@@ -33,7 +33,7 @@ export function SourceDocument({
   )
 }
 
-function SourcePhoto({ file, markers }: { file: File; markers: ReturnType<typeof fieldMarkers> }) {
+function SourcePhoto({ file, markers }: { file: File; markers: ReturnType<typeof buildFieldMarkers> }) {
   const [url, setUrl] = useState('')
   const [size, setSize] = useState({ width: 0, height: 0 })
   useEffect(() => {
@@ -55,9 +55,9 @@ function SourcePhoto({ file, markers }: { file: File; markers: ReturnType<typeof
         )}
         {size.width > 0 && (
           <svg aria-hidden="true" viewBox={`0 0 ${size.width} ${size.height}`}>
-            {[...markers].map(([block, marker], i) => (
+            {[...markers].map(([block, marker], markerIndex) => (
               <polygon
-                key={i}
+                key={markerIndex}
                 className={(marker.missing ? 'missing' : 'matched') + (marker.focused ? ' focused' : '')}
                 points={block.corners.map(([x, y]) => x + ',' + y).join(' ')}
               />
@@ -69,7 +69,7 @@ function SourcePhoto({ file, markers }: { file: File; markers: ReturnType<typeof
   )
 }
 
-function indexTranscript(blocks: TextBlock[]) {
+function indexTranscript(blocks: OcrTextBlock[]) {
   let transcript = ''
   const lines = blocks.map((block) => {
     if (transcript) transcript += ' '
@@ -81,19 +81,23 @@ function indexTranscript(blocks: TextBlock[]) {
   return { lines, transcript }
 }
 
-function fieldMarkers({ lines, transcript }: ReturnType<typeof indexTranscript>, draft: Extraction | null, focused: string) {
-  const markers = new Map<TextBlock, { missing: boolean; focused: boolean }>()
+function buildFieldMarkers(
+  { lines, transcript }: ReturnType<typeof indexTranscript>,
+  draft: FieldExtraction | null,
+  focused: string
+) {
+  const markers = new Map<OcrTextBlock, { missing: boolean; focused: boolean }>()
   if (!draft) return markers
   for (const field of draft.fields) {
     const value = draft.values[field.key]
     const missing = field.required && (value == null || value === '')
-    const needle = normalizeOcrText(missing ? field.label || field.key : display(value ?? null))
+    const needle = normalizeOcrText(missing ? field.label || field.key : formatFieldValue(value ?? null))
     if (!needle) continue
     const sourceLines = draft.source_lines?.[field.key]
     const matches =
       !missing && sourceLines?.length
         ? sourceLines.map((index) => lines[index]).filter((line) => line !== undefined)
-        : matchingLines(needle, transcript, lines)
+        : findMatchingLines(needle, transcript, lines)
     for (const { block } of matches) {
       const previous = markers.get(block)
       markers.set(block, {
@@ -105,7 +109,11 @@ function fieldMarkers({ lines, transcript }: ReturnType<typeof indexTranscript>,
   return markers
 }
 
-function matchingLines(needle: string, transcript: string, lines: { block: TextBlock; start: number; end: number }[]) {
+function findMatchingLines(
+  needle: string,
+  transcript: string,
+  lines: { block: OcrTextBlock; start: number; end: number }[]
+) {
   const literal = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}])`, 'gu')
   const match = pattern.exec(transcript)

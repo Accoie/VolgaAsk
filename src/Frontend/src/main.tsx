@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { login, currentAccount } from './accounts/accountApi'
+import { login, fetchCurrentAccount } from './accounts/accountApi'
 import { errorMessage } from './shared/http/errors'
 import { type Account } from './accounts/accountTypes'
 import { SettingsButton } from './shared/SettingsButton'
-import { GuestChat, type Example } from './chat/ChatWelcome'
+import { GuestChat, type ChatSuggestion } from './chat/ChatWelcome'
 import { Brand } from './shared/Brand'
 import './styles.css'
 import './theme.css'
@@ -14,25 +14,25 @@ import { WorkspaceIcon } from './shared/WorkspaceIcon'
 
 const Workspace = lazy(() => import('./workspace/Workspace'))
 
-function Login({
-  signedIn,
+function LoginForm({
+  onSignedIn,
   themeToggle,
-  back,
+  onBack,
 }: {
-  signedIn: (account: Account) => void
+  onSignedIn: (account: Account) => void
   themeToggle: ReactNode
-  back: () => void
+  onBack: () => void
 }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
+  async function handleLoginSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
     setBusy(true)
     setError('')
     try {
-      signedIn(await login(new FormData(e.currentTarget)))
-    } catch (e) {
-      setError(errorMessage(e))
+      onSignedIn(await login(new FormData(event.currentTarget)))
+    } catch (error) {
+      setError(errorMessage(error))
     } finally {
       setBusy(false)
     }
@@ -40,7 +40,7 @@ function Login({
   return (
     <div className="shell">
       <main className="login">
-        <form className="card" onSubmit={submit}>
+        <form className="card" onSubmit={handleLoginSubmit}>
           <div className="login-brand">
             <Brand showEmblem />
             <SettingsButton>{themeToggle}</SettingsButton>
@@ -51,7 +51,7 @@ function Login({
           <button className="primary" disabled={busy}>
             Войти
           </button>
-          <button type="button" disabled={busy} onClick={back}>
+          <button type="button" disabled={busy} onClick={onBack}>
             Назад к чату
           </button>
         </form>
@@ -63,10 +63,10 @@ function Login({
 function App() {
   const [account, setAccount] = useState<Account | null>()
   const [loginOpen, setLoginOpen] = useState(false)
-  const [example, setExample] = useState<Example>()
+  const [example, setExample] = useState<ChatSuggestion>()
   const themeToggle = useThemeToggle()
-  useEffect(() => listenForSession(setAccount, expire), [])
-  function expire() {
+  useEffect(() => initializeAccountSession(setAccount, handleSessionExpired), [])
+  function handleSessionExpired() {
     setAccount(null)
     setExample(undefined)
   }
@@ -75,15 +75,21 @@ function App() {
   if (account)
     return (
       <Suspense fallback={<main className="login">Загрузка…</main>}>
-        <Workspace key={account.id} account={account} example={example} signedOut={expire} themeToggle={themeToggle} />
+        <Workspace
+          key={account.id}
+          account={account}
+          example={example}
+          onSignOut={handleSessionExpired}
+          themeToggle={themeToggle}
+        />
       </Suspense>
     )
   if (loginOpen)
     return (
-      <Login
+      <LoginForm
         themeToggle={themeToggle}
-        back={() => setLoginOpen(false)}
-        signedIn={(user) => {
+        onBack={() => setLoginOpen(false)}
+        onSignedIn={(user) => {
           setLoginOpen(false)
           setAccount(user)
         }}
@@ -92,7 +98,7 @@ function App() {
   return (
     <GuestChat
       themeToggle={themeToggle}
-      signIn={(selected) => {
+      onSignIn={(selected) => {
         setExample(selected)
         setLoginOpen(true)
       }}
@@ -147,8 +153,8 @@ function useThemeToggle() {
   return themeToggle
 }
 
-function listenForSession(signedIn: (user: Account) => void, expire: () => void) {
-  window.addEventListener('session-expired', expire)
-  currentAccount().then(signedIn).catch(expire)
-  return () => window.removeEventListener('session-expired', expire)
+function initializeAccountSession(signedIn: (user: Account) => void, handleSessionExpired: () => void) {
+  window.addEventListener('session-expired', handleSessionExpired)
+  fetchCurrentAccount().then(signedIn).catch(handleSessionExpired)
+  return () => window.removeEventListener('session-expired', handleSessionExpired)
 }

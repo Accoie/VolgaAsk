@@ -1,6 +1,6 @@
-export const characterCount = (text: string) => Array.from(text).length
+export const countCharacters = (text: string) => Array.from(text).length
 
-export function wordText(node: Node): string {
+export function readWordText(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent || ''
   if (node.nodeType === Node.ELEMENT_NODE) {
     const element = node as HTMLElement
@@ -9,16 +9,16 @@ export function wordText(node: Node): string {
     if (element.tagName === 'BR') return '\n'
     if (element.tagName === 'P') return ''
   }
-  return Array.from(node.childNodes, wordText).join('')
+  return Array.from(node.childNodes, readWordText).join('')
 }
 
-export function rowText(row: HTMLElement) {
+export function readParagraphText(row: HTMLElement) {
   const nodes = Array.from(row.childNodes)
   if (row.isContentEditable && row.lastChild?.nodeName === 'BR') nodes.pop()
-  return nodes.map(wordText).join('')
+  return nodes.map(readWordText).join('')
 }
 
-export function difference(original: string, updated: string) {
+export function findTextChange(original: string, updated: string) {
   const before = Array.from(original)
   const after = Array.from(updated)
   let start = 0

@@ -5,15 +5,15 @@ import { ACCEPTED_FILES } from './documentUploadPolicy'
 
 const maxTextLength = 60_000
 
-type UploadProps = {
+type DocumentUploadProps = {
   file?: File
   busy: boolean
   dragging: boolean
   error: string
-  choose: (files: FileList | null) => void
-  recognize: (file: File) => void
+  onSelectFile: (files: FileList | null) => void
+  onRecognize: (file: File) => void
 }
-export function DocumentUpload({ file, busy, dragging, error, choose, recognize }: UploadProps) {
+export function DocumentUpload({ file, busy, dragging, error, onSelectFile, onRecognize }: DocumentUploadProps) {
   const [textMode, setTextMode] = useState(false)
   const [text, setText] = useState('')
   useEffect(() => {
@@ -40,7 +40,7 @@ export function DocumentUpload({ file, busy, dragging, error, choose, recognize 
           onChange={(event) => setText(event.target.value)}
         />
       ) : (
-        <FilePicker {...{ file, busy, dragging, choose }} />
+        <DocumentFilePicker {...{ file, busy, dragging, onSelectFile }} />
       )}
       {useText && (
         <small>
@@ -52,8 +52,8 @@ export function DocumentUpload({ file, busy, dragging, error, choose, recognize 
         className="action-primary upload-submit recognize-action"
         disabled={busy || (textMode ? !text.trim() || text.length > maxTextLength : !file)}
         onClick={() => {
-          if (textMode) recognize(new File([text], 'Заявление.txt', { type: 'text/plain' }))
-          else if (file) recognize(file)
+          if (textMode) onRecognize(new File([text], 'Заявление.txt', { type: 'text/plain' }))
+          else if (file) onRecognize(file)
         }}
       >
         <span className="recognize-icon" aria-hidden="true" />
@@ -63,7 +63,12 @@ export function DocumentUpload({ file, busy, dragging, error, choose, recognize 
   )
 }
 
-function FilePicker({ file, busy, dragging, choose }: Pick<UploadProps, 'file' | 'busy' | 'dragging' | 'choose'>) {
+function DocumentFilePicker({
+  file,
+  busy,
+  dragging,
+  onSelectFile,
+}: Pick<DocumentUploadProps, 'file' | 'busy' | 'dragging' | 'onSelectFile'>) {
   const picker = useRef<HTMLInputElement>(null)
   return (
     <>
@@ -73,9 +78,9 @@ function FilePicker({ file, busy, dragging, choose }: Pick<UploadProps, 'file' |
           ref={picker}
           type="file"
           accept={ACCEPTED_FILES}
-          onChange={(e) => {
-            choose(e.target.files)
-            e.target.value = ''
+          onChange={(event) => {
+            onSelectFile(event.target.files)
+            event.target.value = ''
           }}
         />
         {busy ? (

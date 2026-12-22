@@ -1,12 +1,12 @@
-import { post, request } from '../shared/http/client'
+import { buildPostOptions, requestApiResponse } from '../shared/http/client'
 import { type Chat } from './chatTypes'
 
 import type { MessageInput } from './chatCommands'
-export type Progress = { answer: string; status: string }
-type StreamEvent = { type: 'token' | 'status' | 'error'; text: string } | { type: 'done'; chat: Chat }
+export type ReplyProgressState = { answer: string; status: string }
+type ChatStreamEvent = { type: 'token' | 'status' | 'error'; text: string } | { type: 'done'; chat: Chat }
 const interrupted = 'Соединение прервано до завершения ответа.'
 
-function parseEvent(line: string): StreamEvent | undefined {
+function parseChatStreamEvent(line: string): ChatStreamEvent | undefined {
   if (!line.startsWith('data:')) return
   let event: unknown
   try {
@@ -37,13 +37,13 @@ function parseEvent(line: string): StreamEvent | undefined {
   return { type: event.type, text: event.text }
 }
 
-export async function streamReply(
+export async function streamChatReply(
   chatId: string,
   input: MessageInput,
   signal: AbortSignal,
-  onProgress: (progress: Progress) => void
+  onProgress: (progress: ReplyProgressState) => void
 ): Promise<Chat> {
-  const response = await request(`chats/${chatId}/messages`, { ...post(input), signal })
+  const response = await requestApiResponse(`chats/${chatId}/messages`, { ...buildPostOptions(input), signal })
   if (!response.body) throw new Error(interrupted)
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let pending = ''
@@ -56,7 +56,7 @@ export async function streamReply(
       const lines = (pending + chunk.value).split('\n')
       pending = lines.pop() ?? ''
       for (const line of lines) {
-        const event = parseEvent(line)
+        const event = parseChatStreamEvent(line)
         if (!event) continue
         if (event.type === 'done') return event.chat
         if (event.type === 'error') throw new Error(event.text)

@@ -53,7 +53,7 @@
 .history-drawer .new-chat:hover:enabled { background: var(--primary-action-hover) }
 .history-search { background: var(--surface); padding: 0 12px; min-height: 44px; border-radius: 12px; border: 1px solid var(--line) }
 .history-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit }
-.history-search:focus-within, .compose form:focus-within { border-color: var(--blue) }
+.history-search:focus-within { border-color: var(--blue) }
 .chats-heading { margin: 12px 4px 0; font-size: 16px; font-weight: 600 }
 .history-drawer nav { flex: 1; min-height: 120px; overflow: auto; padding-right: 8px }
 .history-drawer nav p { margin: 12px 8px; color: var(--muted) }
@@ -132,19 +132,20 @@
 }
 .compose :is(form, .guest-preview) {
   padding: 18px 20px 14px; background: var(--surface); border-radius: 20px; border: 1px solid var(--line);
-  box-shadow: var(--shadow); transition: border-color .18s; overflow-wrap: anywhere;
+  box-shadow: var(--shadow); overflow-wrap: anywhere;
 }
 .compose textarea {
   display: block; width: 100%; resize: none; background: none; outline: 0; border: 0; color: inherit;
   line-height: 1.5; font-size: 17px; padding: 0 2px; margin-bottom: 8px;
 }
+.compose textarea:focus-visible::placeholder { color: inherit }
 textarea::placeholder, input::placeholder { color: var(--muted) }
 .compose-controls, .mode-buttons, .send { display: flex; align-items: center; gap: 4px }
 .compose-controls { justify-content: space-between }
-.mode-buttons button { min-height: 36px; padding: 0 10px; font-size: 14px; color: var(--muted) }
+.mode-buttons button { min-height: var(--button-height); padding: 0 10px; font-size: 14px; color: var(--muted) }
 .mode-buttons svg { width: 18px }
 .mode-buttons button[aria-pressed=true] { background: var(--blue-light); color: var(--blue) }
-.send { min-height: 40px; font-size: 14px; font-weight: 500; padding: 0 16px; gap: 8px }
+.send { min-height: var(--button-height); font-size: 14px; font-weight: 500; padding: 0 16px; gap: 8px }
 @media (hover: none) { .history-item .delete-chat { opacity: 1 } }
 @media (min-width: 701px) and (max-width: 1320px) {
   .workspace-menu ~ .layout { padding-left: 50px }

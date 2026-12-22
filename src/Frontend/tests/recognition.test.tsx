@@ -3,11 +3,11 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import { expect, vi, test } from 'vitest'
 import { useApplicationArchive } from '../src/recognition/useApplicationArchive'
 import { ApplicationReview } from '../src/recognition/ApplicationReview'
-import type { PendingApplication, Extraction } from '../src/recognition/recognitionTypes'
-import { deferred, json } from './support'
+import type { PendingApplication, FieldExtraction } from '../src/recognition/recognitionTypes'
+import { createDeferred, jsonResponse } from './support'
 
 function archivePage(id: string) {
-  const response = json([{ id, title: 'Справка', createdAt: '2026-01-01' }])
+  const response = jsonResponse([{ id, title: 'Справка', createdAt: '2026-01-01' }])
   response.headers.set('X-Total-Count', '400')
   return response
 }
@@ -34,7 +34,7 @@ test('поиск загружает одну страницу и запраши�
 
 test('поздний ответ по старому поиску не заменяет актуальные результаты', async () => {
   vi.useFakeTimers()
-  const slow = deferred<Response>()
+  const slow = createDeferred<Response>()
   const fetch = vi.fn().mockReturnValueOnce(slow.promise).mockResolvedValueOnce(archivePage('new'))
   vi.stubGlobal('fetch', fetch)
   const { result, rerender } = renderHook((query) => useApplicationArchive(query, true), { initialProps: '' })
@@ -49,7 +49,7 @@ test('поздний ответ по старому поиску не замен
   expect(result.current.records.map((row) => row.id)).toEqual(['new'])
 })
 
-const extracted: Extraction = {
+const extracted: FieldExtraction = {
   template_id: 'first',
   revision: 1,
   values: { name: 'Анна' },
@@ -74,14 +74,14 @@ function Review() {
   return (
     <ApplicationReview
       application={application}
-      update={(extracted) => setApplication({ ...application, extracted })}
+      onUpdateFields={(extracted) => setApplication({ ...application, extracted })}
       onSaved={vi.fn()}
     />
   )
 }
 
 test('после ручной правки сотрудник должен снова проверить заявление', async () => {
-  vi.stubGlobal('fetch', async () => json(extracted))
+  vi.stubGlobal('fetch', async () => jsonResponse(extracted))
   render(<Review />)
   const check = screen.getByRole('checkbox') as HTMLInputElement
   const save = screen.getByText('Сохранить заявление') as HTMLButtonElement
@@ -93,7 +93,7 @@ test('после ручной правки сотрудник должен сн�
 })
 
 test('пока шаблон распознаётся, повторный выбор заблокирован, при сбое восстанавливается предыдущий', async () => {
-  const pending = deferred<Response>()
+  const pending = createDeferred<Response>()
   vi.stubGlobal('fetch', () => pending.promise)
   render(<Review />)
   const select = screen.getByRole('combobox') as HTMLSelectElement

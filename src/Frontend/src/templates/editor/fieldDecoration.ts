@@ -1,10 +1,10 @@
 import { fieldMarker } from '../fieldMarker'
-import { rowText } from './wordText'
+import { readParagraphText } from './wordText'
 
 export function decorateFields(row: HTMLElement, labels: Map<string, string>) {
-  const doc = row.ownerDocument
-  const walker = doc.createTreeWalker(row, NodeFilter.SHOW_TEXT)
-  const visible = rowText(row)
+  const ownerDocument = row.ownerDocument
+  const walker = ownerDocument.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+  const visible = readParagraphText(row)
   const nodes: { node: Node; start: number; end: number }[] = []
   let offset = 0
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -23,10 +23,10 @@ export function decorateFields(row: HTMLElement, labels: Map<string, string>) {
     const first = nodes.find((part) => part.start <= start && part.end > start)
     const last = nodes.find((part) => part.start < end && part.end >= end)
     if (!first || !last) continue
-    const range = doc.createRange()
+    const range = ownerDocument.createRange()
     range.setStart(first.node, start - first.start)
     range.setEnd(last.node, end - last.start)
-    const chip = doc.createElement('span')
+    const chip = ownerDocument.createElement('span')
     chip.className = 'word-component'
     chip.contentEditable = 'false'
     chip.dataset.marker = match[0]

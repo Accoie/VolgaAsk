@@ -2,14 +2,14 @@ import { act, render, fireEvent, screen, waitFor } from '@testing-library/react'
 import { test, vi, expect } from 'vitest'
 import AccountManagement from '../src/accounts/AccountManagement'
 import type { Account } from '../src/accounts/accountTypes'
-import { deferred, json } from './support'
+import { createDeferred, jsonResponse } from './support'
 
 const admin: Account = { id: 'a', login: 'admin', name: 'Анна', initials: 'А', role: 'Admin', isActive: true }
 test('форма создания аккаунта исключает повторную отправку и сохраняет поля после ошибки', async () => {
-  const result = deferred<Response>()
+  const result = createDeferred<Response>()
   const submit = vi.fn(() => result.promise)
   vi.stubGlobal('fetch', async (_: string, init: RequestInit) =>
-    init?.method === 'POST' ? submit() : json({ items: [], total: 0, page: 1, pageCount: 1 })
+    init?.method === 'POST' ? submit() : jsonResponse({ items: [], total: 0, page: 1, pageCount: 1 })
   )
   render(<AccountManagement account={admin} />)
   const open = screen.getByRole('button', { name: 'Создать аккаунт' })

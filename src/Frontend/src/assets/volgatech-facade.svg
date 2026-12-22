@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 450 226" fill="none" stroke="white" stroke-width="1.45" stroke-linejoin="round">
+  <defs>
+    <!-- Повторяющаяся секция фасада между вертикальными рёбрами. -->
+    <g id="bay">
+      <path d="M0 0l6 1v220l-6 1zM6 17l48 4v15L6 33zM19 18v16m13-15v16m12-15v15"/>
+      <path d="M6 54l48 2v22L6 77zM6 99l48 1v22H6zM6 144l48-1v22l-48 2z"/>
+      <path d="M20 55v22m20-22v22M20 100v22m20-22v22m-20 22v22m20-22v21" stroke-width="1"/>
+      <path d="M26 51h6v31h-4l-3-19zM26 96h6v31h-4l-3-19zM26 141h6v31h-4l-3-19z"/>
+      <path d="M6 186l48-2v36l-48 2zM18 185v36m12-36v36m12-37v36"/>
+    </g>
+    <clipPath id="wall">
+      <path fill-rule="evenodd" clip-rule="evenodd" d="M0 0H450V226H0ZM135 145L357 140V172L135 180ZM69 191L375 179V185L69 198Z"/>
+    </clipPath>
+  </defs>
+  <g stroke-width="2">
+    <path d="M14 226V35L63 13L451 50M14 43L63 21L451 57M63 13V226"/>
+    <path d="M14 43L63 21" stroke-width="1"/>
+  </g>
+  <g clip-path="url(#wall)">
+    <use href="#bay" transform="translate(69 22)"/>
+    <use href="#bay" transform="translate(123 27) scale(.93 .96)"/>
+    <use href="#bay" transform="translate(173.2 32) scale(.87 .92)"/>
+    <use href="#bay" transform="translate(220.2 36) scale(.81 .885)"/>
+    <use href="#bay" transform="translate(264 40) scale(.76 .85)"/>
+    <use href="#bay" transform="translate(305 44) scale(.71 .82)"/>
+    <use href="#bay" transform="translate(343.3 47) scale(.67 .79)"/>
+    <use href="#bay" transform="translate(379.5 51) scale(.63 .76)"/>
+    <use href="#bay" transform="translate(413.5 54) scale(.6 .735)"/>
+    <use href="#bay" transform="translate(446 57) scale(.57 .71)"/>
+  </g>
+  <path d="M69 191l306-12v6L69 198zM135 145l222-5v32l-222 8zM139 145v35M353 140v32"/>
+  <g transform="translate(190 163) skewY(-1.6)">
+    <circle r="10"/><path d="M-7-2l6 9Q4-2 14-8L13-11Q4-7-1 1L-4-5Z" fill="white" stroke="none"/>
+    <text x="21" y="5" font-family="Arial,sans-serif" font-size="15" font-weight="700" letter-spacing="1" fill="white" stroke="none">ВОЛГАТЕХ</text>
+  </g>
+</svg>

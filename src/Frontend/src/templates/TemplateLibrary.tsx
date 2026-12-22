@@ -1,6 +1,6 @@
 import { FilterTabs } from '../shared/FilterTabs'
 import {
-  fetchEditor,
+  fetchTemplateEditor,
   deleteTemplate,
   importTemplate,
   uploadTemplate,
@@ -15,11 +15,11 @@ import { useOperation } from '../shared/useOperation'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
 import { DocxViewer } from '../documents/DocxViewer'
 import { DocumentPreview } from '../documents/DocumentPreview'
-import type { EditorData, Template, Source } from './templateTypes'
+import type { TemplateEditorData, TemplateSummary, PortalTemplate } from './templateTypes'
 import { DocumentAction, DocumentListSkeleton } from '../documents/DocumentList'
 import { useSessionState } from '../shared/sessionState'
 
-type TemplateListItem = { kind: 'library'; item: Template } | { kind: 'catalog'; item: Source }
+type TemplateListItem = { kind: 'library'; item: TemplateSummary } | { kind: 'catalog'; item: PortalTemplate }
 const titleCollator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true })
 
 function useTemplateList<T>(path: string, enabled = true) {
@@ -27,18 +27,18 @@ function useTemplateList<T>(path: string, enabled = true) {
   return { items: value ?? [], loading, error, retry: reload }
 }
 
-type LibraryProps = { edit: (editor: EditorData) => void; storageKey: string }
+type TemplateLibraryProps = { onEditTemplate: (editor: TemplateEditorData) => void; storageKey: string }
 type TemplateView = 'library' | 'portal' | 'all'
 
-function useTemplateLibrary({ edit, storageKey }: LibraryProps) {
+function useTemplateLibrary({ onEditTemplate, storageKey }: TemplateLibraryProps) {
   const [view, setView] = useSessionState<TemplateView>(storageKey + '.templates.view', 'library')
   const [portalRequested, setPortalRequested] = useState(view !== 'library')
   const [search, setSearch] = useSessionState(storageKey + '.templates.search', '')
   const [selectedId, setSelectedId] = useSessionState(storageKey + '.templates.selected', '')
   const details = useRef<HTMLElement>(null)
   const [pendingDeletionId, setPendingDeletionId] = useState('')
-  const library = useTemplateList<Template>(templatesPath)
-  const portal = useTemplateList<Source>(portalPath, portalRequested)
+  const library = useTemplateList<TemplateSummary>(templatesPath)
+  const portal = useTemplateList<PortalTemplate>(portalPath, portalRequested)
 
   function selectView(next: typeof view) {
     setPendingDeletionId('')
@@ -51,7 +51,14 @@ function useTemplateLibrary({ edit, storageKey }: LibraryProps) {
     if (portalRequested) portal.retry()
   }
 
-  const actions = useTemplateActions({ edit, setSelectedId, setSearch, setView, setPendingDeletionId, refreshLists })
+  const actions = useTemplateActions({
+    onEditTemplate,
+    setSelectedId,
+    setSearch,
+    setView,
+    setPendingDeletionId,
+    refreshLists,
+  })
   function selectTemplate(id: string) {
     setSelectedId(id)
     setPendingDeletionId('')
@@ -84,18 +91,19 @@ function scrollToDetails(panel: HTMLElement | null) {
   viewport.scrollTop += panel.getBoundingClientRect().top - viewport.getBoundingClientRect().top - gapPx
 }
 
-function filterTemplates(library: Template[], portal: Source[], view: TemplateView, query: string) {
-  const matchesSearch = (item: Template | Source) => (item.title + ' ' + item.filename).toLocaleLowerCase().includes(query)
+function filterTemplates(library: TemplateSummary[], portal: PortalTemplate[], view: TemplateView, query: string) {
+  const matchesSearch = (item: TemplateSummary | PortalTemplate) =>
+    (item.title + ' ' + item.filename).toLocaleLowerCase().includes(query)
   const libraryItems: TemplateListItem[] = library.filter(matchesSearch).map((item) => ({ kind: 'library', item }))
   const portalItems: TemplateListItem[] = portal
     .filter((item) => !item.template && matchesSearch(item))
     .map((item) => ({ kind: 'catalog', item }))
   const byView = { library: libraryItems, portal: portalItems, all: [...libraryItems, ...portalItems] }
   const items = byView[view].sort(
-    (a, b) =>
-      titleCollator.compare(a.item.title, b.item.title) ||
-      titleCollator.compare(a.item.filename, b.item.filename) ||
-      a.kind.localeCompare(b.kind)
+    (left, right) =>
+      titleCollator.compare(left.item.title, right.item.title) ||
+      titleCollator.compare(left.item.filename, right.item.filename) ||
+      left.kind.localeCompare(right.kind)
   )
   const tabs = [
     { key: 'library', label: 'Библиотека', count: libraryItems.length },
@@ -108,7 +116,7 @@ function filterTemplates(library: Template[], portal: Source[], view: TemplateVi
 
 type TemplateState = ReturnType<typeof useTemplateLibrary>
 
-export function TemplateLibrary(props: LibraryProps) {
+export function TemplateLibrary(props: TemplateLibraryProps) {
   const state = useTemplateLibrary(props)
   const { search, actions, selected } = state
   const { isProcessingTemplate, setError, uploadDialog, error } = actions
@@ -157,7 +165,7 @@ function TemplateStatus({ entry }: { entry: TemplateListItem }) {
   )
 }
 
-function TemplateThumbnail({ template }: { template: Template }) {
+function TemplateThumbnail({ template }: { template: TemplateSummary }) {
   const [file, setFile] = useState<Blob>()
   const [expanded, setExpanded] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -191,13 +199,13 @@ function TemplateThumbnail({ template }: { template: Template }) {
           <Icon name="expand" />
         </button>
       </div>
-      {expanded && <DocumentPreview file={file} title={title} close={() => setExpanded(false)} />}
+      {expanded && <DocumentPreview file={file} title={title} onClose={() => setExpanded(false)} />}
     </>
   )
 }
 
 type TemplateActions = {
-  edit: LibraryProps['edit']
+  onEditTemplate: TemplateLibraryProps['onEditTemplate']
   setSelectedId: (id: string) => void
   setSearch: (term: string) => void
   setView: (view: TemplateView) => void
@@ -206,7 +214,7 @@ type TemplateActions = {
 }
 
 function useTemplateActions({
-  edit,
+  onEditTemplate,
   setSelectedId,
   setSearch,
   setView,
@@ -216,19 +224,19 @@ function useTemplateActions({
   const { busy: isProcessingTemplate, execute: executeTemplateAction, error, setError } = useOperation()
   const uploadDialog = useRef<HTMLDialogElement>(null)
 
-  function open(entry: TemplateListItem) {
+  function openTemplateEditor(entry: TemplateListItem) {
     return executeTemplateAction(async () => {
       if (entry.kind === 'library') {
-        edit(await fetchEditor(entry.item.id))
+        onEditTemplate(await fetchTemplateEditor(entry.item.id))
         return
       }
       const imported = await importTemplate(entry.item.id)
       refreshLists()
-      edit(await fetchEditor(imported.id))
+      onEditTemplate(await fetchTemplateEditor(imported.id))
     })
   }
 
-  function upload(event: FormEvent<HTMLFormElement>) {
+  function submitTemplateUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
     const body = new FormData(form)
@@ -243,14 +251,22 @@ function useTemplateActions({
     })
   }
 
-  function remove(id: string) {
+  function removeTemplate(id: string) {
     return executeTemplateAction(async () => {
       await deleteTemplate(id)
       setPendingDeletionId('')
       refreshLists()
     })
   }
-  return { open, upload, remove, uploadDialog, error, setError, isProcessingTemplate }
+  return {
+    openTemplateEditor,
+    submitTemplateUpload,
+    removeTemplate,
+    uploadDialog,
+    error,
+    setError,
+    isProcessingTemplate,
+  }
 }
 
 function TemplateRows({
@@ -300,7 +316,7 @@ function TemplateRows({
 
 function TemplateDetails({ state, selected }: { state: TemplateState; selected: TemplateListItem }) {
   const { details, actions, deletion } = state
-  const { isProcessingTemplate, open } = actions
+  const { isProcessingTemplate, openTemplateEditor } = actions
   return (
     <section ref={details} className="template-details" aria-label="Выбранный шаблон">
       <TemplateStatus entry={selected} />
@@ -316,20 +332,20 @@ function TemplateDetails({ state, selected }: { state: TemplateState; selected: 
           <a href={selected.item.url} target="_blank" rel="noreferrer">
             Открыть бланк МФЦ
           </a>
-          <button className="primary" disabled={isProcessingTemplate} onClick={() => open(selected)}>
+          <button className="primary" disabled={isProcessingTemplate} onClick={() => openTemplateEditor(selected)}>
             <Icon name="plus" />
             Создать по бланку
           </button>
         </>
       ) : (
-        <LibraryActions selected={selected} actions={actions} deletion={deletion} />
+        <TemplateLibraryActions selected={selected} actions={actions} deletion={deletion} />
       )}
     </section>
   )
 }
 
 function TemplateUploadDialog({ actions }: { actions: TemplateState['actions'] }) {
-  const { isProcessingTemplate, setError, uploadDialog, error, upload } = actions
+  const { isProcessingTemplate, setError, uploadDialog, error, submitTemplateUpload } = actions
   return (
     <dialog
       ref={uploadDialog}
@@ -340,7 +356,7 @@ function TemplateUploadDialog({ actions }: { actions: TemplateState['actions'] }
         if (isProcessingTemplate) event.preventDefault()
       }}
     >
-      <form onSubmit={upload}>
+      <form onSubmit={submitTemplateUpload}>
         <h2>Загрузить черновик</h2>
         <label>
           Название шаблона
@@ -364,17 +380,17 @@ function TemplateUploadDialog({ actions }: { actions: TemplateState['actions'] }
   )
 }
 
-function LibraryActions({
+function TemplateLibraryActions({
   selected,
   actions,
   deletion,
 }: Pick<TemplateState, 'actions' | 'deletion'> & { selected: Extract<TemplateListItem, { kind: 'library' }> }) {
-  const { isProcessingTemplate, open, remove } = actions
+  const { isProcessingTemplate, openTemplateEditor, removeTemplate } = actions
   const { pendingDeletionId, setPendingDeletionId } = deletion
   return (
     <>
       <div className="actions document-title-actions">
-        <button className="primary" disabled={isProcessingTemplate} onClick={() => open(selected)}>
+        <button className="primary" disabled={isProcessingTemplate} onClick={() => openTemplateEditor(selected)}>
           <Icon name="edit" />
           Редактировать
         </button>
@@ -387,7 +403,11 @@ function LibraryActions({
       </div>
       {pendingDeletionId === selected.item.id && (
         <div className="actions">
-          <button className="remove-template" disabled={isProcessingTemplate} onClick={() => remove(selected.item.id)}>
+          <button
+            className="remove-template"
+            disabled={isProcessingTemplate}
+            onClick={() => removeTemplate(selected.item.id)}
+          >
             Подтвердить удаление
           </button>
           <button disabled={isProcessingTemplate} onClick={() => setPendingDeletionId('')}>
@@ -399,14 +419,14 @@ function LibraryActions({
   )
 }
 
-type Catalogs = {
-  library: ReturnType<typeof useTemplateList<Template>>
-  portal: ReturnType<typeof useTemplateList<Source>>
+type TemplateCatalogs = {
+  library: ReturnType<typeof useTemplateList<TemplateSummary>>
+  portal: ReturnType<typeof useTemplateList<PortalTemplate>>
   view: TemplateView
   portalRequested: boolean
   search: string
 }
-function useVisibleTemplates({ library, portal, view, portalRequested, search }: Catalogs) {
+function useVisibleTemplates({ library, portal, view, portalRequested, search }: TemplateCatalogs) {
   const visibleLists = view === 'all' ? [library, portal] : [view === 'library' ? library : portal]
   const loading = visibleLists.some((list) => list.loading)
   const query = search.trim().toLocaleLowerCase()

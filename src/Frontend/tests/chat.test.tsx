@@ -1,37 +1,38 @@
 import { historyLimit } from '../src/chat/chatApi'
-import { messageInput } from '../src/chat/chatCommands'
+import { buildMessageInput } from '../src/chat/chatCommands'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { useChatSession } from '../src/chat/useChatSession'
 import { ChatPage } from '../src/chat/ChatPage'
-import { streamReply } from '../src/chat/chatStream'
+import { streamChatReply } from '../src/chat/chatStream'
 import { DocumentCard } from '../src/chat/DocumentCard'
 import { maxPollingFailures } from '../src/shared/usePolling'
-import { deferred, json } from './support'
+import { createDeferred, jsonResponse } from './support'
 
 function Chat({ onRender }: { onRender: () => void }) {
   const session = useChatSession(undefined, () => {})
   onRender()
   return (
     <>
-      <button onClick={() => session.open('other')}>Другой чат</button>
+      <button onClick={() => session.openChat('other')}>Другой чат</button>
       <ChatPage name="Анна" session={session} />
     </>
   )
 }
 
 function beginReply() {
-  const response = deferred<Response>()
+  const response = createDeferred<Response>()
   const started = vi.fn()
   vi.stubGlobal('fetch', async (path: string, options: RequestInit) => {
-    if (path === '/api/chats') return json({ id: 'first', title: 'Первый' })
+    if (path === '/api/chats') return jsonResponse({ id: 'first', title: 'Первый' })
     if (path.endsWith('/messages') && options.method === 'POST') {
       started()
       return response.promise
     }
-    if (path.includes('/other/messages')) return json([{ id: 2, question: 'Вопрос', answer: 'Ответ другого чата' }])
-    if (path.endsWith('suggestions')) return json({ templates: [], documents: [] })
-    return json([])
+    if (path.includes('/other/messages'))
+      return jsonResponse([{ id: 2, question: 'Вопрос', answer: 'Ответ другого чата' }])
+    if (path.endsWith('suggestions')) return jsonResponse({ templates: [], documents: [] })
+    return jsonResponse([])
   })
   const onRender = vi.fn()
   render(<Chat onRender={onRender} />)
@@ -81,20 +82,22 @@ test('ввод и токены не требуют повторного ренд
   await act(async () => stream.close())
 })
 
-test.each(['data: {', 'data: {"type":"done"}', 'data: {"type":"token","text":1}', 'data: {"type":"token","text":"часть"}'])(
-  'незавершённый или некорректный поток не считается успешным %s',
-  async (line) => {
-    vi.stubGlobal('fetch', async () => new Response(line + '\n\n'))
-    await expect(
-      streamReply(
-        'first',
-        messageInput({ kind: 'message', text: 'Вопрос', mode: 'auto' }),
-        new AbortController().signal,
-        vi.fn()
-      )
-    ).rejects.toThrow('Соединение прервано')
-  }
-)
+test.each([
+  'data: {',
+  'data: {"type":"done"}',
+  'data: {"type":"token","text":1}',
+  'data: {"type":"token","text":"часть"}',
+])('незавершённый или некорректный поток не считается успешным %s', async (line) => {
+  vi.stubGlobal('fetch', async () => new Response(line + '\n\n'))
+  await expect(
+    streamChatReply(
+      'first',
+      buildMessageInput({ kind: 'message', text: 'Вопрос', mode: 'auto' }),
+      new AbortController().signal,
+      vi.fn()
+    )
+  ).rejects.toThrow('Соединение прервано')
+})
 
 test('при постоянных ошибках статуса опрос останавливается и доступна ручная проверка', async () => {
   vi.useFakeTimers()
@@ -106,7 +109,7 @@ test('при постоянных ошибках статуса опрос ос�
       turn={{ fileId: 'doc', question: '', answer: '', reviewState: 'Pending' }}
       busy={false}
       canRevise={false}
-      revise={vi.fn()}
+      onRevise={vi.fn()}
     />
   )
   await act(async () => {
@@ -114,7 +117,7 @@ test('при постоянных ошибках статуса опрос ос�
   })
   expect(fetch).toHaveBeenCalledTimes(maxPollingFailures)
   expect(screen.queryByRole('status')).toBeNull()
-  fetch.mockResolvedValueOnce(json({ state: 'Completed', report: 'Готовый отчёт' }))
+  fetch.mockResolvedValueOnce(jsonResponse({ state: 'Completed', report: 'Готовый отчёт' }))
   fireEvent.click(screen.getByText('Повторить запрос статуса'))
   await act(async () => {
     await vi.runAllTimersAsync()
@@ -130,12 +133,12 @@ test('история запрашивает сообщения до первог
   }))
   const before: string[] = []
   vi.stubGlobal('fetch', async (path: string) => {
-    if (!path.includes('/other/messages')) return json([])
+    if (!path.includes('/other/messages')) return jsonResponse([])
     const params = new URL(path, location.href).searchParams
     const cursor = params.get('before')
-    if (!cursor) return json(turns)
+    if (!cursor) return jsonResponse(turns)
     before.push(cursor)
-    return json([{ id: 1, question: 'Первое сообщение', answer: '' }])
+    return jsonResponse([{ id: 1, question: 'Первое сообщение', answer: '' }])
   })
   render(<Chat onRender={() => {}} />)
   fireEvent.click(screen.getByText('Другой чат'))

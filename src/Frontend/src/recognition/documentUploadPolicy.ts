@@ -11,17 +11,17 @@ const FILE_TYPES = new Map([
 ])
 export const ACCEPTED_FILES = [...FILE_TYPES.keys()].join(',')
 
-function documentType(file: File) {
+function getDocumentType(file: File) {
   return (
     FILE_TYPES.get(file.name.slice(file.name.lastIndexOf('.')).toLowerCase()) ??
     (['image/jpeg', 'image/png'].includes(file.type) ? file.type : undefined)
   )
 }
 
-export function readUpload(files: FileList) {
+export function readDocumentUpload(files: FileList) {
   const file = files[0]
   if (!file) return
-  const type = documentType(file)
+  const type = getDocumentType(file)
   if (files.length !== 1 || !type || !file.size || file.size > MAX_FILE_BYTES) return
   return new File([file], file.name, { type })
 }

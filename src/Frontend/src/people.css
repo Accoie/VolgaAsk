@@ -1,6 +1,4 @@
 .people-page {
-  --identity-bg: #5140ae;
-  --identity-text: #e3ddff;
   --active-user: #14745d;
   min-width: 0;
   padding: 42px max(24px, calc((100% - 1010px) / 2));
@@ -9,7 +7,7 @@
   container-type: inline-size;
 }
 [data-theme="dark"] .people-page { --active-user: #80ddc1 }
-.people-page h1, .profile-identity h2 {
+.people-page h1 {
   margin: 0; font: 400 clamp(30px, 4vw, 40px)/1.2 'Kanit Cyrillic', sans-serif;
   letter-spacing: -.03em; text-wrap: balance;
 }
@@ -18,28 +16,59 @@
   background: transparent; padding-inline: 0; margin-bottom: 8px; border: 0; color: var(--blue);
 }
 .personal-profile .profile-back:hover { box-shadow: none; color: var(--blue-hover) }
+.people-page .avatar { flex: none; width: 44px; height: 44px; font-size: 15px }
 .profile-identity {
-  position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center;
-  gap: 24px; min-height: 180px; margin-block: 24px 20px; padding: 32px 36px;
-  border-radius: 20px; background: var(--identity-bg); color: white;
+  --facade-color: #796ab0;
+  position: relative; isolation: isolate; overflow: hidden;
+  display: flex; align-items: center; gap: 24px;
+  min-height: 21cqi; margin-block: 24px 20px; padding: 32px 40% 32px 3%;
+  border-radius: 20px; background: #eeebfc;
+}
+[data-theme="dark"] .profile-identity {
+  --facade-color: #aca5d3;
+  background: #252533;
 }
 .profile-identity::after {
-  content: ''; position: absolute; z-index: -1; inset: -48px 0 -48px auto;
-  width: 32%; background: white; opacity: .13;
-  mask: url('./assets/volga-tech-seal.png') right center / contain no-repeat;
+  content: ''; position: absolute; z-index: -1; right: 0; bottom: 0;
+  width: 39%; aspect-ratio: 450 / 226;
+  background: var(--facade-color);
+  mask: url('./assets/volgatech-facade.svg') right bottom / contain no-repeat;
 }
-.people-page .avatar { flex: none; width: 44px; height: 44px; font-size: 15px }
 .profile-identity .avatar {
-  width: 94px; height: 94px; font-size: 32px; color: var(--identity-bg); background: #eeeaff;
-  border: 4px solid #ffffff38; background-clip: padding-box;
+  width: clamp(68px, 10cqi, 104px); height: auto; aspect-ratio: 1;
+  background: #dcd5fa; color: #4a379b;
+  font-size: clamp(26px, 4cqi, 42px); letter-spacing: -.03em;
 }
-.profile-identity h2 { font-size: clamp(24px, 3vw, 31px); margin-block: 5px 6px }
-.profile-identity div span { color: var(--identity-text) }
-.profile-identity div span:first-child { font-size: 14px; font-weight: 550; white-space: nowrap }
+[data-theme="dark"] .profile-identity .avatar { background: #49358e; color: #ded6ff }
+.profile-identity h2 {
+  margin: 0; font-size: clamp(22px, 3.25cqi, 33px); line-height: 1.18;
+  font-weight: 700; letter-spacing: -.025em; text-wrap: balance;
+}
+.profile-identity p {
+  margin: 8px 0 0; font-size: clamp(15px, 2.1cqi, 21px); font-weight: 450;
+  color: #615783; word-spacing: .08em; text-wrap: balance;
+}
+[data-theme="dark"] .profile-identity p { color: #c3bddf }
+@container (max-width: 740px) {
+  .profile-identity { gap: 16px; padding: 24px 31% 24px 20px }
+  .profile-identity::after { width: 30% }
+}
+@container (max-width: 560px) {
+  .profile-identity { flex-direction: column; align-items: start; padding: 20px; gap: 18px }
+  .profile-identity .avatar { width: 60px; font-size: 23px }
+  .profile-identity::after {
+    top: 0; bottom: auto; height: 80px; width: 56%;
+    mask-size: max(100%, 160px) auto; mask-position: left top;
+  }
+}
+@container (max-width: 320px) {
+  .profile-identity p { font-size: 14px; word-spacing: normal }
+}
 .profile-sections { display: grid; grid-template-columns: 1fr 1.18fr; gap: 20px }
 .profile-section, .account-list, .empty-accounts {
-  border: 1px solid var(--line); background: var(--surface); border-radius: 18px;
+  background: var(--surface); border-radius: 18px;
 }
+[data-theme="light"] .profile-section, .account-list, .empty-accounts { border: 1px solid var(--line) }
 .profile-section { padding: 24px 28px; min-width: 0 }
 .profile-section h3 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.025em; display: flex; gap: 11px; align-items: center }
 .profile-section svg, .account-tools svg { color: var(--blue) }
@@ -51,11 +80,6 @@
 .profile-section:where(.mail, .person:not(:has(+ .study))) dl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px }
 .profile-section:where(.mail, .person:not(:has(+ .study))) dl div { display: block }
 .profile-section:where(.mail, .person:not(:has(+ .study))) dt { margin-bottom: 5px }
-.study-summary { display: flex; flex-wrap: wrap; gap: 8px 26px; align-items: center; padding: 14px 18px; margin-top: 18px; background: var(--blue-light); border-radius: 12px }
-.study-summary b { font-size: 19px; color: var(--blue); margin-left: 6px }
-.study-summary + dl { margin-top: 6px }
-.study-summary + dl div:first-child { border: 0 }
-
 .accounts header, .account-tools, .account-name, .accounts header button, .account-tools label {
   display: flex; align-items: center; gap: 14px;
 }
@@ -114,9 +138,6 @@
   .account-labels { display: none }
 }
 @container (max-width: 560px) {
-  .profile-identity { padding: 22px; flex-direction: column; align-items: start; gap: 12px }
-  .profile-identity .avatar { width: 58px; height: 58px; font-size: 21px }
-  .profile-identity::after { width: 48%; top: -50%; opacity: .1 }
   .profile-section { padding: 20px }
   .personal-profile .profile-section dl, .personal-profile .profile-section dl div { display: block }
   .profile-section dt { margin-bottom: 4px }
@@ -125,7 +146,15 @@
   .account-tools select { width: 100% }
   .account-row { padding: 18px; grid-template-columns: minmax(0,1fr); gap: 14px }
   .account-state { grid-area: auto; text-align: left }
-  .role-filters { gap: 18px }
+  .role-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px }
+  .role-filters button {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    font-size: 14px; min-height: var(--action-height); padding: 8px 0;
+  }
+  .role-filters span { margin: 0; padding-inline: 5px }
+}
+@container (max-width: 380px) {
+  .role-filters button { flex-direction: column; gap: 4px }
 }
 @media (max-width: 700px) {
   .people-page { padding: 12px 14px 32px }

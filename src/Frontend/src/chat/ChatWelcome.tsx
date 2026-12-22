@@ -3,11 +3,11 @@ import { SettingsButton } from '../shared/SettingsButton'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
 import university from '../assets/volgatech.jpg'
 import { useResource } from '../shared/useResource'
-import { buildSuggestions, intentActions, type Example, type SuggestionTopics } from './suggestions'
+import { buildSuggestions, intentActions, type ChatSuggestion, type SuggestionTopics } from './suggestions'
 
-export type { Example } from './suggestions'
+export type { ChatSuggestion } from './suggestions'
 
-export function Greeting({ name }: { name?: string }) {
+export function ChatGreeting({ name }: { name?: string }) {
   return (
     <div className="greeting">
       <div>
@@ -31,19 +31,25 @@ export function Greeting({ name }: { name?: string }) {
   )
 }
 
-export function Suggestions({ choose }: { choose: (example: Example) => void }) {
+export function ChatSuggestions({ onChooseSuggestion }: { onChooseSuggestion: (example: ChatSuggestion) => void }) {
   const { value } = useResource<SuggestionTopics>('chats/suggestions')
   if (!value) return null
-  return <SuggestionList items={buildSuggestions(value)} choose={choose} />
+  return <SuggestionList items={buildSuggestions(value)} onChooseSuggestion={onChooseSuggestion} />
 }
 
-function SuggestionList({ items, choose }: { items: Example[]; choose: (example: Example) => void }) {
+function SuggestionList({
+  items,
+  onChooseSuggestion,
+}: {
+  items: ChatSuggestion[]
+  onChooseSuggestion: (example: ChatSuggestion) => void
+}) {
   if (!items.length) return null
   return (
     <section className="suggestions">
       <h2>С чего начать</h2>
       {items.map((example) => (
-        <button key={example.text} onClick={() => choose(example)}>
+        <button key={example.text} onClick={() => onChooseSuggestion(example)}>
           <Icon name={example.mode === 'document' ? 'doc' : 'help'} />
           <span title={example.text}>{example.text}</span>
           <Icon name="arrow" />
@@ -53,7 +59,13 @@ function SuggestionList({ items, choose }: { items: Example[]; choose: (example:
   )
 }
 
-export function GuestChat({ signIn, themeToggle }: { signIn: (example?: Example) => void; themeToggle: ReactNode }) {
+export function GuestChat({
+  onSignIn,
+  themeToggle,
+}: {
+  onSignIn: (example?: ChatSuggestion) => void
+  themeToggle: ReactNode
+}) {
   return (
     <div className="shell">
       <div className="guest-settings">
@@ -61,7 +73,7 @@ export function GuestChat({ signIn, themeToggle }: { signIn: (example?: Example)
       </div>
       <div className="layout">
         <main className="chat start guest-chat">
-          <Greeting />
+          <ChatGreeting />
           <div className="compose-area">
             <div className="compose">
               <div className="guest-preview">
@@ -74,7 +86,7 @@ export function GuestChat({ signIn, themeToggle }: { signIn: (example?: Example)
                 />
                 <div className="compose-controls">
                   <p id="registration-help">Нет аккаунта? Для регистрации обратитесь к администратору Волгатеха.</p>
-                  <button className="primary" onClick={() => signIn()}>
+                  <button className="primary" onClick={() => onSignIn()}>
                     Войти <Icon name="arrow" />
                   </button>
                 </div>
@@ -83,7 +95,7 @@ export function GuestChat({ signIn, themeToggle }: { signIn: (example?: Example)
           </div>
           <SuggestionList
             items={intentActions.map((action) => ({ mode: action.mode, text: action.label }))}
-            choose={({ mode }) => signIn({ mode, text: '' })}
+            onChooseSuggestion={({ mode }) => onSignIn({ mode, text: '' })}
           />
         </main>
       </div>

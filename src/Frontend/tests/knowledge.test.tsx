@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { KnowledgeBase } from '../src/documents/KnowledgeBase'
-import { deferred, json } from './support'
+import { createDeferred, jsonResponse } from './support'
 
 const page = {
   libraryCount: 1,
@@ -28,8 +28,8 @@ test('при ошибке новой вкладки документы стар�
       disconnect() {}
     }
   )
-  const pending = deferred<Response>()
-  const fetch = vi.fn().mockResolvedValueOnce(json(page)).mockReturnValueOnce(pending.promise)
+  const pending = createDeferred<Response>()
+  const fetch = vi.fn().mockResolvedValueOnce(jsonResponse(page)).mockReturnValueOnce(pending.promise)
   vi.stubGlobal('fetch', fetch)
   render(<KnowledgeBase storageKey="user" />)
   await act(async () => {
@@ -44,7 +44,7 @@ test('при ошибке новой вкладки документы стар�
   await act(async () => pending.resolve(new Response('Недостаточно прав', { status: 403 })))
   expect(screen.queryByText('Старый документ')).toBeNull()
   expect(fetch).toHaveBeenCalledTimes(2)
-  fetch.mockResolvedValueOnce(json({ ...page, items: [] }))
+  fetch.mockResolvedValueOnce(jsonResponse({ ...page, items: [] }))
   fireEvent.click(screen.getByText('Повторить'))
   await act(async () => {
     await vi.runAllTimersAsync()

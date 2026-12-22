@@ -7,14 +7,14 @@ const frameDocument = `<!doctype html><meta charset="utf-8"><meta name="color-sc
   <style>body{margin:0;background:#e2e8f0;color:#191e28}.word-component{background:#eeeaff;color:#5744bb;border-radius:4px;cursor:pointer}.word-component:is(:hover,.active){background:#6252cc;color:white}
   p[data-paragraph]{cursor:text}p[contenteditable]:focus{outline:none}</style><body></body>`
 
-type ViewerProps = {
+type DocxViewerProps = {
   file?: Blob | ArrayBuffer
   title: string
   className?: string
   thumbnail?: boolean
   onRender?: (body: HTMLElement) => void
 }
-export function DocxViewer({ file, title, className, onRender, thumbnail = false }: ViewerProps) {
+export function DocxViewer({ file, title, className, onRender, thumbnail = false }: DocxViewerProps) {
   const { frame, failed, setReady } = useDocxFrame({ file, onRender, thumbnail })
 
   return (
@@ -33,7 +33,7 @@ export function DocxViewer({ file, title, className, onRender, thumbnail = false
   )
 }
 
-function useDocxFrame({ file, onRender, thumbnail }: Omit<ViewerProps, 'title'>) {
+function useDocxFrame({ file, onRender, thumbnail }: Omit<DocxViewerProps, 'title'>) {
   const frame = useRef<HTMLIFrameElement>(null)
   const afterRender = useRef(onRender)
   useLayoutEffect(() => {
@@ -53,7 +53,11 @@ function useDocxFrame({ file, onRender, thumbnail }: Omit<ViewerProps, 'title'>)
     void import('docx-preview')
       .then(async ({ renderAsync }) => {
         if (!active) return
-        await renderAsync(file, body, styleContainer, { experimental: true, useBase64URL: true, renderAltChunks: false })
+        await renderAsync(file, body, styleContainer, {
+          experimental: true,
+          useBase64URL: true,
+          renderAltChunks: false,
+        })
         if (!active) return
         if (thumbnail) observer = fitThumbnail(body)
         afterRender.current?.(body)
@@ -76,12 +80,12 @@ function fitThumbnail(body: HTMLElement) {
   const sheet = body.querySelector<HTMLElement>('section.docx')
   if (sheet) {
     page.documentElement.style.overflow = 'hidden'
-    const fit = () => {
+    const fitDocumentToFrame = () => {
       body.style.zoom = String(page.documentElement.clientWidth / (sheet.offsetWidth + horizontalPaddingPx))
     }
-    const observer = new ResizeObserver(fit)
+    const observer = new ResizeObserver(fitDocumentToFrame)
     observer.observe(page.documentElement)
-    fit()
+    fitDocumentToFrame()
     return observer
   }
 }

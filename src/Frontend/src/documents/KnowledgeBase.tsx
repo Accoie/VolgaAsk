@@ -1,14 +1,20 @@
 import { searchDelayMs } from '../shared/useResource'
 import { Pagination } from '../shared/Pagination'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import type { Entry, Candidate, DocumentTitle, Catalog, KnowledgeSection } from './knowledgeTypes'
+import type {
+  LibraryDocumentEntry,
+  PortalDocumentEntry,
+  DocumentTitle,
+  KnowledgeCatalog,
+  KnowledgeSection,
+} from './knowledgeTypes'
 import {
-  catalogPath,
+  buildCatalogPath,
   pageSize,
-  fetchCatalog,
+  fetchKnowledgeCatalog,
   fetchAmendmentTargets,
   uploadDocument,
-  importDocument,
+  importPortalDocument,
   deleteDocument,
 } from './knowledgeApi'
 import { FilterTabs } from '../shared/FilterTabs'
@@ -35,7 +41,8 @@ const errors: Record<string, string> = {
   checker_timeout: 'Модель Волгатеха не успела проверить текст. Попробуйте загрузить PDF повторно.',
   checker_unavailable: 'Модель Волгатеха не смогла проверить текст. Повторите загрузку позже.',
   too_many_pages: 'Документ содержит более 2000 страниц. Разделите его на части.',
-  unreadable_text: 'Не удалось распознать связный текст. Попробуйте загрузить более чёткий скан или PDF с текстовым слоем.',
+  unreadable_text:
+    'Не удалось распознать связный текст. Попробуйте загрузить более чёткий скан или PDF с текстовым слоем.',
   ocr_failed: 'Не удалось обработать скан. Проверьте, что PDF открывается, и попробуйте загрузить его снова.',
   ocr_timeout: 'Распознавание заняло слишком много времени. Разделите PDF на части и загрузите их отдельно.',
   ocr_unavailable: 'Распознавание временно недоступно. Повторите загрузку позже.',
@@ -47,7 +54,7 @@ const errors: Record<string, string> = {
   index_failed: 'Ошибка индексации. Попробуйте загрузить документ ещё раз.',
 }
 
-function hasPendingDocuments(page: Catalog) {
+function hasPendingDocuments(page: KnowledgeCatalog) {
   return page.hasPending
 }
 
@@ -57,8 +64,8 @@ function useKnowledgeBase(storageKey: string) {
   const [offset, setOffset] = useState(0)
   const query = search.trim()
   const page = usePolling({
-    path: catalogPath(section, query, offset),
-    load: fetchCatalog,
+    path: buildCatalogPath(section, query, offset),
+    load: fetchKnowledgeCatalog,
     pending: hasPendingDocuments,
     intervalMs: retryDelayMs,
     delayMs: query ? searchDelayMs : 0,
@@ -83,7 +90,7 @@ function useDocumentActions(onUploaded: () => void, reload: () => void) {
   const [pendingDeletionId, setPendingDeletionId] = useState('')
   const dialog = useDocumentDialog(setError)
 
-  function upload(event: FormEvent<HTMLFormElement>) {
+  function submitDocumentUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     if (dialog.amends && !form.has('targetIds')) {
@@ -94,51 +101,53 @@ function useDocumentActions(onUploaded: () => void, reload: () => void) {
     if (!source) return
     void execute(async () => {
       if (source === 'upload') await uploadDocument(form)
-      else await importDocument(source.id, form)
+      else await importPortalDocument(source.id, form)
       reload()
       dialog.uploadDialog.current?.close()
       onUploaded()
     })
   }
-  function confirmDelete(id: string) {
+  function confirmDocumentDeletion(id: string) {
     void execute(async () => {
       await deleteDocument(id)
       reload()
       setPendingDeletionId('')
     })
   }
-  return { busy, error, pendingDeletionId, setPendingDeletionId, dialog, upload, confirmDelete }
+  return { busy, error, pendingDeletionId, setPendingDeletionId, dialog, submitDocumentUpload, confirmDocumentDeletion }
 }
 type DocumentActions = ReturnType<typeof useDocumentActions>
 
-function LibraryDocument({ doc, state }: { doc: Entry; state: DocumentActions }) {
-  const { busy, pendingDeletionId, setPendingDeletionId, confirmDelete } = state
+function LibraryDocument({ documentEntry, state }: { documentEntry: LibraryDocumentEntry; state: DocumentActions }) {
+  const { busy, pendingDeletionId, setPendingDeletionId, confirmDocumentDeletion } = state
   const { setPreview } = state.dialog
   const openPreview =
-    doc.status === 'ready' ? () => setPreview({ path: `kb/documents/${doc.id}/file`, title: doc.title }) : undefined
+    documentEntry.status === 'ready'
+      ? () => setPreview({ path: `kb/documents/${documentEntry.id}/file`, title: documentEntry.title })
+      : undefined
   return (
     <DocumentRow
-      key={'library:' + doc.id}
-      title={doc.title}
+      key={'library:' + documentEntry.id}
+      title={documentEntry.title}
       onOpen={openPreview}
-      details={<DocumentDetails doc={doc} />}
+      details={<DocumentDetails documentEntry={documentEntry} />}
       titleActions={
-        ['ready', 'failed'].includes(doc.status) && (
+        ['ready', 'failed'].includes(documentEntry.status) && (
           <>
             {openPreview && <DocumentAction icon="preview" label="Просмотреть документ" onClick={openPreview} />}
             <DocumentAction
               icon="delete"
               label="Удалить"
-              disabled={busy || pendingDeletionId === doc.id}
-              onClick={() => setPendingDeletionId(doc.id)}
+              disabled={busy || pendingDeletionId === documentEntry.id}
+              onClick={() => setPendingDeletionId(documentEntry.id)}
             />
           </>
         )
       }
       actions={
-        pendingDeletionId === doc.id && (
+        pendingDeletionId === documentEntry.id && (
           <>
-            <button disabled={busy} onClick={() => confirmDelete(doc.id)}>
+            <button disabled={busy} onClick={() => confirmDocumentDeletion(documentEntry.id)}>
               Подтвердить удаление
             </button>
             <button onClick={() => setPendingDeletionId('')}>Отмена</button>
@@ -149,31 +158,35 @@ function LibraryDocument({ doc, state }: { doc: Entry; state: DocumentActions })
   )
 }
 
-function PortalDocument({ doc, state }: { doc: Candidate; state: DocumentActions }) {
+function PortalDocument({ documentEntry, state }: { documentEntry: PortalDocumentEntry; state: DocumentActions }) {
   const { busy } = state
-  const { setPreview, openForm } = state.dialog
-  const openPreview = () => setPreview({ path: `kb/catalog/${doc.id}/file`, title: doc.title })
+  const { setPreview, openUploadDialog } = state.dialog
+  const openPreview = () => setPreview({ path: `kb/catalog/${documentEntry.id}/file`, title: documentEntry.title })
   return (
     <DocumentRow
-      key={'portal:' + doc.id}
-      title={doc.title}
+      key={'portal:' + documentEntry.id}
+      title={documentEntry.title}
       onOpen={openPreview}
       details={
         <>
-          <small className="kb-filename" title={doc.filename}>
-            {doc.filename}
+          <small className="kb-filename" title={documentEntry.filename}>
+            {documentEntry.filename}
           </small>
           <small>
             <span className="document-state">Портал</span>
           </small>
-          {doc.otherCopy && <small>В базе есть другая редакция этого документа.</small>}
+          {documentEntry.otherCopy && <small>В базе есть другая редакция этого документа.</small>}
         </>
       }
       titleActions={
         <>
           <DocumentAction icon="preview" label="Просмотреть документ" onClick={openPreview} />
-          <button className="import-pdf" disabled={busy || !doc.canImport} onClick={() => openForm(doc)}>
-            {doc.canImport ? 'Добавить' : 'PDF не проверен'}
+          <button
+            className="import-pdf"
+            disabled={busy || !documentEntry.canImport}
+            onClick={() => openUploadDialog(documentEntry)}
+          >
+            {documentEntry.canImport ? 'Добавить' : 'PDF не проверен'}
           </button>
         </>
       }
@@ -185,7 +198,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
   const browser = useKnowledgeBase(storageKey)
   const { section, page, selectSection, search, searchDocuments } = browser
   const actions = useDocumentActions(() => selectSection('library'), page.reload)
-  const { preview, setPreview, openForm, uploadSource } = actions.dialog
+  const { preview, setPreview, openUploadDialog, uploadSource } = actions.dialog
   const tabs = buildDocumentTabs(page.value)
   function changeSection(next: KnowledgeSection) {
     actions.setPendingDeletionId('')
@@ -199,7 +212,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
           path={preview.path}
           title={preview.title}
           format="pdf"
-          close={() => setPreview(undefined)}
+          onClose={() => setPreview(undefined)}
         />
       )}
       <div className="document-tools">
@@ -216,7 +229,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
             }}
           />
         </div>
-        <button className="primary" disabled={actions.busy} onClick={() => openForm('upload')}>
+        <button className="primary" disabled={actions.busy} onClick={() => openUploadDialog('upload')}>
           <Icon name="plus" />
           Добавить PDF
         </button>
@@ -229,7 +242,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
   )
 }
 
-function buildDocumentTabs(page?: Catalog) {
+function buildDocumentTabs(page?: KnowledgeCatalog) {
   return [
     { key: 'library', label: 'В базе', count: page?.libraryCount },
     { key: 'portal', label: 'С портала', count: page?.portalCount },
@@ -258,11 +271,12 @@ function KnowledgeDocumentList({
   return (
     <>
       {section !== 'library' && catalog.sync?.error && <p role="status">{catalog.sync.error}</p>}
-      {!catalog.items.length && <p className="document-empty">{emptyMessage(search.trim(), section)}</p>}
+      {!catalog.items.length && <p className="document-empty">{getEmptySectionMessage(search.trim(), section)}</p>}
       <div className="knowledge-list">
-        {catalog.items.map((doc) => {
-          if (doc.fromPortal) return <PortalDocument key={'portal:' + doc.id} doc={doc} state={actions} />
-          return <LibraryDocument key={'library:' + doc.id} doc={doc} state={actions} />
+        {catalog.items.map((documentEntry) => {
+          if (documentEntry.fromPortal)
+            return <PortalDocument key={'portal:' + documentEntry.id} documentEntry={documentEntry} state={actions} />
+          return <LibraryDocument key={'library:' + documentEntry.id} documentEntry={documentEntry} state={actions} />
         })}
       </div>
       <Pagination
@@ -275,7 +289,7 @@ function KnowledgeDocumentList({
   )
 }
 
-function emptyMessage(query: string, section: KnowledgeSection) {
+function getEmptySectionMessage(query: string, section: KnowledgeSection) {
   if (query) return 'Документы не найдены.'
   if (section === 'portal') return 'Нет новых документов с портала.'
   return 'Документов пока нет.'
@@ -308,10 +322,10 @@ function AmendmentTargets() {
     <fieldset>
       <legend>Изменяемые документы</legend>
       {loaded && !targets.length && <p>Пока нет проиндексированных документов.</p>}
-      {targets.map((doc) => (
-        <label className="kb-choice" key={doc.id}>
-          <input name="targetIds" type="checkbox" value={doc.id} />
-          {doc.title} · {doc.filename}
+      {targets.map((documentEntry) => (
+        <label className="kb-choice" key={documentEntry.id}>
+          <input name="targetIds" type="checkbox" value={documentEntry.id} />
+          {documentEntry.title} · {documentEntry.filename}
         </label>
       ))}
       {error && <p role="alert">{error}</p>}
@@ -331,22 +345,22 @@ function AmendmentTargets() {
 }
 
 function useDocumentDialog(setError: (message: string) => void) {
-  const [uploadSource, setUploadSource] = useState<Candidate | 'upload' | null>(null)
+  const [uploadSource, setUploadSource] = useState<PortalDocumentEntry | 'upload' | null>(null)
   const [amends, setAmends] = useState(false)
   const [preview, setPreview] = useState<{ path: string; title: string }>()
   const uploadDialog = useRef<HTMLDialogElement>(null)
 
-  function openForm(source: Candidate | 'upload') {
+  function openUploadDialog(source: PortalDocumentEntry | 'upload') {
     setUploadSource(source)
     setAmends(false)
     setError('')
     uploadDialog.current?.showModal()
   }
-  return { uploadSource, setUploadSource, amends, setAmends, preview, setPreview, uploadDialog, openForm }
+  return { uploadSource, setUploadSource, amends, setAmends, preview, setPreview, uploadDialog, openUploadDialog }
 }
 
 function DocumentUploadDialog({ state }: { state: DocumentActions }) {
-  const { busy, upload, error } = state
+  const { busy, submitDocumentUpload, error } = state
   const { uploadDialog, setUploadSource, uploadSource, amends, setAmends } = state.dialog
   return (
     <dialog
@@ -359,7 +373,7 @@ function DocumentUploadDialog({ state }: { state: DocumentActions }) {
       }}
     >
       {uploadSource && (
-        <form onSubmit={upload}>
+        <form onSubmit={submitDocumentUpload}>
           <h2 id="kb-upload-title">Добавление документа</h2>
           <UploadSourceFields uploadSource={uploadSource} />
           <label>
@@ -386,24 +400,26 @@ function DocumentUploadDialog({ state }: { state: DocumentActions }) {
   )
 }
 
-function DocumentDetails({ doc }: { doc: Entry }) {
+function DocumentDetails({ documentEntry }: { documentEntry: LibraryDocumentEntry }) {
   return (
     <>
-      <small className="kb-filename" title={doc.filename}>
-        {doc.filename}
+      <small className="kb-filename" title={documentEntry.filename}>
+        {documentEntry.filename}
       </small>
       <small>
-        {doc.date || doc.effectiveDate || 'Дата не указана'} ·{' '}
-        <span className={'document-state state-' + doc.status}>{states[doc.status]}</span>
+        {documentEntry.date || documentEntry.effectiveDate || 'Дата не указана'} ·{' '}
+        <span className={'document-state state-' + documentEntry.status}>{states[documentEntry.status]}</span>
       </small>
-      {doc.errorCode && <p role="alert">{errors[doc.errorCode] || DOCUMENT_PROCESSING_FAILED}</p>}
-      {doc.date && doc.effectiveDate && doc.date !== doc.effectiveDate && <small>Вступает в силу {doc.effectiveDate}</small>}
-      {doc.targetTitles?.length > 0 && <small>Изменяет: {doc.targetTitles.join(', ')}</small>}
+      {documentEntry.errorCode && <p role="alert">{errors[documentEntry.errorCode] || DOCUMENT_PROCESSING_FAILED}</p>}
+      {documentEntry.date && documentEntry.effectiveDate && documentEntry.date !== documentEntry.effectiveDate && (
+        <small>Вступает в силу {documentEntry.effectiveDate}</small>
+      )}
+      {documentEntry.targetTitles?.length > 0 && <small>Изменяет: {documentEntry.targetTitles.join(', ')}</small>}
     </>
   )
 }
 
-function UploadSourceFields({ uploadSource }: { uploadSource: Candidate | 'upload' }) {
+function UploadSourceFields({ uploadSource }: { uploadSource: PortalDocumentEntry | 'upload' }) {
   return (
     <>
       {' '}

@@ -5,17 +5,17 @@ import { ComponentForm } from './ComponentForm'
 import type { TemplateField, ProfileSource } from './templateTypes'
 import type { useFieldLibrary } from './editor/useFieldLibrary'
 
-type Library = ReturnType<typeof useFieldLibrary>
-type PanelProps = {
-  library: Library
+type FieldLibrary = ReturnType<typeof useFieldLibrary>
+type FieldPanelProps = {
+  library: FieldLibrary
   sources: ProfileSource[]
   usedComponentKeys: Set<string>
-  insert?: (key: string) => void
+  onInsertField?: (key: string) => void
 }
 
-export function FieldPanel(props: PanelProps) {
+export function FieldPanel(props: FieldPanelProps) {
   const { library, sources } = props
-  const { draft, edit, selectedField, saveField, remember } = library
+  const { draft, selectFieldTarget, selectedField, saveField, setFormValues } = library
   return (
     <section className="component-panel">
       <h2>Поля документа</h2>
@@ -31,10 +31,10 @@ export function FieldPanel(props: PanelProps) {
           <ComponentForm
             sources={sources}
             initial={selectedField}
-            save={saveField}
+            onSave={saveField}
             values={draft.formValues}
-            remember={remember}
-            cancel={() => edit()}
+            onDraftChange={setFormValues}
+            onCancel={() => selectFieldTarget()}
           />
         </>
       ) : (
@@ -44,27 +44,27 @@ export function FieldPanel(props: PanelProps) {
   )
 }
 
-function ComponentLibrary({ library, usedComponentKeys, insert }: PanelProps) {
-  const { visible, local, pendingDeletion, deleting, edit, setPendingDeletion, removeField } = library
+function ComponentLibrary({ library, usedComponentKeys, onInsertField }: FieldPanelProps) {
+  const { visible, local, pendingDeletion, deleting, selectFieldTarget, setPendingDeletion, removeField } = library
   return (
     <>
       {pendingDeletion && (
         <DeleteComponentDialog
           field={pendingDeletion}
           pending={deleting}
-          remove={removeField}
-          cancel={() => setPendingDeletion(undefined)}
+          onRemoveComponent={removeField}
+          onCancel={() => setPendingDeletion(undefined)}
         />
       )}
       {usedComponentKeys.size > 0 && <BoundFields keys={usedComponentKeys} library={library} />}
-      <button onClick={() => edit({ scope: 'new' })}>＋ Добавить поле</button>
+      <button onClick={() => selectFieldTarget({ scope: 'new' })}>＋ Добавить поле</button>
       <label className="component-search">
         Библиотека компонентов
         <input
           type="search"
           placeholder="По названию или ключу"
           value={library.draft.componentSearch}
-          onChange={(event) => library.setSearch(event.target.value)}
+          onChange={(event) => library.setComponentSearch(event.target.value)}
         />
       </label>
       <div className="component-list">
@@ -73,10 +73,10 @@ function ComponentLibrary({ library, usedComponentKeys, insert }: PanelProps) {
           <ComponentRow
             key={field.key}
             field={field}
-            insert={insert}
+            onInsertField={onInsertField}
             bound={usedComponentKeys.has(field.key)}
-            edit={() => edit({ scope: 'library', key: field.key })}
-            remove={() => setPendingDeletion(field)}
+            onEditField={() => selectFieldTarget({ scope: 'library', key: field.key })}
+            onRemoveComponent={() => setPendingDeletion(field)}
           />
         ))}
       </div>
@@ -84,12 +84,22 @@ function ComponentLibrary({ library, usedComponentKeys, insert }: PanelProps) {
   )
 }
 
-type RowProps = { field: TemplateField; insert?: PanelProps['insert']; bound: boolean; edit: () => void; remove: () => void }
+type ComponentRowProps = {
+  field: TemplateField
+  onInsertField?: FieldPanelProps['onInsertField']
+  bound: boolean
+  onEditField: () => void
+  onRemoveComponent: () => void
+}
 
-function ComponentRow({ field, insert, bound, edit, remove }: RowProps) {
+function ComponentRow({ field, onInsertField, bound, onEditField, onRemoveComponent }: ComponentRowProps) {
   return (
     <div className="component-row">
-      <button disabled={!insert} onMouseDown={(event) => event.preventDefault()} onClick={() => insert?.(field.key)}>
+      <button
+        disabled={!onInsertField}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => onInsertField?.(field.key)}
+      >
         <span>
           {field.label}
           <small>{field.required ? 'Обязательное' : 'Необязательное'}</small>
@@ -100,7 +110,7 @@ function ComponentRow({ field, insert, bound, edit, remove }: RowProps) {
         className="configure-field"
         title="Настроить компонент в библиотеке"
         aria-label={'Настроить поле «' + field.label + '» в библиотеке'}
-        onClick={edit}
+        onClick={onEditField}
       >
         ⚙
       </button>
@@ -109,7 +119,7 @@ function ComponentRow({ field, insert, bound, edit, remove }: RowProps) {
           icon="delete"
           label={bound ? 'Сначала уберите компонент из шаблона' : 'Удалить «' + field.label + '»'}
           disabled={bound}
-          onClick={remove}
+          onClick={onRemoveComponent}
         />
       </div>
     </div>
@@ -118,13 +128,13 @@ function ComponentRow({ field, insert, bound, edit, remove }: RowProps) {
 function DeleteComponentDialog({
   field,
   pending,
-  remove,
-  cancel,
+  onRemoveComponent,
+  onCancel,
 }: {
   field: TemplateField
   pending: boolean
-  remove: (field: TemplateField) => Promise<void>
-  cancel: () => void
+  onRemoveComponent: (field: TemplateField) => Promise<void>
+  onCancel: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [error, setError] = useState('')
@@ -132,10 +142,10 @@ function DeleteComponentDialog({
     dialog.current?.showModal()
   }, [])
 
-  async function confirm() {
+  async function confirmComponentDeletion() {
     setError('')
     try {
-      await remove(field)
+      await onRemoveComponent(field)
     } catch (failure) {
       setError(errorMessage(failure))
     }
@@ -148,17 +158,17 @@ function DeleteComponentDialog({
       aria-labelledby="delete-component-title"
       onCancel={(event) => {
         if (pending) event.preventDefault()
-        else cancel()
+        else onCancel()
       }}
     >
       <h2 id="delete-component-title">Удалить компонент?</h2>
       <p>«{field.label}» исчезнет из библиотеки компонентов.</p>
       {error && <p role="alert">{error}</p>}
       <div className="actions">
-        <button type="button" disabled={pending} onClick={cancel}>
+        <button type="button" disabled={pending} onClick={onCancel}>
           Отмена
         </button>
-        <button type="button" className="danger" disabled={pending} onClick={confirm}>
+        <button type="button" className="danger" disabled={pending} onClick={confirmComponentDeletion}>
           {pending ? 'Удаляю…' : 'Удалить'}
         </button>
       </div>
@@ -166,15 +176,15 @@ function DeleteComponentDialog({
   )
 }
 
-function BoundFields({ keys: usedComponentKeys, library }: { keys: Set<string>; library: Library }) {
-  const { local, edit } = library
+function BoundFields({ keys: usedComponentKeys, library }: { keys: Set<string>; library: FieldLibrary }) {
+  const { local, selectFieldTarget } = library
   return (
     <div className="bound-fields">
       {Array.from(usedComponentKeys).map((key) => {
         const field = local.get(key)
         if (!field) return null
         return (
-          <button key={key} onClick={() => edit({ scope: 'template', key })}>
+          <button key={key} onClick={() => selectFieldTarget({ scope: 'template', key })}>
             {field.label}
             {field.required && ' *'}
             <span aria-hidden="true">›</span>

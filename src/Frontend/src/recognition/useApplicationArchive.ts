@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { searchDelayMs } from '../shared/useResource'
 import { errorMessage } from '../shared/http/errors'
-import type { Listing } from './recognitionTypes'
-import { fetchArchive } from './recognitionApi'
+import type { ApplicationSummary } from './recognitionTypes'
+import { fetchApplicationArchive } from './recognitionApi'
 
-type ArchivePage = { rows: Listing[]; total: number; query: string }
+type ApplicationArchivePage = { rows: ApplicationSummary[]; total: number; query: string }
 
 export function useApplicationArchive(query: string, enabled: boolean) {
-  const [page, setPage] = useState<ArchivePage>()
+  const [page, setPage] = useState<ApplicationArchivePage>()
   const [offset, setOffset] = useState(0)
   const [revision, setRevision] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -20,11 +20,11 @@ export function useApplicationArchive(query: string, enabled: boolean) {
     const { signal } = controller
     setLoading(true)
     setError('')
-    async function load() {
+    async function loadArchivePage() {
       try {
-        const { rows, total } = await fetchArchive(query, start, signal)
+        const { rows, total } = await fetchApplicationArchive(query, start, signal)
         if (signal.aborted) return
-        setPage((previous) => appendPage(previous, { query, rows, total }, start))
+        setPage((previous) => appendArchivePage(previous, { query, rows, total }, start))
         setOffset(start)
       } catch (error) {
         if (!signal.aborted) setError(errorMessage(error))
@@ -32,7 +32,7 @@ export function useApplicationArchive(query: string, enabled: boolean) {
         if (!signal.aborted) setLoading(false)
       }
     }
-    const timer = window.setTimeout(load, query && !start ? searchDelayMs : 0)
+    const timer = window.setTimeout(loadArchivePage, query && !start ? searchDelayMs : 0)
     return () => {
       controller.abort()
       window.clearTimeout(timer)
@@ -56,7 +56,7 @@ export function useApplicationArchive(query: string, enabled: boolean) {
   }
 }
 
-function appendPage(previous: ArchivePage | undefined, page: ArchivePage, start: number) {
+function appendArchivePage(previous: ApplicationArchivePage | undefined, page: ApplicationArchivePage, start: number) {
   if (!start || previous?.query !== page.query) return page
   return { ...page, rows: [...previous.rows.slice(0, start), ...page.rows] }
 }

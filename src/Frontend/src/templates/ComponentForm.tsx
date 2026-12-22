@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { errorMessage } from '../shared/http/errors'
 import { type FieldType } from './fieldTypes'
-import type { ProfileSource, TemplateField, FieldOptions, FormValues } from './templateTypes'
+import type { ProfileSource, TemplateField, FieldOptions, TemplateFormValues } from './templateTypes'
 
 const types: Record<FieldType, string> = {
   string: 'Текст',
@@ -12,26 +12,26 @@ const types: Record<FieldType, string> = {
 
 type ComponentFormProps = {
   sources: ProfileSource[]
-  values?: FormValues
-  remember: (values: FormValues) => void
+  values?: TemplateFormValues
+  onDraftChange: (values: TemplateFormValues) => void
   initial?: TemplateField
-  save: (data: FieldOptions) => Promise<void>
-  cancel: () => void
+  onSave: (options: FieldOptions) => Promise<void>
+  onCancel: () => void
 }
-export function ComponentForm({ initial, sources, values, remember, save, cancel }: ComponentFormProps) {
+export function ComponentForm({ initial, sources, values, onDraftChange, onSave, onCancel }: ComponentFormProps) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   const [type, setType] = useState<FieldType>((values?.type as FieldType | undefined) ?? initial?.type ?? 'string')
-  async function create(event: FormEvent<HTMLFormElement>) {
+  async function handleComponentSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const data = new FormData(event.currentTarget)
+    const formData = new FormData(event.currentTarget)
     setBusy(true)
     setError('')
     try {
-      await save(readFieldOptions(data, type))
-    } catch (e) {
-      setError(errorMessage(e))
+      await onSave(readFieldOptions(formData, type))
+    } catch (error) {
+      setError(errorMessage(error))
     } finally {
       setBusy(false)
     }
@@ -39,8 +39,8 @@ export function ComponentForm({ initial, sources, values, remember, save, cancel
   return (
     <form
       className="component-form"
-      onSubmit={create}
-      onChange={(event) => remember(Object.fromEntries(new FormData(event.currentTarget)) as FormValues)}
+      onSubmit={handleComponentSubmit}
+      onChange={(event) => onDraftChange(Object.fromEntries(new FormData(event.currentTarget)) as TemplateFormValues)}
     >
       <FieldIdentity initial={initial} values={values} />
       <FieldTypePicker {...{ type, setType, sources, initial, values }} />
@@ -50,7 +50,7 @@ export function ComponentForm({ initial, sources, values, remember, save, cancel
         <button disabled={busy} className="primary">
           {initial ? 'Применить' : 'Создать'}
         </button>
-        <button disabled={busy} type="button" onClick={cancel}>
+        <button disabled={busy} type="button" onClick={onCancel}>
           Отмена
         </button>
       </div>
@@ -58,20 +58,24 @@ export function ComponentForm({ initial, sources, values, remember, save, cancel
   )
 }
 
-function readFieldOptions(data: FormData, type: FieldType): FieldOptions {
-  function bound(name: string) {
-    const value = data.get(name)
+function readFieldOptions(formData: FormData, type: FieldType): FieldOptions {
+  function readFieldBound(name: string) {
+    const value = formData.get(name)
     return value ? Number(value) : undefined
   }
 
   return {
-    label: String(data.get('label')),
-    required: data.has('required'),
-    question: String(data.get('question') ?? ''),
+    label: String(formData.get('label')),
+    required: formData.has('required'),
+    question: String(formData.get('question') ?? ''),
     type,
-    profile_key: String(data.get('profile_key') ?? ''),
-    constraints: { min: bound('min'), max: bound('max'), pattern: String(data.get('pattern') ?? '') },
-    options: String(data.get('options') ?? '')
+    profile_key: String(formData.get('profile_key') ?? ''),
+    constraints: {
+      min: readFieldBound('min'),
+      max: readFieldBound('max'),
+      pattern: String(formData.get('pattern') ?? ''),
+    },
+    options: String(formData.get('options') ?? '')
       .split('\n')
       .map((option) => option.trim())
       .filter(Boolean),
@@ -116,7 +120,7 @@ function FieldTypePicker({
       {' '}
       <label>
         Тип поля
-        <select name="type" value={type} onChange={(e) => setType(e.target.value as FieldType)}>
+        <select name="type" value={type} onChange={(event) => setType(event.target.value as FieldType)}>
           {(Object.keys(types) as FieldType[]).map((value) => (
             <option key={value} value={value}>
               {types[value]}

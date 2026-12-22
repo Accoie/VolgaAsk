@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { readUpload, INVALID_UPLOAD } from './documentUploadPolicy'
+import { readDocumentUpload, INVALID_UPLOAD } from './documentUploadPolicy'
 import { recognizeFile } from './recognitionApi'
 import { errorMessage } from '../shared/http/errors'
-import type { Recognition, Screen } from './recognitionTypes'
-type UploadActions = {
+import type { RecognitionResult, ApplicationScreen } from './recognitionTypes'
+type RecognitionUploadActions = {
   deleting: boolean
-  reviewDocument: (file: File, result: Recognition) => void
-  setScreen: (screen: Screen) => void
+  reviewDocument: (file: File, result: RecognitionResult) => void
+  setScreen: (screen: ApplicationScreen) => void
   setError: (message: string) => void
 }
 
-export function useRecognitionUpload({ deleting, reviewDocument, setScreen, setError }: UploadActions) {
+export function useRecognitionUpload({ deleting, reviewDocument, setScreen, setError }: RecognitionUploadActions) {
   const [file, setFile] = useState<File>()
   const [recognizing, setRecognizing] = useState(false)
   const [uploadError, setUploadError] = useState('')
@@ -27,7 +27,7 @@ export function useRecognitionUpload({ deleting, reviewDocument, setScreen, setE
 
   function chooseDocument(files: FileList | null, startImmediately = false) {
     if (recognition.current || deleting || !files?.length) return
-    const source = readUpload(files)
+    const source = readDocumentUpload(files)
     setError('')
     setScreen('upload')
     setUploadError(source ? '' : INVALID_UPLOAD)
@@ -44,8 +44,8 @@ export function useRecognitionUpload({ deleting, reviewDocument, setScreen, setE
     try {
       const result = await recognizeFile(file, controller.signal)
       if (!controller.signal.aborted) reviewDocument(file, result)
-    } catch (e) {
-      if (!controller.signal.aborted) setUploadError(errorMessage(e))
+    } catch (error) {
+      if (!controller.signal.aborted) setUploadError(errorMessage(error))
     } finally {
       if (recognition.current === controller) {
         recognition.current = null
@@ -57,7 +57,7 @@ export function useRecognitionUpload({ deleting, reviewDocument, setScreen, setE
 }
 
 export function useDocumentDrop(
-  screen: Screen,
+  screen: ApplicationScreen,
   disabled: boolean,
   chooseDocument: ReturnType<typeof useRecognitionUpload>['chooseDocument']
 ) {

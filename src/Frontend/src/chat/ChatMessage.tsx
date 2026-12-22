@@ -5,7 +5,7 @@ import { DocumentCard } from './DocumentCard'
 import { MarkdownText } from './MarkdownText'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
 
-type MessageProps = {
+type ChatMessageProps = {
   activeFileId?: string
   chatId: string
   turn: Turn
@@ -13,16 +13,18 @@ type MessageProps = {
   active: boolean
   revising: boolean
   send: SendMessage
-  revise: (turn: Turn) => void
+  onRevise: (turn: Turn) => void
 }
 
-export function ChatMessage({ activeFileId, chatId, turn, busy, active, revising, send, revise }: MessageProps) {
+export function ChatMessage({ activeFileId, chatId, turn, busy, active, revising, send, onRevise }: ChatMessageProps) {
   return (
     <article>
       <div className="question">{turn.question}</div>
       <div className="answer">
         {turn.answer && <MarkdownText text={turn.answer} />}
-        {turn.id && turn.sources?.length ? <AnswerSources chatId={chatId} turnId={turn.id} sources={turn.sources} /> : null}
+        {turn.id && turn.sources?.length ? (
+          <AnswerSources chatId={chatId} turnId={turn.id} sources={turn.sources} />
+        ) : null}
         {active && <AnswerActions turn={turn} revising={revising} busy={busy} send={send} />}
 
         {turn.fileId && (
@@ -32,7 +34,7 @@ export function ChatMessage({ activeFileId, chatId, turn, busy, active, revising
             turn={turn}
             busy={busy}
             canRevise={turn.fileId === activeFileId}
-            revise={() => revise(turn)}
+            onRevise={() => onRevise(turn)}
           />
         )}
       </div>
@@ -55,7 +57,7 @@ export function ReplyProgress({ status, answer }: { status: string; answer: stri
   )
 }
 
-function optionLabel(option: ChatOption, index: number, options: ChatOption[]) {
+function getOptionLabel(option: ChatOption, index: number, options: ChatOption[]) {
   if (!option.templateId) return option.label
   const matching = options.filter((other) => other.label === option.label)
   if (matching.length === 1) return option.label
@@ -65,7 +67,7 @@ function optionLabel(option: ChatOption, index: number, options: ChatOption[]) {
   return option.label + ' · Вариант ' + (index + 1)
 }
 
-function AnswerActions({ turn, busy, revising, send }: Pick<MessageProps, 'turn' | 'busy' | 'revising' | 'send'>) {
+function AnswerActions({ turn, busy, revising, send }: Pick<ChatMessageProps, 'turn' | 'busy' | 'revising' | 'send'>) {
   return (
     <>
       {turn.awaitingConfirmation && !revising && (
@@ -84,7 +86,7 @@ function AnswerActions({ turn, busy, revising, send }: Pick<MessageProps, 'turn'
               disabled={busy}
               onClick={() => send({ kind: 'select', option })}
             >
-              {optionLabel(option, index, options)}
+              {getOptionLabel(option, index, options)}
             </button>
           ))}
         </div>

@@ -1,21 +1,21 @@
-import { fieldKeys, paragraphs } from './editor/documentEdits'
+import { collectFieldKeys, applyParagraphEdits } from './editor/documentEdits'
 import { useLayoutEffect, useState } from 'react'
 import { errorMessage } from '../shared/http/errors'
 import { DocumentPreview } from '../documents/DocumentPreview'
 import { readSession, writeSession } from '../shared/sessionState'
 import { WordLayout } from './WordLayout'
 import { FieldPanel } from './FieldPanel'
-import type { EditorData } from './templateTypes'
-import { useDocumentEdits, type EditHistory } from './editor/useDocumentEdits'
+import type { TemplateEditorData } from './templateTypes'
+import { useDocumentEdits, type DocumentEditHistory } from './editor/useDocumentEdits'
 import { useFieldLibrary, type LibraryDraft } from './editor/useFieldLibrary'
 import { previewTemplate, publishTemplate } from './templateApi'
 
-type EditorProps = { initial: EditorData; storageKey: string; close: () => void }
-type EditorDraft = EditHistory & LibraryDraft & { title: string }
-type EditorState = ReturnType<typeof useEditor>
+type TemplateEditorProps = { initial: TemplateEditorData; storageKey: string; onClose: () => void }
+type EditorDraft = DocumentEditHistory & LibraryDraft & { title: string }
+type TemplateEditorState = ReturnType<typeof useTemplateEditor>
 
-export default function TemplateEditor(props: EditorProps) {
-  const editor = useEditor(props)
+export default function TemplateEditor(props: TemplateEditorProps) {
+  const editor = useTemplateEditor(props)
   const { document, library, busy } = editor
   const { selection, applyDocumentEdit, usedComponentKeys } = document
   const insert = selection ? (component: string) => applyDocumentEdit({ ...selection, text: '', component }) : undefined
@@ -28,16 +28,16 @@ export default function TemplateEditor(props: EditorProps) {
           library={library}
           sources={props.initial.profile_sources}
           usedComponentKeys={usedComponentKeys}
-          insert={insert}
+          onInsertField={insert}
         />
       </div>
     </main>
   )
 }
 
-function useEditor({ initial, storageKey, close }: EditorProps) {
+function useTemplateEditor({ initial, storageKey, onClose }: TemplateEditorProps) {
   const draftKey = `${storageKey}.draft.${initial.id}.${initial.revision}`
-  const [saved] = useState(() => restoreDraft(draftKey, initial))
+  const [saved] = useState(() => restoreTemplateDraft(draftKey, initial))
   const [title, setTitle] = useState(saved?.title ?? initial.title)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -45,7 +45,8 @@ function useEditor({ initial, storageKey, close }: EditorProps) {
   const library = useFieldLibrary(initial, saved)
   const { history, cursor, edits } = document
   const { templateFieldOverrides, componentSearch, target, formValues } = library.draft
-  const hasChanges = cursor > 0 || title !== initial.title || Object.keys(templateFieldOverrides).length > 0 || !!formValues
+  const hasChanges =
+    cursor > 0 || title !== initial.title || Object.keys(templateFieldOverrides).length > 0 || !!formValues
   useLayoutEffect(() => {
     writeSession<EditorDraft>(draftKey, {
       title,
@@ -59,7 +60,7 @@ function useEditor({ initial, storageKey, close }: EditorProps) {
   }, [draftKey, title, history, cursor, templateFieldOverrides, componentSearch, target, formValues])
   function closeDraft() {
     writeSession(draftKey, null)
-    close()
+    onClose()
   }
   const changes = { title, revision: initial.revision, edits, fields: Object.values(templateFieldOverrides) }
   const canSubmit = !busy && !target && !library.pendingDeletion && !!title.trim()
@@ -80,11 +81,12 @@ function useEditor({ initial, storageKey, close }: EditorProps) {
   }
 }
 
-function EditorHeading({ editor }: { editor: EditorState }) {
-  const { initial, changes, title, setTitle, busy, setBusy, error, setError, hasChanges, canSubmit, closeDraft } = editor
+function EditorHeading({ editor }: { editor: TemplateEditorState }) {
+  const { initial, changes, title, setTitle, busy, setBusy, error, setError, hasChanges, canSubmit, closeDraft } =
+    editor
   const [preview, setPreview] = useState<Blob>()
   const [discard, setDiscard] = useState(false)
-  async function submit(action: 'preview' | 'publish') {
+  async function previewOrPublishTemplate(action: 'preview' | 'publish') {
     if (!canSubmit) return
     setBusy(true)
     setDiscard(false)
@@ -104,8 +106,13 @@ function EditorHeading({ editor }: { editor: EditorState }) {
   }
   return (
     <>
-      {preview && <DocumentPreview file={preview} title={title} close={() => setPreview(undefined)} />}
-      <HeadingActions {...{ canSubmit, busy, submit }} onBack={() => (hasChanges ? setDiscard(true) : closeDraft())} />
+      {preview && <DocumentPreview file={preview} title={title} onClose={() => setPreview(undefined)} />}
+      <HeadingActions
+        canSubmit={canSubmit}
+        busy={busy}
+        onSubmitTemplate={previewOrPublishTemplate}
+        onBack={() => (hasChanges ? setDiscard(true) : closeDraft())}
+      />
       {error && <p role="alert">{error}</p>}
       {discard && (
         <div className="actions" role="alert">
@@ -127,13 +134,13 @@ function EditorDocument({
   library,
   initial,
   busy,
-}: Pick<EditorState, 'document' | 'library' | 'initial' | 'busy'>) {
+}: Pick<TemplateEditorState, 'document' | 'library' | 'initial' | 'busy'>) {
   const { layout, select, changeText } = document
   const { target } = library.draft
-  function configure(key: string) {
+  function configureField(key: string) {
     if (busy || target || !library.local.has(key)) return
     select(undefined)
-    library.edit({ scope: 'template', key })
+    library.selectFieldTarget({ scope: 'template', key })
   }
   return (
     <section className="editor-document">
@@ -142,34 +149,34 @@ function EditorDocument({
         file={layout?.file}
         blocks={layout?.blocks ?? []}
         labels={library.labels}
-        select={select}
-        change={(edit) => {
+        onSelect={select}
+        onChange={(edit) => {
           if (!busy) changeText(edit)
         }}
         activeField={target?.scope === 'template' ? target.key : ''}
-        configure={configure}
+        onConfigureField={configureField}
       />
     </section>
   )
 }
 
-type SavedDraft = EditorDraft & { configured?: LibraryDraft['templateFieldOverrides']; fieldForm?: string }
+type SavedTemplateDraft = EditorDraft & { configured?: LibraryDraft['templateFieldOverrides']; fieldForm?: string }
 
-function restoreDraft(key: string, initial: EditorData): EditorDraft | null {
-  const saved = readSession<SavedDraft | null>(key, null)
+function restoreTemplateDraft(key: string, initial: TemplateEditorData): EditorDraft | null {
+  const saved = readSession<SavedTemplateDraft | null>(key, null)
   if (!saved) return null
   const templateFieldOverrides = saved.templateFieldOverrides ?? saved.configured ?? {}
-  const target = saved.target ?? legacyTarget(saved, initial)
+  const target = saved.target ?? resolveLegacyFieldTarget(saved, initial)
   const available = target?.scope === 'new' || initial.library_components.some((field) => field.key === target?.key)
   if (!available) return { ...saved, templateFieldOverrides, target: undefined, formValues: undefined }
   return { ...saved, templateFieldOverrides, target }
 }
 
-function legacyTarget(saved: SavedDraft, initial: EditorData): LibraryDraft['target'] {
+function resolveLegacyFieldTarget(saved: SavedTemplateDraft, initial: TemplateEditorData): LibraryDraft['target'] {
   if (!saved.fieldForm) return
   if (saved.fieldForm === 'new') return { scope: 'new' }
-  const blocks = paragraphs(initial.blocks, saved.history.slice(0, saved.cursor))
-  if (fieldKeys(blocks).has(saved.fieldForm) || saved.configured?.[saved.fieldForm]) {
+  const blocks = applyParagraphEdits(initial.blocks, saved.history.slice(0, saved.cursor))
+  if (collectFieldKeys(blocks).has(saved.fieldForm) || saved.configured?.[saved.fieldForm]) {
     return { scope: 'template', key: saved.fieldForm }
   }
   return { scope: 'library', key: saved.fieldForm }
@@ -180,7 +187,7 @@ function EditorToolbar({
   library,
   initial,
   busy,
-}: Pick<EditorState, 'document' | 'library' | 'initial' | 'busy'>) {
+}: Pick<TemplateEditorState, 'document' | 'library' | 'initial' | 'busy'>) {
   const { history, cursor, selection, restoreHistoryPosition, applyDocumentEdit } = document
   return (
     <div className="editor-toolbar">
@@ -216,12 +223,12 @@ function EditorToolbar({
 function HeadingActions({
   canSubmit,
   busy,
-  submit,
+  onSubmitTemplate,
   onBack,
 }: {
   canSubmit: boolean
   busy: boolean
-  submit: (action: 'preview' | 'publish') => Promise<void>
+  onSubmitTemplate: (action: 'preview' | 'publish') => Promise<void>
   onBack: () => void
 }) {
   return (
@@ -231,10 +238,10 @@ function HeadingActions({
       </button>
       <h1>Редактор шаблона</h1>
       <div className="actions">
-        <button disabled={!canSubmit} onClick={() => submit('preview')}>
+        <button disabled={!canSubmit} onClick={() => onSubmitTemplate('preview')}>
           Предпросмотр
         </button>
-        <button className="primary" disabled={!canSubmit} onClick={() => submit('publish')}>
+        <button className="primary" disabled={!canSubmit} onClick={() => onSubmitTemplate('publish')}>
           Опубликовать
         </button>
       </div>

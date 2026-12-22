@@ -1,29 +1,29 @@
-import { api, post, put } from '../shared/http/client'
+import { requestJson, buildPostOptions, buildPutOptions } from '../shared/http/client'
 import type { Account, Role } from './accountTypes'
 
 export type RoleFilter = Role | 'all'
 export type AccountStatus = 'all' | 'active' | 'blocked'
 export type AccountChange = { role: Role } | { isActive: boolean }
 export function login(credentials: FormData) {
-  return api<Account>('auth/login', post(Object.fromEntries(credentials)))
+  return requestJson<Account>('auth/login', buildPostOptions(Object.fromEntries(credentials)))
 }
 export function logout() {
-  return api('auth/logout', post())
+  return requestJson('auth/logout', buildPostOptions())
 }
-export function currentAccount() {
-  return api<Account>('auth/me')
+export function fetchCurrentAccount() {
+  return requestJson<Account>('auth/me')
 }
 export const profilePath = 'auth/profile'
 
 export function createAccount(fields: FormData) {
-  return api<Account>('accounts', post(Object.fromEntries(fields)))
+  return requestJson<Account>('accounts', buildPostOptions(Object.fromEntries(fields)))
 }
 export function updateAccount(id: string, changes: AccountChange) {
   const setting = 'role' in changes ? 'role' : 'access'
-  return api(`accounts/${id}/${setting}`, put(changes))
+  return requestJson(`accounts/${id}/${setting}`, buildPutOptions(changes))
 }
 
-export type AccountPage = {
+export type AccountDirectoryPage = {
   items: Account[]
   total: number
   page: number
@@ -33,7 +33,7 @@ export type AccountPage = {
   administrators: number
 }
 
-export function accountsUrl(page: number, filter: RoleFilter, status: AccountStatus, search: string) {
+export function buildAccountsUrl(page: number, filter: RoleFilter, status: AccountStatus, search: string) {
   const params = new URLSearchParams({ page: String(page) })
   if (filter !== 'all') params.set('role', filter)
   if (status !== 'all') params.set('isActive', String(status === 'active'))

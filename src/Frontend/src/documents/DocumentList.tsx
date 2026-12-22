@@ -88,13 +88,13 @@ export function DocumentAction({
   )
 }
 
-type TitleProps = {
+type ExpandableTitleProps = {
   title: string
   href?: string
   onActivate?: () => void
   disabled?: boolean
 }
-export function ExpandableTitle(props: TitleProps) {
+export function ExpandableTitle(props: ExpandableTitleProps) {
   const { title } = props
   const container = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLSpanElement>(null)
@@ -106,13 +106,13 @@ export function ExpandableTitle(props: TitleProps) {
     const text = measure.current
     if (!element || !text) return
 
-    const update = () => {
+    const updateTitleOverflow = () => {
       const lineHeight = Number.parseFloat(getComputedStyle(text).lineHeight)
       setExpandable(text.getBoundingClientRect().height > lineHeight * 2 + 1)
     }
-    const observer = new ResizeObserver(update)
+    const observer = new ResizeObserver(updateTitleOverflow)
     observer.observe(element)
-    update()
+    updateTitleOverflow()
     return () => observer.disconnect()
   }, [title])
 
@@ -156,7 +156,7 @@ export function DocumentListSkeleton() {
   )
 }
 
-function TitleAction({ title, href, onActivate, disabled, className }: TitleProps & { className: string }) {
+function TitleAction({ title, href, onActivate, disabled, className }: ExpandableTitleProps & { className: string }) {
   if (href)
     return (
       <a className={className} href={href} target="_blank" rel="noreferrer">

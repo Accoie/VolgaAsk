@@ -1,5 +1,5 @@
 import { createObservable, useObservable } from '../shared/observable'
-import { useState, type RefObject } from 'react'
+import { useState } from 'react'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
 import type { ComposerMode, SendMessage } from './chatCommands'
 import { type Turn } from './chatTypes'
@@ -12,34 +12,33 @@ const modes = [
 
 const maxMessageLength = 4000
 
-export function useComposer(initial: { text: string; mode: ComposerMode } | undefined) {
+export function useChatComposer(initial: { text: string; mode: ComposerMode } | undefined) {
   const [draft] = useState(() => createObservable(initial?.text ?? ''))
   const [mode, setMode] = useState<ComposerMode>(initial?.mode ?? 'auto')
   const [revision, setRevision] = useState<Turn | null>(null)
 
-  function reset() {
+  function resetComposer() {
     draft.set('')
     setMode('auto')
     setRevision(null)
   }
 
-  return { draft, mode, setMode, revision, setRevision, reset }
+  return { draft, mode, setMode, revision, setRevision, resetComposer }
 }
 
-type ComposerProps = {
-  state: ReturnType<typeof useComposer>
-  composer: RefObject<HTMLTextAreaElement | null>
+type ChatComposerProps = {
+  state: ReturnType<typeof useChatComposer>
   busy: boolean
   error: string
   send: SendMessage
 }
 
-function placeholder(revision: Turn | null) {
+function getComposerPlaceholder(revision: Turn | null) {
   if (revision) return 'Что нужно исправить в документе?'
   return 'Напишите сообщение…'
 }
 
-export function ChatComposer({ state, composer, busy, error, send }: ComposerProps) {
+export function ChatComposer({ state, busy, error, send }: ChatComposerProps) {
   const { revision, mode } = state
   const draft = useObservable(state.draft)
   return (
@@ -47,20 +46,19 @@ export function ChatComposer({ state, composer, busy, error, send }: ComposerPro
       <div className="compose">
         {error && <p role="alert">{error}</p>}
         <form
-          onSubmit={(e) => {
-            e.preventDefault()
+          onSubmit={(event) => {
+            event.preventDefault()
             void send({ kind: 'message', text: draft, mode, reviseFile: revision?.fileId })
           }}
         >
           {revision && <small>Доработка · {revision.documentTitle}</small>}
           <textarea
-            ref={composer}
             aria-label="Сообщение"
             value={draft}
             maxLength={maxMessageLength}
-            placeholder={placeholder(revision)}
+            placeholder={getComposerPlaceholder(revision)}
             rows={2}
-            onChange={(e) => state.draft.set(e.target.value)}
+            onChange={(event) => state.draft.set(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
               event.preventDefault()
@@ -68,7 +66,7 @@ export function ChatComposer({ state, composer, busy, error, send }: ComposerPro
             }}
           />
           <div className="compose-controls">
-            <ModeButtons state={state} composer={composer} busy={busy} />
+            <ComposerModeButtons state={state} busy={busy} />
             <button className="send" disabled={busy || !draft.trim()} aria-label="Отправить сообщение">
               <span>Отправить</span>
               <Icon name="arrow" />
@@ -80,7 +78,7 @@ export function ChatComposer({ state, composer, busy, error, send }: ComposerPro
   )
 }
 
-function ModeButtons({ state, composer, busy }: Omit<ComposerProps, 'error' | 'send'>) {
+function ComposerModeButtons({ state, busy }: Omit<ChatComposerProps, 'error' | 'send'>) {
   const { mode, setRevision, setMode } = state
   return (
     <div className="mode-buttons" role="group" aria-label="Режим сообщения">
@@ -95,7 +93,6 @@ function ModeButtons({ state, composer, busy }: Omit<ComposerProps, 'error' | 's
           onClick={() => {
             setMode(value)
             setRevision(null)
-            composer.current?.focus()
           }}
         >
           <Icon name={icon} />

@@ -6,82 +6,83 @@ import type { ChatList } from '../chat/useChatList'
 import { Brand } from '../shared/Brand'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
 
-export type Page = 'chat' | 'kb' | 'applications' | 'accounts' | 'profile'
+export type WorkspacePage = 'chat' | 'kb' | 'applications' | 'accounts' | 'profile'
 
-type NavigationProps = {
+type WorkspaceNavigationProps = {
   account: Account
   themeToggle: ReactNode
-  page: Page
-  navigate: (page: Page) => void
+  page: WorkspacePage
+  onNavigate: (page: WorkspacePage) => void
   chatList: ChatList
   selectedId: string
   loading: boolean
   busy: boolean
-  streaming: (id: string) => boolean
-  openChat: (id: string) => void
-  confirmDelete: (chat: Chat) => void
-  signOut: () => void
+  isStreaming: (id: string) => boolean
+  onOpenChat: (id: string) => void
+  onDeleteChat: (chat: Chat) => void
+  onSignOut: () => void
 }
 
 const SWIPE_DISTANCE = 32
 
-export function WorkspaceNavigation(props: NavigationProps) {
+export function WorkspaceNavigation(props: WorkspaceNavigationProps) {
   const { page, chatList, loading } = props
-  const drawer = useRef<HTMLDialogElement>(null)
+  const historyDrawerRef = useRef<HTMLDialogElement>(null)
 
-  function navigate(target: Page) {
-    drawer.current?.close()
-    props.navigate(target)
+  function navigate(target: WorkspacePage) {
+    historyDrawerRef.current?.close()
+    props.onNavigate(target)
   }
 
   function openChat(id: string) {
-    drawer.current?.close()
-    props.openChat(id)
+    historyDrawerRef.current?.close()
+    props.onOpenChat(id)
   }
 
   function showHistory() {
     chatList.setQuery('')
-    drawer.current?.showModal()
+    historyDrawerRef.current?.showModal()
   }
 
   return (
     <>
-      <HistoryButton showHistory={showHistory} />
+      <ChatHistoryButton onShowHistory={showHistory} />
       <dialog
-        ref={drawer}
+        ref={historyDrawerRef}
         className="history-drawer"
         aria-label="История чатов"
         onClick={(event) => {
-          if (event.target === event.currentTarget) drawer.current?.close()
+          if (event.target === event.currentTarget) historyDrawerRef.current?.close()
         }}
       >
         <aside>
-          <DrawerHeading page={page} navigate={navigate} close={() => drawer.current?.close()} />
+          <DrawerHeading page={page} onNavigate={navigate} onClose={() => historyDrawerRef.current?.close()} />
           <button className="primary new-chat" disabled={loading} onClick={() => openChat('')}>
             <Icon name="plus" />
             Новый чат
           </button>
-          <HistoryList {...props} openChat={openChat} />
-          <NavigationFooter {...props} navigate={navigate} />
-          <SwipeHandle close={() => drawer.current?.close()} />
+          <ChatHistoryList {...props} onOpenChat={openChat} />
+          <NavigationFooter {...props} onNavigate={navigate} />
+          <SwipeHandle onClose={() => historyDrawerRef.current?.close()} />
         </aside>
       </dialog>
     </>
   )
 }
 
-function HistoryList(props: NavigationProps) {
-  const { page, loading, busy, chatList, openChat } = props
+function ChatHistoryList(props: WorkspaceNavigationProps) {
+  const { page, loading, busy, chatList, onOpenChat } = props
   const { rows: visible, query } = chatList
   return (
     <>
       <h2 className="chats-heading">Чаты</h2>
-      <HistorySearch chatList={chatList} />
+      <ChatHistorySearch chatList={chatList} />
       <nav
         aria-label="История чатов"
         onScroll={(event) => {
           const list = event.currentTarget
-          if (chatList.hasNextPage && list.scrollHeight - list.scrollTop <= list.clientHeight * 1.5) void chatList.next()
+          if (chatList.hasNextPage && list.scrollHeight - list.scrollTop <= list.clientHeight * 1.5)
+            void chatList.next()
         }}
       >
         {chatList.error && <p role="alert">{chatList.error}</p>}
@@ -94,17 +95,17 @@ function HistoryList(props: NavigationProps) {
               disabled={loading}
               aria-current={page === 'chat' && chat.id === props.selectedId ? 'page' : undefined}
               title={chat.title}
-              onClick={() => openChat(chat.id)}
+              onClick={() => onOpenChat(chat.id)}
             >
               <Icon name="chat" />
               <span>{chat.title}</span>
             </button>
             <button
               className="delete-chat"
-              disabled={busy || props.streaming(chat.id)}
+              disabled={busy || props.isStreaming(chat.id)}
               title="Удалить чат"
               aria-label={`Удалить чат «${chat.title}»`}
-              onClick={() => props.confirmDelete(chat)}
+              onClick={() => props.onDeleteChat(chat)}
             >
               <Icon name="close" />
             </button>
@@ -120,24 +121,24 @@ function HistoryList(props: NavigationProps) {
   )
 }
 
-function NavigationFooter(props: NavigationProps) {
-  const { account, page, themeToggle, busy, navigate } = props
+function NavigationFooter(props: WorkspaceNavigationProps) {
+  const { account, page, themeToggle, busy, onNavigate } = props
   const staff = account.role !== 'Student'
   const initial = account.name[0]?.toUpperCase()
   return (
     <>
       {staff && (
         <div className="service-links">
-          <button onClick={() => navigate('applications')}>
+          <button onClick={() => onNavigate('applications')}>
             <Icon name="scan" />
             Обработка заявлений
           </button>
-          <button aria-current={page === 'kb' ? 'page' : undefined} disabled={busy} onClick={() => navigate('kb')}>
+          <button aria-current={page === 'kb' ? 'page' : undefined} disabled={busy} onClick={() => onNavigate('kb')}>
             <Icon name="folder" />
             Управление документами
           </button>
           {account.role === 'Admin' && (
-            <button disabled={busy} onClick={() => navigate('accounts')}>
+            <button disabled={busy} onClick={() => onNavigate('accounts')}>
               <Icon name="users" />
               Пользователи
             </button>
@@ -145,7 +146,7 @@ function NavigationFooter(props: NavigationProps) {
         </div>
       )}
       <div className="profile">
-        <button className="profile-link" title="Мой профиль" onClick={() => navigate('profile')}>
+        <button className="profile-link" title="Мой профиль" onClick={() => onNavigate('profile')}>
           <span className="avatar" aria-hidden="true">
             {initial}
           </span>
@@ -155,7 +156,7 @@ function NavigationFooter(props: NavigationProps) {
           </span>
         </button>
         <SettingsButton>{themeToggle}</SettingsButton>
-        <button aria-label="Выйти" title="Выйти" onClick={props.signOut}>
+        <button aria-label="Выйти" title="Выйти" onClick={props.onSignOut}>
           <Icon name="logout" />
         </button>
       </div>
@@ -163,8 +164,8 @@ function NavigationFooter(props: NavigationProps) {
   )
 }
 
-function SwipeHandle({ close }: { close: () => void }) {
-  const swipe = useRef<{ x: number; y: number } | null>(null)
+function SwipeHandle({ onClose }: { onClose: () => void }) {
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null)
   return (
     <div
       className="sidebar-handle"
@@ -172,38 +173,42 @@ function SwipeHandle({ close }: { close: () => void }) {
       onPointerDown={(event) => {
         if (!event.isPrimary || event.button !== 0) return
         event.currentTarget.setPointerCapture(event.pointerId)
-        swipe.current = { x: event.clientX, y: event.clientY }
+        swipeStartRef.current = { x: event.clientX, y: event.clientY }
       }}
       onPointerMove={(event) => {
-        if (!swipe.current || !event.isPrimary) return
-        const left = swipe.current.x - event.clientX
-        if (left >= SWIPE_DISTANCE && left > Math.abs(swipe.current.y - event.clientY)) close()
+        if (!swipeStartRef.current || !event.isPrimary) return
+        const left = swipeStartRef.current.x - event.clientX
+        if (left >= SWIPE_DISTANCE && left > Math.abs(swipeStartRef.current.y - event.clientY)) onClose()
       }}
       onLostPointerCapture={() => {
-        swipe.current = null
+        swipeStartRef.current = null
       }}
     />
   )
 }
 
-function DrawerHeading({ page, navigate, close }: Pick<NavigationProps, 'page' | 'navigate'> & { close: () => void }) {
+function DrawerHeading({
+  page,
+  onNavigate,
+  onClose,
+}: Pick<WorkspaceNavigationProps, 'page' | 'onNavigate'> & { onClose: () => void }) {
   return (
     <div className="drawer-heading">
       {page === 'chat' ? (
         <Brand showEmblem />
       ) : (
-        <button className="brand-link" aria-label="Открыть текущий чат" onClick={() => navigate('chat')}>
+        <button className="brand-link" aria-label="Открыть текущий чат" onClick={() => onNavigate('chat')}>
           <Brand showEmblem />
         </button>
       )}
-      <button className="menu" aria-label="Закрыть историю" onClick={() => close()}>
+      <button className="menu" aria-label="Закрыть историю" onClick={() => onClose()}>
         <Icon name="panel" />
       </button>
     </div>
   )
 }
 
-function HistorySearch({ chatList }: { chatList: ChatList }) {
+function ChatHistorySearch({ chatList }: { chatList: ChatList }) {
   const { query, setQuery } = chatList
   return (
     <div className="history-search">
@@ -219,14 +224,14 @@ function HistorySearch({ chatList }: { chatList: ChatList }) {
   )
 }
 
-function HistoryButton({ showHistory }: { showHistory: () => void }) {
+function ChatHistoryButton({ onShowHistory }: { onShowHistory: () => void }) {
   return (
     <button
       className="menu workspace-menu"
       aria-label="История и меню"
       title="История и меню"
       aria-haspopup="dialog"
-      onClick={showHistory}
+      onClick={onShowHistory}
     >
       <Icon name="menu" />
     </button>

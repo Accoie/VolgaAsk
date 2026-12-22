@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { usePolling } from '../shared/usePolling'
-import { fetchReview, requestReview, type ReviewStatus } from './chatApi'
+import { fetchDocumentReview, requestDocumentReview, type DocumentReviewStatus } from './chatApi'
 import { errorMessage } from '../shared/http/errors'
 import type { Turn } from './chatTypes'
 import { DocumentPreview } from '../documents/DocumentPreview'
 import { MarkdownText } from './MarkdownText'
 
-type Props = { chatId: string; turn: Turn; busy: boolean; canRevise: boolean; revise: () => void }
-export function DocumentCard({ chatId, turn, busy, canRevise, revise }: Props) {
+type DocumentCardProps = { chatId: string; turn: Turn; busy: boolean; canRevise: boolean; onRevise: () => void }
+export function DocumentCard({ chatId, turn, busy, canRevise, onRevise }: DocumentCardProps) {
   const [preview, setPreview] = useState(false)
   const path = `chats/${chatId}/files/${turn.fileId}`
   const review = useDocumentReview(path + '/review', turn)
@@ -18,7 +18,9 @@ export function DocumentCard({ chatId, turn, busy, canRevise, revise }: Props) {
       <button className="preview-button" onClick={() => setPreview(true)}>
         Предпросмотр
       </button>
-      {preview && <DocumentPreview path={path} title={turn.documentTitle || 'Документ'} close={() => setPreview(false)} />}
+      {preview && (
+        <DocumentPreview path={path} title={turn.documentTitle || 'Документ'} onClose={() => setPreview(false)} />
+      )}
       {review.report && (
         <>
           <h4>Результат проверки</h4>
@@ -42,12 +44,12 @@ export function DocumentCard({ chatId, turn, busy, canRevise, revise }: Props) {
           Скачать DOCX
         </a>
         {canRevise && (
-          <button disabled={busy} onClick={revise}>
+          <button disabled={busy} onClick={onRevise}>
             Доработать
           </button>
         )}
         {review.available && (
-          <button type="button" onClick={review.request}>
+          <button type="button" onClick={review.submitReviewRequest}>
             {review.failed ? 'Повторить проверку в GigaChat' : 'Проверить в GigaChat'}
           </button>
         )}
@@ -59,19 +61,19 @@ export function DocumentCard({ chatId, turn, busy, canRevise, revise }: Props) {
 }
 
 const reviewIntervalMs = 3000
-function isPending(status: ReviewStatus) {
+function isReviewPending(status: DocumentReviewStatus) {
   return status.state === 'Pending'
 }
 
 function useDocumentReview(path: string, turn: Turn) {
-  const [result, setResult] = useState<ReviewStatus>()
+  const [result, setResult] = useState<DocumentReviewStatus>()
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const initial = result ?? { state: turn.reviewState, report: turn.report }
   const poll = usePolling({
     path: initial.state === 'Pending' ? path : null,
-    load: fetchReview,
-    pending: isPending,
+    load: fetchDocumentReview,
+    pending: isReviewPending,
     intervalMs: reviewIntervalMs,
   })
   const status = poll.value ?? initial
@@ -79,11 +81,11 @@ function useDocumentReview(path: string, turn: Turn) {
   const failed = status.state === 'Failed'
   const report = status.state === 'Completed' ? status.report : null
 
-  async function request() {
+  async function submitReviewRequest() {
     setSending(true)
     setError('')
     try {
-      const status = await requestReview(path)
+      const status = await requestDocumentReview(path)
       poll.reload()
       if (status.state === 'NotRequested') throw new Error('Проверка этого файла недоступна.')
       setResult(status)
@@ -95,7 +97,7 @@ function useDocumentReview(path: string, turn: Turn) {
   }
 
   return {
-    request,
+    submitReviewRequest,
     report,
     failed,
     pending: sending || pending,

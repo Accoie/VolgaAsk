@@ -1,41 +1,41 @@
-import { api, post, put, download } from '../shared/http/client'
-import type { EditorData, FieldOptions, TemplateChanges, TemplateField } from './templateTypes'
+import { requestJson, buildPostOptions, buildPutOptions, downloadBlob } from '../shared/http/client'
+import type { TemplateEditorData, FieldOptions, TemplateChanges, TemplateField } from './templateTypes'
 
 export const templatesPath = 'templates'
 export const portalPath = templatesPath + '/catalog'
 const componentsPath = templatesPath + '/components'
 
-export function editorPath(id: string) {
+export function buildEditorPath(id: string) {
   return `templates/${id}/editor`
 }
-export function fetchEditor(id: string) {
-  return api<EditorData>(editorPath(id))
+export function fetchTemplateEditor(id: string) {
+  return requestJson<TemplateEditorData>(buildEditorPath(id))
 }
 export function importTemplate(id: string) {
-  return api<{ id: string }>(`${portalPath}/${id}/import`, post())
+  return requestJson<{ id: string }>(`${portalPath}/${id}/import`, buildPostOptions())
 }
 export function uploadTemplate(body: FormData) {
-  return api<{ id: string }>('templates/upload', { method: 'POST', body })
+  return requestJson<{ id: string }>('templates/upload', { method: 'POST', body })
 }
 export function deleteTemplate(id: string) {
-  return api(`templates/${id}`, { method: 'DELETE' })
+  return requestJson(`templates/${id}`, { method: 'DELETE' })
 }
 
 export function previewTemplate(id: string, changes: TemplateChanges, signal?: AbortSignal) {
-  return download(`templates/${id}/preview`, { ...post(changes), signal })
+  return downloadBlob(`templates/${id}/preview`, { ...buildPostOptions(changes), signal })
 }
-export function loadLayout(id: string, changes: TemplateChanges, signal: AbortSignal) {
-  return download(`templates/${id}/layout`, { ...post(changes), signal })
+export function loadTemplateLayout(id: string, changes: TemplateChanges, signal: AbortSignal) {
+  return downloadBlob(`templates/${id}/layout`, { ...buildPostOptions(changes), signal })
 }
 export function publishTemplate(id: string, changes: TemplateChanges) {
-  return api(`templates/${id}/publish`, post(changes))
+  return requestJson(`templates/${id}/publish`, buildPostOptions(changes))
 }
 export function createComponent(options: FieldOptions) {
-  return api<TemplateField>(componentsPath, post(options))
+  return requestJson<TemplateField>(componentsPath, buildPostOptions(options))
 }
 export function updateLibraryComponent(key: string, options: FieldOptions) {
-  return api<TemplateField>(`${componentsPath}/${key}`, put(options))
+  return requestJson<TemplateField>(`${componentsPath}/${key}`, buildPutOptions(options))
 }
 export function deleteComponent(key: string) {
-  return api(`${componentsPath}/${key}`, { method: 'DELETE' })
+  return requestJson(`${componentsPath}/${key}`, { method: 'DELETE' })
 }

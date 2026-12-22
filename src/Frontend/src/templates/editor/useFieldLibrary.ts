@@ -1,25 +1,25 @@
-import { fieldKeys } from './documentEdits'
+import { collectFieldKeys } from './documentEdits'
 import { useState, useMemo } from 'react'
 import { createComponent, updateLibraryComponent, deleteComponent } from '../templateApi'
-import type { EditorData, FieldTarget, TemplateField, FormValues, FieldOptions } from '../templateTypes'
+import type { TemplateEditorData, FieldTarget, TemplateField, TemplateFormValues, FieldOptions } from '../templateTypes'
 
 export type LibraryDraft = {
   templateFieldOverrides: Record<string, TemplateField>
   componentSearch: string
   target?: FieldTarget
-  formValues?: FormValues
+  formValues?: TemplateFormValues
 }
 
-function indexFields(fields: TemplateField[]) {
+function indexFieldsByKey(fields: TemplateField[]) {
   return new Map(fields.map((field) => [field.key, field]))
 }
 
-export function useFieldLibrary(initial: EditorData, saved: LibraryDraft | null) {
-  const [shared, setShared] = useState(() => indexFields(initial.library_components))
-  const [templateFieldOverrides, setOverrides] = useState(saved?.templateFieldOverrides ?? {})
-  const [componentSearch, setSearch] = useState(saved?.componentSearch ?? '')
+export function useFieldLibrary(initial: TemplateEditorData, saved: LibraryDraft | null) {
+  const [shared, setShared] = useState(() => indexFieldsByKey(initial.library_components))
+  const [templateFieldOverrides, setTemplateFieldOverrides] = useState(saved?.templateFieldOverrides ?? {})
+  const [componentSearch, setComponentSearch] = useState(saved?.componentSearch ?? '')
   const [target, setTarget] = useState(saved?.target)
-  const [formValues, remember] = useState(saved?.formValues)
+  const [formValues, setFormValues] = useState(saved?.formValues)
   const [pendingDeletion, setPendingDeletion] = useState<TemplateField>()
   const [deleting, setDeleting] = useState(false)
   const { local, labels } = useMemo(
@@ -34,11 +34,18 @@ export function useFieldLibrary(initial: EditorData, saved: LibraryDraft | null)
       ),
     [query, shared]
   )
-  function edit(next?: FieldTarget) {
+  function selectFieldTarget(next?: FieldTarget) {
     setTarget(next)
-    remember(undefined)
+    setFormValues(undefined)
   }
-  const actions = createFieldCommands({ target, setShared, setOverrides, edit, setDeleting, setPendingDeletion })
+  const actions = createFieldCommands({
+    target,
+    setShared,
+    setTemplateFieldOverrides,
+    selectFieldTarget,
+    setDeleting,
+    setPendingDeletion,
+  })
   const draft = { templateFieldOverrides, componentSearch, target, formValues }
   const selectedField = resolveField(target, shared, local)
   return {
@@ -47,9 +54,9 @@ export function useFieldLibrary(initial: EditorData, saved: LibraryDraft | null)
     labels,
     visible,
     selectedField,
-    setSearch,
-    edit,
-    remember,
+    setComponentSearch,
+    selectFieldTarget,
+    setFormValues,
     pendingDeletion,
     setPendingDeletion,
     deleting,
@@ -67,28 +74,35 @@ function resolveField(
   return local.get(target.key)
 }
 
-type Update<T> = (update: (current: T) => T) => void
-type FieldActions = {
+type StateUpdater<T> = (update: (current: T) => T) => void
+type FieldCommandContext = {
   target?: FieldTarget
-  setShared: Update<Map<string, TemplateField>>
-  setOverrides: Update<Record<string, TemplateField>>
-  edit: () => void
+  setShared: StateUpdater<Map<string, TemplateField>>
+  setTemplateFieldOverrides: StateUpdater<Record<string, TemplateField>>
+  selectFieldTarget: () => void
   setDeleting: (value: boolean) => void
   setPendingDeletion: (field?: TemplateField) => void
 }
 
-function createFieldCommands({ target, setShared, setOverrides, edit, setDeleting, setPendingDeletion }: FieldActions) {
+function createFieldCommands({
+  target,
+  setShared,
+  setTemplateFieldOverrides,
+  selectFieldTarget,
+  setDeleting,
+  setPendingDeletion,
+}: FieldCommandContext) {
   async function saveField(options: FieldOptions) {
     if (!target) return
     if (target.scope === 'template') {
       const key = target.key
-      setOverrides((current) => ({ ...current, [key]: { ...options, key } }))
+      setTemplateFieldOverrides((current) => ({ ...current, [key]: { ...options, key } }))
     } else {
       const field =
         target.scope === 'new' ? await createComponent(options) : await updateLibraryComponent(target.key, options)
       setShared((current) => new Map(current).set(field.key, field))
     }
-    edit()
+    selectFieldTarget()
   }
   async function removeField(field: TemplateField) {
     setDeleting(true)
@@ -99,7 +113,7 @@ function createFieldCommands({ target, setShared, setOverrides, edit, setDeletin
         next.delete(field.key)
         return next
       })
-      setOverrides((current) => {
+      setTemplateFieldOverrides((current) => {
         const next = { ...current }
         delete next[field.key]
         return next
@@ -113,12 +127,12 @@ function createFieldCommands({ target, setShared, setOverrides, edit, setDeletin
 }
 
 function resolveTemplateFields(
-  initial: EditorData,
+  initial: TemplateEditorData,
   shared: Map<string, TemplateField>,
   overrides: LibraryDraft['templateFieldOverrides']
 ) {
-  const bound = fieldKeys(initial.blocks)
-  const published = indexFields(initial.components.filter((field) => bound.has(field.key)))
+  const bound = collectFieldKeys(initial.blocks)
+  const published = indexFieldsByKey(initial.components.filter((field) => bound.has(field.key)))
   const local = new Map<string, TemplateField>()
   const labels = new Map<string, string>()
   for (const [key, field] of shared) {

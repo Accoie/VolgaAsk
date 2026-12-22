@@ -1,36 +1,33 @@
 import { useObservable } from '../shared/observable'
 
-import { useRef, useLayoutEffect, type RefObject } from 'react'
+import { useLayoutEffect, type RefObject } from 'react'
 import { MarkdownText } from './MarkdownText'
 
 import { ChatComposer } from './ChatComposer'
-import { Greeting, Suggestions } from './ChatWelcome'
+import { ChatGreeting, ChatSuggestions } from './ChatWelcome'
 import { ChatMessage, ReplyProgress } from './ChatMessage'
 import { useConversationScroll } from './useChatHistory'
-import type { ChatSession, Reply } from './useChatSession'
+import type { ChatSession, PendingChatReply } from './useChatSession'
 import { type Turn } from './chatTypes'
 
 export function ChatPage({ session, name }: { session: ChatSession; name: string }) {
   const { composer, history, pending, busy, error, send } = session
-  const input = useRef<HTMLTextAreaElement>(null)
   const welcome = !history.turns.length && !pending && !session.loading
 
-  function revise(turn: Turn) {
+  function startDocumentRevision(turn: Turn) {
     composer.setRevision(turn)
     composer.setMode('document')
-    input.current?.focus()
   }
 
   return (
     <main className={welcome ? 'chat start' : 'chat'}>
-      {welcome ? <Greeting name={name} /> : <Conversation session={session} revise={revise} />}
-      <ChatComposer state={composer} composer={input} busy={busy} error={error} send={send} />
+      {welcome ? <ChatGreeting name={name} /> : <ChatConversation session={session} onRevise={startDocumentRevision} />}
+      <ChatComposer state={composer} busy={busy} error={error} send={send} />
       {welcome && (
-        <Suggestions
-          choose={(suggestion) => {
+        <ChatSuggestions
+          onChooseSuggestion={(suggestion) => {
             composer.draft.set(suggestion.text)
             composer.setMode(suggestion.mode)
-            input.current?.focus()
           }}
         />
       )}
@@ -38,7 +35,7 @@ export function ChatPage({ session, name }: { session: ChatSession; name: string
   )
 }
 
-function PendingReply({ reply, container }: { reply: Reply; container: RefObject<HTMLElement | null> }) {
+function PendingReply({ reply, container }: { reply: PendingChatReply; container: RefObject<HTMLElement | null> }) {
   const { answer, status } = useObservable(reply.progress)
   useLayoutEffect(() => {
     const view = container.current
@@ -55,26 +52,31 @@ function PendingReply({ reply, container }: { reply: Reply; container: RefObject
   )
 }
 
-function Conversation({ session, revise }: { session: ChatSession; revise: (turn: Turn) => void }) {
+function ChatConversation({ session, onRevise }: { session: ChatSession; onRevise: (turn: Turn) => void }) {
   const { composer, history, pending, busy, send } = session
-  const { conversation, preservePosition } = useConversationScroll(history.turns, pending?.question)
+  const { conversation, preserveScrollPosition } = useConversationScroll(history.turns, pending?.question)
   const activeFileId = history.turns.at(-1)?.activeFileId
-  const messageProps = { activeFileId, chatId: history.id, busy, revising: !!composer.revision, send, revise }
+  const messageProps = { activeFileId, chatId: history.id, busy, revising: !!composer.revision, send, onRevise }
 
   return (
     <section className="conversation" ref={conversation}>
       <div className="thread">
         {history.hasEarlier && !busy && (
           <button
-            className="back-button"
+            className="load-more"
             disabled={history.loadingEarlier}
-            onClick={() => void history.loadEarlierMessages(preservePosition)}
+            onClick={() => void history.loadEarlierMessages(preserveScrollPosition)}
           >
             {history.loadingEarlier ? 'Загрузка…' : 'Предыдущие сообщения'}
           </button>
         )}
         {history.turns.map((turn, index) => (
-          <ChatMessage key={turn.id} {...messageProps} turn={turn} active={index === history.turns.length - 1 && !pending} />
+          <ChatMessage
+            key={turn.id}
+            {...messageProps}
+            turn={turn}
+            active={index === history.turns.length - 1 && !pending}
+          />
         ))}
         {pending && <PendingReply reply={pending} container={conversation} />}
       </div>

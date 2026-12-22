@@ -1,10 +1,10 @@
-import { api } from './http/client'
+import { requestJson } from './http/client'
 import { usePolling } from './usePolling'
 
 export const searchDelayMs = 250
 
 function loadResource<T>(path: string, signal: AbortSignal) {
-  return api<T>(path, { signal })
+  return requestJson<T>(path, { signal })
 }
 
 export function useResource<T>(path: string | null, delayMs = 0) {

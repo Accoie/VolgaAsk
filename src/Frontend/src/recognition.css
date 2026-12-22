@@ -25,7 +25,7 @@
 .application-list-heading { flex-wrap: wrap; }
 .application-list-heading .recognize-action { min-height: 44px; }
 .application-footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 20px; color: var(--secondary); }
-.application-footer .clear-applications { font-size: 13px; padding: 8px 12px; }
+.application-footer .clear-applications { min-height: var(--action-height); font-size: 13px; padding: 8px 12px; }
 .application-list-heading button { padding: 10px 16px; }
 .application-content .recognize-action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .recognize-icon {
@@ -84,7 +84,7 @@
 .application-panel h1 { font-size: 1.22rem; margin: 0; }
 .upload-panel, .review-panel, .saved-application { display: grid; gap: 16px; }
 .application-panel p { margin: 0; }
-.upload-panel { max-width: 720px; margin-inline: auto; }
+.upload-panel { grid-template-columns: minmax(0, 1fr); max-width: 720px; margin-inline: auto; }
 .upload-panel textarea { resize: vertical; font: inherit; line-height: 1.6; color: inherit; padding: 16px; background: var(--inset); border: 1px solid var(--line); border-radius: 12px; }
 .upload-panel p:not([role=alert]), .photo-drop span, .photo-drop small { color: var(--secondary); }
 .photo-drop { display: grid; place-items: center; align-content: center; gap: 14px; min-height: 240px; padding: 24px;
@@ -153,7 +153,7 @@
 }
 .review-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; align-items: start; }
 .copy-fields { display: grid; justify-items: start; gap: 4px; }
-.copy-fields button, .delete-application { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }
+.copy-fields button, .delete-application { display: grid; place-items: center; width: var(--button-height); height: var(--button-height); padding: 0; }
 .copy-fields button { color: var(--blue); }
 .save-notice { font-size: .88rem; color: var(--secondary); }
 .saved-application .application-panel { min-width: 0; }
@@ -185,5 +185,7 @@
   .application-content .library-tabs { gap: 12px; }
   .application-content .library-tabs button { font-size: 12px; gap: 3px; }
   .application-content .library-tabs button span { padding: 2px 4px; }
-  .photo-drop { min-height: 190px; }
+  .photo-drop { min-height: 190px; padding: 16px; }
+  .upload-panel .management-tabs button { padding-inline: 5px; }
+  .application-list-heading .recognize-action { width: 100%; }
 }

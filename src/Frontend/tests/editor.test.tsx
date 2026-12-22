@@ -1,17 +1,17 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { test, expect, vi } from 'vitest'
 import TemplateEditor from '../src/templates/TemplateEditor'
-import type { EditorData } from '../src/templates/templateTypes'
+import type { TemplateEditorData } from '../src/templates/templateTypes'
 import { useDocumentEdits } from '../src/templates/editor/useDocumentEdits'
 import { useFieldLibrary } from '../src/templates/editor/useFieldLibrary'
-import { paragraphs } from '../src/templates/editor/documentEdits'
-import { difference, rowText } from '../src/templates/editor/wordText'
+import { applyParagraphEdits } from '../src/templates/editor/documentEdits'
+import { findTextChange, readParagraphText } from '../src/templates/editor/wordText'
 import { decorateFields } from '../src/templates/editor/fieldDecoration'
-import { readSelection } from '../src/templates/editor/wordSelection'
-import { deferred, json } from './support'
+import { readWordSelection } from '../src/templates/editor/wordSelection'
+import { createDeferred, jsonResponse } from './support'
 
 const shared = { key: 'name', type: 'string', required: true, label: 'Имя', question: 'Общий вопрос' } as const
-const initial: EditorData = {
+const initial: TemplateEditorData = {
   id: 'form',
   title: 'Заявление',
   filename: 'file.docx',
@@ -23,10 +23,10 @@ const initial: EditorData = {
 }
 
 test('редактор блокирует правки при публикации и сохраняет черновик при ошибке', async () => {
-  const publication = deferred<Response>()
+  const publication = createDeferred<Response>()
   const close = vi.fn()
   vi.stubGlobal('fetch', (path: string) => (path.endsWith('publish') ? publication.promise : new Response()))
-  render(<TemplateEditor initial={initial} storageKey="test" close={close} />)
+  render(<TemplateEditor initial={initial} storageKey="test" onClose={close} />)
   const title = screen.getByLabelText('Название шаблона') as HTMLInputElement
   fireEvent.change(title, { target: { value: 'Изменённый заголовок' } })
   fireEvent.click(screen.getByRole('button', { name: 'Опубликовать' }))
@@ -40,7 +40,7 @@ test('редактор блокирует правки при публикаци
 })
 
 test('после удаления поля из документа локальный вопрос не перезаписывает библиотеку', async () => {
-  const save = vi.fn(async (_path: string, _options: RequestInit) => json({ ...shared, label: 'Новое название' }))
+  const save = vi.fn(async (_path: string, _options: RequestInit) => jsonResponse({ ...shared, label: 'Новое название' }))
   vi.stubGlobal('fetch', (path: string, options: RequestInit) =>
     path.endsWith('/layout') ? new Response() : save(path, options)
   )
@@ -49,12 +49,12 @@ test('после удаления поля из документа локаль�
     const library = useFieldLibrary(initial, null)
     return { ...library, edits }
   })
-  act(() => result.current.edit({ scope: 'template', key: 'name' }))
+  act(() => result.current.selectFieldTarget({ scope: 'template', key: 'name' }))
   await act(() => result.current.saveField({ ...shared, question: 'Только в шаблоне' }))
   act(() => result.current.edits.applyDocumentEdit({ paragraph: 0, start: 0, end: 10, text: '', deleteParagraph: true }))
   expect(result.current.edits.usedComponentKeys.has(shared.key)).toBe(false)
   expect(save).not.toHaveBeenCalled()
-  act(() => result.current.edit({ scope: 'library', key: 'name' }))
+  act(() => result.current.selectFieldTarget({ scope: 'library', key: 'name' }))
   const field = result.current.selectedField
   if (!field) throw new Error('Компонент отсутствует')
   expect(field.question).toBe(shared.question)
@@ -96,9 +96,9 @@ test('выделение после маркера учитывает длину
     const selection = document.getSelection()!
     selection.removeAllRanges()
     selection.addRange(range)
-    const span = readSelection(document.body)
+    const span = readWordSelection(document.body)
     if (!span) throw new Error('Нет выделения')
-    const result = paragraphs([{ text: rowText(row) }], [{ ...span, text: '', component: 'date' }])
+    const result = applyParagraphEdits([{ text: readParagraphText(row) }], [{ ...span, text: '', component: 'date' }])
     expect(result).toEqual([{ text: '🎓 {{ name }} {{ date }}' }])
   } finally {
     row.remove()
@@ -108,6 +108,6 @@ test('выделение после маркера учитывает длину
 test('замена текста сохраняет соседние символы и границы абзаца', () => {
   const text = 'До 🎓 и после'
   const updated = 'До учёбы и после'
-  const edit = { paragraph: 0, ...difference(text, updated) }
-  expect(paragraphs([{ text }], [edit])).toEqual([{ text: updated }])
+  const edit = { paragraph: 0, ...findTextChange(text, updated) }
+  expect(applyParagraphEdits([{ text }], [edit])).toEqual([{ text: updated }])
 })

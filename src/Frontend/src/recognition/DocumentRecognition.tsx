@@ -2,15 +2,15 @@ import { useState, useRef, useEffect, type Dispatch, type SetStateAction } from 
 import type {
   ApplicationEntry,
   PendingApplication,
-  Recognition,
-  SavedDetails,
-  Screen,
+  RecognitionResult,
+  SavedApplicationDetails,
+  ApplicationScreen,
   ArchiveFilter,
 } from './recognitionTypes'
 import { DocumentUpload } from './DocumentUpload'
 import { ApplicationIcon as Icon } from './ApplicationIcon'
 import { ApplicationReview, SavedApplication } from './ApplicationReview'
-import { applicationPath, clearArchive, deleteApplication } from './recognitionApi'
+import { buildApplicationPath, clearApplicationArchive, deleteApplication } from './recognitionApi'
 import { useRecognitionUpload, useDocumentDrop } from './useRecognitionUpload'
 import { useApplicationArchive } from './useApplicationArchive'
 import { FilterTabs } from '../shared/FilterTabs'
@@ -18,20 +18,24 @@ import { errorMessage } from '../shared/http/errors'
 import { useResource } from '../shared/useResource'
 import '../recognition.css'
 
-type RecognitionProps = { pending: PendingApplication[]; setPending: Dispatch<SetStateAction<PendingApplication[]>> }
-type Deletion = ReturnType<typeof useApplicationDeletion>
-type Navigation = ReturnType<typeof useApplicationNavigation>
+type DocumentRecognitionProps = {
+  pending: PendingApplication[]
+  setPending: Dispatch<SetStateAction<PendingApplication[]>>
+}
+type ApplicationDeletion = ReturnType<typeof useApplicationDeletion>
+type ApplicationNavigation = ReturnType<typeof useApplicationNavigation>
 
-export default function DocumentRecognition({ pending, setPending }: RecognitionProps) {
-  const { navigation, archive, deletion, upload, drop, filters, back, saved } = useApplicationWorkflow(setPending)
-  const { screen, selectedId, open } = navigation
+export default function DocumentRecognition({ pending, setPending }: DocumentRecognitionProps) {
+  const { navigation, archive, deletion, upload, drop, filters, returnToApplicationList, handleApplicationSaved } =
+    useApplicationWorkflow(setPending)
+  const { screen, selectedId, openApplicationScreen } = navigation
   const active = pending.find((row) => row.id === selectedId)
 
   return (
     <main className="application-workspace" {...drop.handlers}>
       <div className="application-content">
         {screen !== 'list' && (
-          <button className="back-to-list back-button" onClick={back}>
+          <button className="back-to-list back-button" onClick={returnToApplicationList}>
             Все заявления
           </button>
         )}
@@ -41,7 +45,7 @@ export default function DocumentRecognition({ pending, setPending }: Recognition
             pending={pending}
             archive={archive}
             deletion={deletion}
-            open={open}
+            openApplicationScreen={openApplicationScreen}
             dragging={drop.dragging}
           />
         )}
@@ -51,21 +55,21 @@ export default function DocumentRecognition({ pending, setPending }: Recognition
             busy={upload.recognizing}
             dragging={drop.dragging}
             error={upload.uploadError}
-            choose={upload.chooseDocument}
-            recognize={upload.recognizeDocument}
+            onSelectFile={upload.chooseDocument}
+            onRecognize={upload.recognizeDocument}
           />
         )}
         {screen === 'review' && active && (
           <ApplicationReview
             key={active.id}
             application={active}
-            update={(extracted) =>
+            onUpdateFields={(extracted) =>
               setPending((rows) => rows.map((row) => (row.id === active.id ? { ...row, extracted } : row)))
             }
-            onSaved={saved}
+            onSaved={handleApplicationSaved}
           />
         )}
-        {screen === 'saved' && <SavedDetailsPage id={selectedId} />}
+        {screen === 'saved' && <SavedApplicationPage id={selectedId} />}
       </div>
       <DeleteApplicationsDialog deletion={deletion} loading={archive.loading} />
     </main>
@@ -73,15 +77,18 @@ export default function DocumentRecognition({ pending, setPending }: Recognition
 }
 
 function useApplicationNavigation() {
-  const [page, setPage] = useState<{ screen: Screen; selectedId: string }>({ screen: 'list', selectedId: '' })
-  function open(screen: Screen, selectedId = '') {
+  const [page, setPage] = useState<{ screen: ApplicationScreen; selectedId: string }>({
+    screen: 'list',
+    selectedId: '',
+  })
+  function openApplicationScreen(screen: ApplicationScreen, selectedId = '') {
     setPage({ screen, selectedId })
   }
-  return { ...page, open }
+  return { ...page, openApplicationScreen }
 }
 
-function SavedDetailsPage({ id }: { id: string }) {
-  const { value, error, reload } = useResource<SavedDetails>(applicationPath(id))
+function SavedApplicationPage({ id }: { id: string }) {
+  const { value, error, reload } = useResource<SavedApplicationDetails>(buildApplicationPath(id))
   if (error)
     return (
       <p role="alert">
@@ -93,22 +100,22 @@ function SavedDetailsPage({ id }: { id: string }) {
   return <SavedApplication application={value} />
 }
 
-type DeleteTarget = ApplicationEntry | 'history'
-function useApplicationDeletion(setPending: RecognitionProps['setPending'], refresh: () => void) {
+type ApplicationDeleteTarget = ApplicationEntry | 'history'
+function useApplicationDeletion(setPending: DocumentRecognitionProps['setPending'], refresh: () => void) {
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
-  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<ApplicationDeleteTarget | null>(null)
   const deleteDialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (deleteTarget) deleteDialog.current?.showModal()
   }, [deleteTarget])
-  async function deleteApplications(target: DeleteTarget) {
+  async function deleteApplications(target: ApplicationDeleteTarget) {
     if (deleting) return
     setDeleting(true)
     setError('')
     try {
       if (target === 'history') {
-        await clearArchive()
+        await clearApplicationArchive()
         setPending([])
       } else {
         if (!target.pending) await deleteApplication(target.id)
@@ -124,19 +131,19 @@ function useApplicationDeletion(setPending: RecognitionProps['setPending'], refr
   return { deleting, deleteTarget, setDeleteTarget, deleteDialog, deleteApplications, error, setError }
 }
 
-type ListProps = {
+type ApplicationListProps = {
   pending: PendingApplication[]
   archive: ReturnType<typeof useApplicationArchive>
-  deletion: Deletion
+  deletion: ApplicationDeletion
   filter: ArchiveFilter
   setFilter: (value: ArchiveFilter) => void
   query: string
   setQuery: (value: string) => void
-  open: Navigation['open']
+  openApplicationScreen: ApplicationNavigation['openApplicationScreen']
   dragging: boolean
 }
 
-function buildEntries({ pending, archive, filter, query }: ListProps) {
+function buildApplicationEntries({ pending, archive, filter, query }: ApplicationListProps) {
   const term = query.trim().toLocaleLowerCase('ru')
   const drafts = pending.map((row) => ({
     id: row.id,
@@ -152,18 +159,23 @@ function buildEntries({ pending, archive, filter, query }: ListProps) {
       .includes(term)
   )
   const ids = new Set(pending.map((row) => row.id))
-  const saved = archive.records.filter((row) => !ids.has(row.id)).map((row) => ({ ...row, pending: false }))
+  const archivedApplications = archive.records
+    .filter((row) => !ids.has(row.id))
+    .map((row) => ({ ...row, pending: false }))
   const rows: ApplicationEntry[] = []
   if (filter !== 'saved') rows.push(...matching)
-  if (filter !== 'pending') rows.push(...saved)
-  return { visible: rows.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), draftCount: matching.length }
+  if (filter !== 'pending') rows.push(...archivedApplications)
+  return {
+    visible: rows.sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt)),
+    draftCount: matching.length,
+  }
 }
 
-function ApplicationList(props: ListProps) {
-  const { open, archive, deletion, query, setQuery, filter, setFilter, dragging, pending } = props
+function ApplicationList(props: ApplicationListProps) {
+  const { openApplicationScreen, archive, deletion, query, setQuery, filter, setFilter, dragging, pending } = props
   const { loading, error, total, hasNextPage, loadMore } = archive
   const { deleting, setDeleteTarget } = deletion
-  const { visible, draftCount } = buildEntries(props)
+  const { visible, draftCount } = buildApplicationEntries(props)
   const showTotal = filter !== 'pending' && !loading && !error
   const filters = [
     { key: 'all', label: 'Все', count: showTotal ? total + draftCount : undefined },
@@ -172,7 +184,7 @@ function ApplicationList(props: ListProps) {
   ] as const
   return (
     <>
-      <UploadButtons dragging={dragging} disabled={deleting} start={() => open('upload')} />
+      <UploadButtons dragging={dragging} disabled={deleting} onStartUpload={() => openApplicationScreen('upload')} />
       <ApplicationSearch query={query} setQuery={setQuery} />
       <FilterTabs label="Статус заявления" items={filters} selected={filter} onChange={setFilter} />
       {deletion.error && <p role="alert">{deletion.error}</p>}
@@ -184,11 +196,11 @@ function ApplicationList(props: ListProps) {
       )}
       <div className="application-list">
         {visible.map((row) => (
-          <ApplicationRow key={row.id} {...{ row, deletion, loading, open }} />
+          <ApplicationRow key={row.id} {...{ row, deletion, loading, openApplicationScreen }} />
         ))}
       </div>
       {hasNextPage && filter !== 'pending' && !loading && !error && (
-        <button className="back-button" onClick={loadMore}>
+        <button className="load-more" onClick={loadMore}>
           Показать ещё
         </button>
       )}
@@ -198,7 +210,11 @@ function ApplicationList(props: ListProps) {
       )}
       <div className="application-footer">
         {!!(total + pending.length) && (
-          <button className="clear-applications" disabled={loading || deleting} onClick={() => setDeleteTarget('history')}>
+          <button
+            className="clear-applications"
+            disabled={loading || deleting}
+            onClick={() => setDeleteTarget('history')}
+          >
             Очистить историю
           </button>
         )}
@@ -208,17 +224,29 @@ function ApplicationList(props: ListProps) {
   )
 }
 
-function UploadButtons({ dragging, disabled, start }: { dragging: boolean; disabled: boolean; start: () => void }) {
+function UploadButtons({
+  dragging,
+  disabled,
+  onStartUpload,
+}: {
+  dragging: boolean
+  disabled: boolean
+  onStartUpload: () => void
+}) {
   return (
     <>
       <div className="application-list-heading">
         <h1>Обработка заявлений</h1>
-        <button className="action-primary recognize-action" disabled={disabled} onClick={start}>
+        <button className="action-primary recognize-action" disabled={disabled} onClick={onStartUpload}>
           <span className="recognize-icon" aria-hidden="true" />
           Новое заявление
         </button>
       </div>
-      <button className={'application-drop-hint' + (dragging ? ' dragging' : '')} disabled={disabled} onClick={start}>
+      <button
+        className={'application-drop-hint' + (dragging ? ' dragging' : '')}
+        disabled={disabled}
+        onClick={onStartUpload}
+      >
         <Icon name="folder" />
         <strong>Перетащите заявление или выберите файл</strong>
         <small>JPG, PNG, DOCX, PDF, TXT до 12 МБ · Можно вставить текст</small>
@@ -230,12 +258,12 @@ function ApplicationRow({
   row,
   deletion,
   loading,
-  open,
+  openApplicationScreen,
 }: {
   row: ApplicationEntry
-  deletion: Deletion
+  deletion: ApplicationDeletion
   loading: boolean
-  open: Navigation['open']
+  openApplicationScreen: ApplicationNavigation['openApplicationScreen']
 }) {
   const { deleting, setDeleteTarget } = deletion
   return (
@@ -244,7 +272,7 @@ function ApplicationRow({
         className="application-row"
         disabled={deleting}
         onClick={() => {
-          open(row.pending ? 'review' : 'saved', row.id)
+          openApplicationScreen(row.pending ? 'review' : 'saved', row.id)
         }}
       >
         <span className="application-symbol">
@@ -255,7 +283,9 @@ function ApplicationRow({
           {row.applicant}
         </span>
         <time dateTime={row.createdAt}>{new Date(row.createdAt).toLocaleDateString('ru-RU')}</time>
-        <small className={row.pending ? 'needs-review' : 'is-checked'}>{row.pending ? 'На проверке' : 'Проверено'}</small>
+        <small className={row.pending ? 'needs-review' : 'is-checked'}>
+          {row.pending ? 'На проверке' : 'Проверено'}
+        </small>
       </button>
       <button
         className="delete-application"
@@ -270,7 +300,7 @@ function ApplicationRow({
   )
 }
 
-function DeleteApplicationsDialog({ deletion, loading }: { deletion: Deletion; loading: boolean }) {
+function DeleteApplicationsDialog({ deletion, loading }: { deletion: ApplicationDeletion; loading: boolean }) {
   const { deleteDialog, setDeleteTarget, deleteTarget, deleting, deleteApplications } = deletion
   const clearingHistory = deleteTarget === 'history'
   return (
@@ -304,41 +334,50 @@ function DeleteApplicationsDialog({ deletion, loading }: { deletion: Deletion; l
   )
 }
 
-function useApplicationWorkflow(setPending: RecognitionProps['setPending']) {
+function useApplicationWorkflow(setPending: DocumentRecognitionProps['setPending']) {
   const navigation = useApplicationNavigation()
-  const { screen, selectedId, open } = navigation
+  const { screen, selectedId, openApplicationScreen } = navigation
   const [filter, setFilter] = useState<ArchiveFilter>('all')
   const [query, setQuery] = useState('')
   const archive = useApplicationArchive(query.trim(), screen === 'list' && filter !== 'pending')
   const deletion = useApplicationDeletion(setPending, archive.refresh)
-  function reviewDocument(file: File, result: Recognition) {
+  function reviewDocument(file: File, result: RecognitionResult) {
     const entry = { ...result, file, id: crypto.randomUUID(), createdAt: new Date().toISOString() }
     setPending((rows) => [entry, ...rows])
-    open('review', entry.id)
+    openApplicationScreen('review', entry.id)
   }
   const upload = useRecognitionUpload({
     deleting: deletion.deleting,
     reviewDocument,
-    setScreen: open,
+    setScreen: openApplicationScreen,
     setError: deletion.setError,
   })
   const drop = useDocumentDrop(screen, upload.recognizing || deletion.deleting, upload.chooseDocument)
-  function back() {
+  function returnToApplicationList() {
     upload.resetUpload()
     deletion.setError('')
     archive.refresh()
-    open('list')
+    openApplicationScreen('list')
   }
-  function saved() {
+  function handleApplicationSaved() {
     setPending((rows) => rows.filter((row) => row.id !== selectedId))
     setFilter('all')
     setQuery('')
-    open('saved', selectedId)
+    openApplicationScreen('saved', selectedId)
   }
-  return { navigation, archive, deletion, upload, drop, filters: { filter, setFilter, query, setQuery }, back, saved }
+  return {
+    navigation,
+    archive,
+    deletion,
+    upload,
+    drop,
+    filters: { filter, setFilter, query, setQuery },
+    returnToApplicationList,
+    handleApplicationSaved,
+  }
 }
 
-function ApplicationSearch({ query, setQuery }: Pick<ListProps, 'query' | 'setQuery'>) {
+function ApplicationSearch({ query, setQuery }: Pick<ApplicationListProps, 'query' | 'setQuery'>) {
   return (
     <label className="application-search">
       <Icon name="search" />

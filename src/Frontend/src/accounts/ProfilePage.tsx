@@ -10,7 +10,7 @@ const dateFormat = new Intl.DateTimeFormat('ru', {
   timeZone: 'UTC',
 })
 
-type Profile = {
+type AccountProfile = {
   fullName: string
   studentNumber?: string
   birthDate?: string
@@ -26,25 +26,16 @@ type Profile = {
   educationLevel?: string
 }
 
-export default function ProfilePage({ account, back }: { account: Account; back: () => void }) {
-  const { value: profile, error } = useResource<Profile>(profilePath)
+export default function ProfilePage({ account, onBack }: { account: Account; onBack: () => void }) {
+  const { value: profile, error } = useResource<AccountProfile>(profilePath)
 
   return (
     <main className="management people-page personal-profile">
-      <button className="back-button profile-back" onClick={back}>
+      <button className="back-button profile-back" onClick={onBack}>
         Назад
       </button>
       <h1>Мой профиль</h1>
-      <div className="profile-identity">
-        <span className="avatar" aria-hidden="true">
-          {account.initials.toUpperCase()}
-        </span>
-        <div>
-          <span>{roles[account.role]}</span>
-          <h2>{profile?.fullName || account.name}</h2>
-          <span>Волгатех</span>
-        </div>
-      </div>
+      <ProfileIdentity account={account} profile={profile} />
       {error && <p role="alert">{error}</p>}
       {!profile && !error && <p role="status">Загрузка профиля…</p>}
       {profile && <ProfileDetails account={account} profile={profile} />}
@@ -52,10 +43,30 @@ export default function ProfilePage({ account, back }: { account: Account; back:
   )
 }
 
-function ProfileDetails({ account, profile }: { account: Account; profile: Profile }) {
+function ProfileIdentity({ account, profile }: { account: Account; profile?: AccountProfile }) {
+  const subtitle = [
+    roles[account.role] + ' Волгатеха',
+    profile?.groupName,
+    profile?.course ? profile.course + ' курс' : undefined,
+  ].filter(Boolean)
+
+  return (
+    <header className="profile-identity">
+      <span className="avatar" aria-hidden="true">
+        {account.initials.toUpperCase()}
+      </span>
+      <div>
+        <h2>{profile?.fullName || account.name}</h2>
+        <p>{subtitle.join('\u00a0· ')}</p>
+      </div>
+    </header>
+  )
+}
+
+function ProfileDetails({ account, profile }: { account: Account; profile: AccountProfile }) {
   return (
     <div className="profile-sections">
-      <Details
+      <ProfileSection
         icon="person"
         title="Личные данные"
         rows={[
@@ -66,7 +77,7 @@ function ProfileDetails({ account, profile }: { account: Account; profile: Profi
           ['Гражданство', profile.citizenship],
         ]}
       />
-      <Details
+      <ProfileSection
         icon="study"
         title="Обучение"
         rows={[
@@ -75,12 +86,8 @@ function ProfileDetails({ account, profile }: { account: Account; profile: Profi
           ['Уровень', profile.educationLevel],
           ['Форма обучения', profile.studyForm],
         ]}
-        highlight={[
-          ['Группа', profile.groupName],
-          ['Курс', profile.course],
-        ]}
       />
-      <Details
+      <ProfileSection
         icon="mail"
         title="Контакты"
         rows={[
@@ -92,14 +99,13 @@ function ProfileDetails({ account, profile }: { account: Account; profile: Profi
   )
 }
 
-type Field = [string, string | number | undefined | null]
-type DetailsProps = { icon: 'person' | 'study' | 'mail'; title: string; rows: Field[]; highlight?: Field[] }
+type ProfileField = [string, string | number | undefined | null]
+type ProfileSectionProps = { icon: 'person' | 'study' | 'mail'; title: string; rows: ProfileField[] }
 
-function Details({ icon, title, rows, highlight = [] }: DetailsProps) {
-  const hasValue = ([, value]: Field) => value != null && value !== ''
-  const filled = rows.filter(hasValue)
-  const featured = highlight.filter(hasValue)
-  if (!filled.length && !featured.length) return null
+function ProfileSection({ icon, title, rows }: ProfileSectionProps) {
+  const hasProfileValue = ([, value]: ProfileField) => value != null && value !== ''
+  const filled = rows.filter(hasProfileValue)
+  if (!filled.length) return null
 
   return (
     <section className={'profile-section ' + icon}>
@@ -107,25 +113,14 @@ function Details({ icon, title, rows, highlight = [] }: DetailsProps) {
         <Icon name={icon} />
         {title}
       </h3>
-      {!!featured.length && (
-        <div className="study-summary">
-          {featured.map(([label, value]) => (
-            <span key={label}>
-              {label} <b>{value}</b>
-            </span>
-          ))}
-        </div>
-      )}
-      {!!filled.length && (
-        <dl>
-          {filled.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <dl>
+        {filled.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   )
 }

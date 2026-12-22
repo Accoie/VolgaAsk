@@ -7,11 +7,11 @@ type PollingOptions<T> = {
   load: (path: string, signal: AbortSignal) => Promise<T>
   delayMs?: number
 } & ({ pending: (value: T) => boolean; intervalMs: number } | { pending?: never; intervalMs?: never })
-type Result<T> = { path: string; value?: T; error?: string }
+type PollingResult<T> = { path: string; value?: T; error?: string }
 
 export function usePolling<T>(options: PollingOptions<T>) {
   const { path, load, pending, intervalMs, delayMs = 0 } = options
-  const [result, setResult] = useState<Result<T>>()
+  const [result, setResult] = useState<PollingResult<T>>()
   const [revision, setRevision] = useState(0)
   useEffect(() => {
     setResult(undefined)
@@ -19,7 +19,7 @@ export function usePolling<T>(options: PollingOptions<T>) {
     const controller = new AbortController()
     const resource = { path, load, delayMs }
     const policy = pending ? { pending, intervalMs } : undefined
-    const stop = poll(resource, controller.signal, setResult, policy)
+    const stop = startPolling(resource, controller.signal, setResult, policy)
     return () => {
       controller.abort()
       stop()
@@ -35,10 +35,10 @@ export function usePolling<T>(options: PollingOptions<T>) {
 
 type PollingPolicy<T> = { pending: (value: T) => boolean; intervalMs: number }
 
-function poll<T>(
+function startPolling<T>(
   resource: { path: string; load: PollingOptions<T>['load']; delayMs: number },
   signal: AbortSignal,
-  update: (value: Result<T>) => void,
+  update: (value: PollingResult<T>) => void,
   policy?: PollingPolicy<T>
 ) {
   const { path, load, delayMs } = resource

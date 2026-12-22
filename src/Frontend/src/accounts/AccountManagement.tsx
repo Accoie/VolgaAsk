@@ -3,18 +3,18 @@ import { searchDelayMs, useResource } from '../shared/useResource'
 import { Pagination } from '../shared/Pagination'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  accountsUrl,
+  buildAccountsUrl,
   createAccount,
   updateAccount,
   type AccountChange,
-  type AccountPage,
+  type AccountDirectoryPage,
   type AccountStatus,
 } from './accountApi'
 import { roles, type Account, type Role } from './accountTypes'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
 
 const filters = { all: 'Все', Student: 'Студенты', Employee: 'Сотрудники', Admin: 'Администраторы' }
-type Filter = keyof typeof filters
+type AccountFilter = keyof typeof filters
 const options = Object.entries(roles).map(([role, name]) => (
   <option value={role} key={role}>
     {name}
@@ -22,17 +22,17 @@ const options = Object.entries(roles).map(([role, name]) => (
 ))
 
 function useAccountDirectory() {
-  const { page, setPage, filter, search, status, applyFilter, reset } = useAccountFilters()
+  const { page, setPage, filter, search, status, createFilterHandler, resetFilters } = useAccountFilters()
   const { busy, execute, error } = useOperation()
   const [creating, setCreating] = useState(false)
 
-  const url = accountsUrl(page, filter, status, search)
+  const url = buildAccountsUrl(page, filter, status, search)
   const {
     value: results,
     error: loadError,
     loading,
     reload,
-  } = useResource<AccountPage>(url, search.trim() ? searchDelayMs : 0)
+  } = useResource<AccountDirectoryPage>(url, search.trim() ? searchDelayMs : 0)
   const counts = {
     all: results?.total,
     Student: results?.students,
@@ -40,15 +40,15 @@ function useAccountDirectory() {
     Admin: results?.administrators,
   }
 
-  function update(user: Account, changes: AccountChange) {
+  function applyAccountChanges(user: Account, changes: AccountChange) {
     return execute(async () => {
       await updateAccount(user.id, changes)
       reload()
     })
   }
 
-  function created(user: Account) {
-    reset(user.login)
+  function handleAccountCreated(user: Account) {
+    resetFilters(user.login)
     reload()
     setCreating(false)
   }
@@ -59,12 +59,12 @@ function useAccountDirectory() {
       search,
       status,
       counts,
-      selectRole: applyFilter('filter'),
-      searchUsers: applyFilter('search'),
-      selectStatus: applyFilter('status'),
+      selectRole: createFilterHandler('filter'),
+      searchUsers: createFilterHandler('search'),
+      selectStatus: createFilterHandler('status'),
     },
     page: { results, setPage, loading },
-    actions: { busy, update, created, creating, setCreating },
+    actions: { busy, applyAccountChanges, handleAccountCreated, creating, setCreating },
     error: error || loadError,
   }
 }
@@ -72,7 +72,7 @@ function useAccountDirectory() {
 export default function AccountManagement({ account }: { account: Account }) {
   const directory = useAccountDirectory()
   const { results, setPage, loading } = directory.page
-  const { busy, update, created, creating, setCreating } = directory.actions
+  const { busy, applyAccountChanges, handleAccountCreated, creating, setCreating } = directory.actions
   const { error } = directory
   return (
     <main className="management people-page accounts">
@@ -88,7 +88,9 @@ export default function AccountManagement({ account }: { account: Account }) {
       {loading ? (
         <p role="status">Загрузка пользователей…</p>
       ) : (
-        results && <AccountList users={results.items} currentId={account.id} busy={busy} update={update} />
+        results && (
+          <AccountList users={results.items} currentId={account.id} busy={busy} onAccountChange={applyAccountChanges} />
+        )
       )}
       {results && (
         <Pagination
@@ -99,19 +101,19 @@ export default function AccountManagement({ account }: { account: Account }) {
           onChange={setPage}
         />
       )}
-      {creating && <CreateAccount created={created} close={() => setCreating(false)} />}
+      {creating && <CreateAccountForm onAccountCreated={handleAccountCreated} onClose={() => setCreating(false)} />}
     </main>
   )
 }
 
-type ListProps = {
+type AccountListProps = {
   users: Account[]
   currentId: string
   busy: boolean
-  update: (user: Account, changes: AccountChange) => void
+  onAccountChange: (user: Account, changes: AccountChange) => void
 }
 
-function AccountList({ users, currentId, busy, update }: ListProps) {
+function AccountList({ users, currentId, busy, onAccountChange }: AccountListProps) {
   if (!users.length)
     return (
       <p className="empty-accounts" role="status">
@@ -127,23 +129,29 @@ function AccountList({ users, currentId, busy, update }: ListProps) {
         <span>Доступ</span>
       </div>
       {users.map((user) => (
-        <AccountRow key={user.id} user={user} currentId={currentId} busy={busy} update={update} />
+        <AccountRow key={user.id} user={user} currentId={currentId} busy={busy} onAccountChange={onAccountChange} />
       ))}
     </div>
   )
 }
 
-function CreateAccount({ created, close }: { created: (account: Account) => void; close: () => void }) {
+function CreateAccountForm({
+  onAccountCreated,
+  onClose,
+}: {
+  onAccountCreated: (account: Account) => void
+  onClose: () => void
+}) {
   const { busy, execute, error } = useOperation()
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     dialog.current?.showModal()
   }, [])
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function handleCreateAccountSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
-    await execute(async () => created(await createAccount(fields)))
+    await execute(async () => onAccountCreated(await createAccount(fields)))
   }
 
   return (
@@ -154,14 +162,14 @@ function CreateAccount({ created, close }: { created: (account: Account) => void
       onCancel={(event) => {
         if (busy) event.preventDefault()
       }}
-      onClose={close}
+      onClose={onClose}
     >
-      <form onSubmit={submit}>
+      <form onSubmit={handleCreateAccountSubmit}>
         <h2 id="create-title">Создать аккаунт</h2>
-        <AccountFields />
+        <AccountFormFields />
         {error && <p role="alert">{error}</p>}
         <div className="actions">
-          <button type="button" disabled={busy} onClick={close}>
+          <button type="button" disabled={busy} onClick={onClose}>
             Отмена
           </button>
           <button className="primary" disabled={busy}>
@@ -186,7 +194,7 @@ function AccountFilters({
     <>
       {' '}
       <div className="role-filters" role="group" aria-label="Фильтр по роли">
-        {(Object.keys(filters) as Filter[]).map((key) => (
+        {(Object.keys(filters) as AccountFilter[]).map((key) => (
           <button key={key} aria-pressed={filter === key} onClick={() => selectRole(key)}>
             {filters[key]}
             <span>{counts[key] ?? '–'}</span>
@@ -204,7 +212,11 @@ function AccountFilters({
             onChange={(event) => searchUsers(event.target.value)}
           />
         </label>
-        <select aria-label="Статус" value={status} onChange={(event) => selectStatus(event.target.value as AccountStatus)}>
+        <select
+          aria-label="Статус"
+          value={status}
+          onChange={(event) => selectStatus(event.target.value as AccountStatus)}
+        >
           <option value="all">Все статусы</option>
           <option value="active">Активные</option>
           <option value="blocked">Заблокированные</option>
@@ -214,26 +226,26 @@ function AccountFilters({
   )
 }
 
-type DirectoryFilters = { filter: Filter; search: string; status: AccountStatus }
+type DirectoryFilters = { filter: AccountFilter; search: string; status: AccountStatus }
 const defaultFilters: DirectoryFilters = { filter: 'all', search: '', status: 'all' }
 
 function useAccountFilters() {
   const [page, setPage] = useState(1)
   const [filters, setFilters] = useState(defaultFilters)
-  function applyFilter<K extends keyof DirectoryFilters>(key: K) {
+  function createFilterHandler<K extends keyof DirectoryFilters>(key: K) {
     return (value: DirectoryFilters[K]) => {
       setFilters((current) => ({ ...current, [key]: value }))
       setPage(1)
     }
   }
-  function reset(login: string) {
+  function resetFilters(login: string) {
     setFilters({ ...defaultFilters, search: login })
     setPage(1)
   }
-  return { ...filters, page, setPage, applyFilter, reset }
+  return { ...filters, page, setPage, createFilterHandler, resetFilters }
 }
 
-function AccountRow({ user, currentId, busy, update }: Omit<ListProps, 'users'> & { user: Account }) {
+function AccountRow({ user, currentId, busy, onAccountChange }: Omit<AccountListProps, 'users'> & { user: Account }) {
   const self = user.id === currentId
   return (
     <div className="account-row" key={user.id}>
@@ -253,7 +265,7 @@ function AccountRow({ user, currentId, busy, update }: Omit<ListProps, 'users'> 
           aria-label={'Роль ' + user.login}
           value={user.role}
           disabled={busy}
-          onChange={(event) => update(user, { role: event.target.value as Role })}
+          onChange={(event) => onAccountChange(user, { role: event.target.value as Role })}
         >
           {options}
         </select>
@@ -268,7 +280,7 @@ function AccountRow({ user, currentId, busy, update }: Omit<ListProps, 'users'> 
           type="button"
           disabled={busy}
           className={user.isActive ? 'danger' : 'restore'}
-          onClick={() => update(user, { isActive: !user.isActive })}
+          onClick={() => onAccountChange(user, { isActive: !user.isActive })}
         >
           {user.isActive ? 'Заблокировать' : 'Разблокировать'}
         </button>
@@ -277,7 +289,7 @@ function AccountRow({ user, currentId, busy, update }: Omit<ListProps, 'users'> 
   )
 }
 
-function AccountFields() {
+function AccountFormFields() {
   const [newRole, setNewRole] = useState('Student')
   return (
     <>

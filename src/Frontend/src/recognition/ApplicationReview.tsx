@@ -1,61 +1,87 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DocumentPreview } from '../documents/DocumentPreview'
-import { extractFields, validateFields, saveApplication, applicationPath } from './recognitionApi'
+import { extractFields, validateFields, saveApplication, buildApplicationPath } from './recognitionApi'
 import { errorMessage } from '../shared/http/errors'
-import type { PendingApplication, Field, Value, Extraction, DisplayField, SavedDetails } from './recognitionTypes'
+import type {
+  PendingApplication,
+  ApplicationField,
+  ApplicationFieldValue,
+  FieldExtraction,
+  SavedApplicationField,
+  SavedApplicationDetails,
+} from './recognitionTypes'
 import { SourceDocument } from './SourceDocument'
-import { display } from './recognitionTypes'
+import { formatFieldValue } from './recognitionTypes'
 
 const CLIPBOARD_WRITE_FAILED = 'Браузер не разрешил копирование в буфер обмена.'
 
-type ReviewProps = {
+type ApplicationReviewProps = {
   application: PendingApplication
-  update: (draft: Extraction) => void
+  onUpdateFields: (draft: FieldExtraction) => void
   onSaved: () => void
 }
 
-function useReview({ application, update, onSaved }: ReviewProps) {
+function useApplicationReview({ application, onUpdateFields, onSaved }: ApplicationReviewProps) {
   const [switchingTo, setSwitchingTo] = useState('')
   const draft = switchingTo ? null : application.extracted
   const ocrText = useMemo(() => application.blocks.map((block) => block.text).join('\n'), [application.blocks])
-  const { status, error, active, run } = useReviewRequest()
+  const { status, error, reviewRequestRef, runReviewRequest } = useReviewRequest()
   const [focused, setFocused] = useState('')
   function selectTemplate(id: string) {
     const template = application.templates.find((item) => item.id === id)
-    if (!template || active.current || id === draft?.template_id) return
+    if (!template || reviewRequestRef.current || id === draft?.template_id) return
     setChecked(false)
     setFocused('')
     setSwitchingTo(id)
-    void run('Распознаём поля по шаблону «' + template.title + '»…', async (signal) => {
+    void runReviewRequest('Распознаём поля по шаблону «' + template.title + '»…', async (signal) => {
       try {
         const extracted = await extractFields(template, ocrText, signal)
-        if (!signal.aborted) update(extracted)
-      } catch (e) {
-        throw new Error(`Не удалось применить шаблон «${template.title}». ${errorMessage(e)}`)
+        if (!signal.aborted) onUpdateFields(extracted)
+      } catch (error) {
+        throw new Error(`Не удалось применить шаблон «${template.title}». ${errorMessage(error)}`)
       } finally {
         if (!signal.aborted) setSwitchingTo('')
       }
     })
   }
 
-  function edit(key: string, value: Value) {
+  function editFieldValue(key: string, value: ApplicationFieldValue) {
     if (!draft) return
     setChecked(false)
     const errors = { ...draft.errors }
     const source_lines = { ...draft.source_lines }
     delete errors[key]
     delete source_lines[key]
-    update({ ...draft, values: { ...draft.values, [key]: value }, errors, source_lines })
+    onUpdateFields({ ...draft, values: { ...draft.values, [key]: value }, errors, source_lines })
   }
 
-  const { checked, setChecked, verify, save } = useValidation({ application, update, onSaved, draft, run, ocrText })
-  return { draft, focused, setFocused, selectTemplate, edit, checked, verify, save, status, error, switchingTo }
+  const { checked, setChecked, validateDraft, saveReviewedApplication } = useApplicationValidation({
+    application,
+    onUpdateFields,
+    onSaved,
+    draft,
+    runReviewRequest,
+    ocrText,
+  })
+  return {
+    draft,
+    focused,
+    setFocused,
+    selectTemplate,
+    editFieldValue,
+    checked,
+    validateDraft,
+    saveReviewedApplication,
+    status,
+    error,
+    switchingTo,
+  }
 }
 
-export function ApplicationReview(props: ReviewProps) {
+export function ApplicationReview(props: ApplicationReviewProps) {
   const { application } = props
-  const review = useReview(props)
-  const { draft, focused, selectTemplate, checked, verify, status, error, switchingTo } = review
+  const review = useApplicationReview(props)
+  const { draft, focused, selectTemplate, checked, validateDraft, status, error, switchingTo } = review
   const notice = draft ? draft.notice : application.notice
   return (
     <section className="application-panel review-panel">
@@ -71,9 +97,9 @@ export function ApplicationReview(props: ReviewProps) {
             <option value="" disabled>
               Выберите шаблон
             </option>
-            {application.templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.title}
+            {application.templates.map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.title}
               </option>
             ))}
           </select>
@@ -90,7 +116,7 @@ export function ApplicationReview(props: ReviewProps) {
           <SourceDocument application={application} draft={draft} focused={focused} />
           {draft && (
             <label className="staff-check">
-              <input type="checkbox" checked={checked} disabled={!!status} onChange={verify} />
+              <input type="checkbox" checked={checked} disabled={!!status} onChange={validateDraft} />
               Данные проверены сотрудником
             </label>
           )}
@@ -101,27 +127,27 @@ export function ApplicationReview(props: ReviewProps) {
   )
 }
 
-function FieldInput({
+function ApplicationFieldInput({
   field,
   value,
   error,
-  focus,
-  change,
+  onFocus,
+  onChange,
 }: {
-  field: Field
-  value: Value
+  field: ApplicationField
+  value: ApplicationFieldValue
   error?: string
-  focus: () => void
-  change: (value: Value) => void
+  onFocus: () => void
+  onChange: (value: ApplicationFieldValue) => void
 }) {
   const isChoice = field.type === 'choice'
-  const printed = isChoice && !field.options.includes(String(value)) ? '' : display(value)
-  const props = { required: field.required, 'aria-invalid': !!error || (field.required && !printed), onFocus: focus }
+  const printed = isChoice && !field.options.includes(String(value)) ? '' : formatFieldValue(value)
+  const props = { required: field.required, 'aria-invalid': !!error || (field.required && !printed), onFocus }
   return (
     <label>
       {field.label || field.key}
       {isChoice ? (
-        <select {...props} value={printed} onChange={(e) => change(e.target.value || null)}>
+        <select {...props} value={printed} onChange={(event) => onChange(event.target.value || null)}>
           <option value="">Не распознано</option>
           {field.options.map((option) => (
             <option key={option} value={option}>
@@ -135,9 +161,9 @@ function FieldInput({
           value={printed}
           placeholder="Не распознано"
           inputMode={field.type === 'integer' ? 'numeric' : 'text'}
-          onChange={(e) => {
-            const input = e.target.value
-            change(readInputValue(input, field))
+          onChange={(event) => {
+            const input = event.target.value
+            onChange(parseFieldValue(input, field))
           }}
         />
       )}
@@ -145,7 +171,7 @@ function FieldInput({
   )
 }
 
-export function SavedApplication({ application }: { application: SavedDetails }) {
+export function SavedApplication({ application }: { application: SavedApplicationDetails }) {
   const { fields } = application
   return (
     <section className="saved-application">
@@ -158,13 +184,13 @@ export function SavedApplication({ application }: { application: SavedDetails })
         <section className="application-panel">
           <div className="application-list-heading">
             <h2>Проверенные данные</h2>
-            <CopyFields fields={fields} />
+            <CopyApplicationFields fields={fields} />
           </div>
           <dl>
             {fields.map((field) => (
               <div key={field.key}>
                 <dt>{field.caption}</dt>
-                <dd>{display(field.value) || '—'}</dd>
+                <dd>{formatFieldValue(field.value) || '—'}</dd>
               </div>
             ))}
           </dl>
@@ -174,22 +200,22 @@ export function SavedApplication({ application }: { application: SavedDetails })
   )
 }
 
-function previewFormat(contentType: string) {
+function getPreviewFormat(contentType: string) {
   if (contentType.startsWith('image/')) return 'image'
   if (contentType === 'application/pdf') return 'pdf'
   if (contentType === 'text/plain') return 'text'
   return 'docx'
 }
 
-function CopyFields({ fields, disabled = false }: { fields: DisplayField[]; disabled?: boolean }) {
+function CopyApplicationFields({ fields, disabled = false }: { fields: SavedApplicationField[]; disabled?: boolean }) {
   const [notice, setNotice] = useState('')
   useEffect(() => {
     setNotice('')
   }, [disabled])
-  async function copy() {
+  async function copyFieldValues() {
     try {
       await navigator.clipboard.writeText(
-        fields.map((field) => field.caption + ': ' + (display(field.value) || '—')).join('\n')
+        fields.map((field) => field.caption + ': ' + (formatFieldValue(field.value) || '—')).join('\n')
       )
       setNotice('Данные скопированы.')
     } catch {
@@ -200,7 +226,7 @@ function CopyFields({ fields, disabled = false }: { fields: DisplayField[]; disa
     <div className="copy-fields">
       <button
         disabled={disabled}
-        onClick={copy}
+        onClick={copyFieldValues}
         title="Скопировать проверенные данные"
         aria-label="Скопировать проверенные данные"
       >
@@ -217,70 +243,70 @@ function CopyFields({ fields, disabled = false }: { fields: DisplayField[]; disa
 function useReviewRequest() {
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
-  const active = useRef<AbortController | null>(null)
-  useEffect(() => () => active.current?.abort(), [])
+  const reviewRequestRef = useRef<AbortController | null>(null)
+  useEffect(() => () => reviewRequestRef.current?.abort(), [])
 
-  async function run(label: string, operation: (signal: AbortSignal) => Promise<void>) {
-    if (active.current) return
+  async function runReviewRequest(label: string, operation: (signal: AbortSignal) => Promise<void>) {
+    if (reviewRequestRef.current) return
     const controller = new AbortController()
-    active.current = controller
+    reviewRequestRef.current = controller
     setError('')
     setStatus(label)
     try {
       await operation(controller.signal)
-    } catch (e) {
-      if (!controller.signal.aborted) setError(errorMessage(e))
+    } catch (error) {
+      if (!controller.signal.aborted) setError(errorMessage(error))
     } finally {
-      active.current = null
+      reviewRequestRef.current = null
       if (!controller.signal.aborted) setStatus('')
     }
   }
-  return { status, error, active, run }
+  return { status, error, reviewRequestRef, runReviewRequest }
 }
 
-function useValidation({
+function useApplicationValidation({
   application,
-  update,
+  onUpdateFields,
   onSaved,
   draft,
-  run,
+  runReviewRequest,
   ocrText,
-}: ReviewProps & {
-  draft: Extraction | null
-  run: ReturnType<typeof useReviewRequest>['run']
+}: ApplicationReviewProps & {
+  draft: FieldExtraction | null
+  runReviewRequest: ReturnType<typeof useReviewRequest>['runReviewRequest']
   ocrText: string
 }) {
   const [checked, setChecked] = useState(false)
-  function verify() {
+  function validateDraft() {
     if (checked) {
       setChecked(false)
       return
     }
     if (!draft) return
-    void run('Проверяем значения…', async (signal) => {
+    void runReviewRequest('Проверяем значения…', async (signal) => {
       const result = await validateFields(draft, signal)
       if (signal.aborted) return
-      update({ ...result, source_lines: draft.source_lines })
+      onUpdateFields({ ...result, source_lines: draft.source_lines })
       setChecked(Object.keys(result.errors).length === 0)
     })
   }
 
-  function save() {
+  function saveReviewedApplication() {
     if (!draft || !checked) return
-    void run('Сохраняем заявление…', async (signal) => {
+    void runReviewRequest('Сохраняем заявление…', async (signal) => {
       const result = await saveApplication(application, draft, ocrText, signal)
       if (signal.aborted) return
       if (result.errors) {
-        update({ ...draft, errors: result.errors })
+        onUpdateFields({ ...draft, errors: result.errors })
         setChecked(false)
       } else if (result.id) onSaved()
     })
   }
-  return { checked, setChecked, verify, save }
+  return { checked, setChecked, validateDraft, saveReviewedApplication }
 }
 
-function ReviewFields({ draft, review }: { draft: Extraction; review: ReturnType<typeof useReview> }) {
-  const { setFocused, edit, save, checked, status } = review
+function ReviewFields({ draft, review }: { draft: FieldExtraction; review: ReturnType<typeof useApplicationReview> }) {
+  const { setFocused, editFieldValue, saveReviewedApplication, checked, status } = review
   const warnings = draft.fields.flatMap((field) => {
     const value = draft.values[field.key]
     const caption = field.label || field.key
@@ -296,13 +322,13 @@ function ReviewFields({ draft, review }: { draft: Extraction; review: ReturnType
     <div className="review-column">
       <fieldset className="review-fields" disabled={!!status} aria-label="Распознанные значения">
         {draft.fields.map((field) => (
-          <FieldInput
+          <ApplicationFieldInput
             key={field.key}
             field={field}
             value={draft.values[field.key] ?? null}
             error={draft.errors[field.key]}
-            focus={() => setFocused(field.key)}
-            change={(value) => edit(field.key, value)}
+            onFocus={() => setFocused(field.key)}
+            onChange={(value) => editFieldValue(field.key, value)}
           />
         ))}
       </fieldset>
@@ -317,8 +343,8 @@ function ReviewFields({ draft, review }: { draft: Extraction; review: ReturnType
       )}
       <small className="save-notice">Вместе с полями сохранятся исходный файл и распознанный текст.</small>
       <div className="review-actions">
-        <CopyFields fields={fields} disabled={!checked || !!status} />
-        <button className="action-primary" disabled={!checked || !!status} onClick={save}>
+        <CopyApplicationFields fields={fields} disabled={!checked || !!status} />
+        <button className="action-primary" disabled={!checked || !!status} onClick={saveReviewedApplication}>
           Сохранить заявление
         </button>
       </div>
@@ -327,18 +353,18 @@ function ReviewFields({ draft, review }: { draft: Extraction; review: ReturnType
 }
 
 const signedInteger = /^-?\d+$/
-function readInputValue(input: string, field: Field): Value {
+function parseFieldValue(input: string, field: ApplicationField): ApplicationFieldValue {
   if (!input) return null
   if (field.type !== 'integer' || !signedInteger.test(input)) return input
   const value = Number(input)
   return Number.isSafeInteger(value) ? value : input
 }
 
-function SavedSource({ application }: { application: SavedDetails }) {
+function SavedSource({ application }: { application: SavedApplicationDetails }) {
   const [preview, setPreview] = useState(false)
   const { source } = application
   const isPhoto = source?.contentType.startsWith('image/')
-  const path = applicationPath(application.id) + '/source'
+  const path = buildApplicationPath(application.id) + '/source'
   return (
     <section className="application-panel">
       <div className="application-list-heading">
@@ -369,8 +395,8 @@ function SavedSource({ application }: { application: SavedDetails }) {
             <DocumentPreview
               title={source.filename}
               path={path}
-              format={previewFormat(source.contentType)}
-              close={() => setPreview(false)}
+              format={getPreviewFormat(source.contentType)}
+              onClose={() => setPreview(false)}
             />
           )}
         </>

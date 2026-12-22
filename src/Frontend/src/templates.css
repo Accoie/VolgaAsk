@@ -1,17 +1,11 @@
 .management.document-workspace {
   min-width: 0; padding: clamp(20px, 3vw, 40px) max(20px, calc((100% - 1180px)/2));
 }
-.management-heading, .management-tabs, .document-tools, .management-tabs button, .document-tools .primary {
+.management-heading, .document-tools, .document-tools .primary {
   display: flex; align-items: center; gap: 10px;
 }
 .management-heading { justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 26px }
 .management-heading h1 { margin: 0; text-wrap: balance }
-.management-tabs { padding: 4px; background: var(--blue-soft); border-radius: 14px; gap: 4px }
-.management-tabs button {
-  flex: 1; justify-content: center; white-space: nowrap; border: 0; min-height: 40px;
-  background: transparent; color: var(--muted); font-weight: 500; font-size: 14px;
-}
-.management-tabs button[aria-pressed=true] { background: var(--surface); color: var(--blue); box-shadow: 0 2px 6px #19192b12 }
 .document-tools { margin-bottom: 18px; gap: 14px; font-size: 14px }
 .document-tools .history-search { flex: 1; min-width: 0 }
 .document-tools .primary { min-height: 44px; justify-content: center; font-weight: 500 }
@@ -34,15 +28,12 @@
 .kb-upload input[type=file] { width: 100% }
 @media (max-width: 760px) {
   .management.document-workspace { padding: 20px 14px }
-  .management-tabs { width: 100% }
-  .management-tabs button { padding: 8px; gap: 6px }
   .management-tabs svg, .knowledge-list .file-mark { display: none }
   .management-heading { margin-bottom: 16px }
   .document-tools { flex-direction: column; align-items: stretch; gap: 10px }
   .knowledge-list .document-list-row { padding: 14px; grid-template-columns: minmax(0,1fr) }
   .knowledge-list .document-list-heading { flex-wrap: wrap }
   .knowledge-list .expandable-title { flex-basis: min(100%, 200px) }
-  .knowledge-list .document-title-actions .document-icon-action { width: 44px; height: 44px }
 }
 .template-editor { flex: 1; min-width: 0; overflow-y: auto; padding: 24px max(18px,calc((100% - 1200px)/2)) }
 .editor-heading, .editor-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
@@ -59,18 +50,18 @@
 .component-panel h2 { margin: 0; font-size: 1.1rem }
 .component-panel p { margin: 0; font-size: .9rem; color: var(--muted) }
 .component-list { display: grid; gap: 6px; max-height: 55vh; overflow-y: auto }
-.component-row > button:first-child { display: flex; justify-content: space-between; align-items: center; text-align: left; flex: 1; min-width: 0 }
+.component-row > button:first-child { display: flex; justify-content: space-between; align-items: center; text-align: left; flex: 1; min-width: 0; padding: 8px 10px; gap: 6px }
 .component-list small { display: block; color: var(--muted); font-size: .75rem }
 .component-list b { color: var(--blue) }
-.component-row { display: flex; gap: 4px }
-.component-row .document-title-actions .document-icon-action {
-  align-self: stretch;
-  width: 30px;
-  height: auto;
-  min-height: 36px;
-  place-items: center;
+.component-row { display: flex; gap: 6px }
+.component-row > button:first-child span { min-width: 0 }
+.component-row .configure-field, .component-row .document-icon-action {
+  flex: none; width: var(--button-height); padding: 0;
+  display: grid; place-items: center; height: auto; min-height: var(--action-height);
 }
-.configure-field { color: var(--muted); padding: 6px }
+.configure-field { color: var(--muted); font-size: 18px }
+.editor-toolbar button[aria-label] { width: var(--action-height); padding: 0; font-size: 20px }
+.template-details .document-icon-action { height: var(--action-height); width: var(--action-height) }
 .component-form { display: grid; gap: 10px }
 .component-form fieldset { display: grid; gap: 8px; margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px }
 .component-form textarea { background: var(--surface); padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; resize: vertical }
@@ -110,6 +101,7 @@
 .template-details .primary { flex: 1 }
 .template-details a, .editor-toolbar a { color: var(--blue) }
 .template-thumbnail { position: relative; border-radius: 12px; overflow: hidden; background: var(--blue-soft) }
+.template-thumbnail > [role=alert] { padding: 0 56px 0 12px }
 .template-thumbnail iframe { display: block; width: 100%; height: clamp(180px,31vh,320px); border: 0; pointer-events: none }
 .template-thumbnail button { position: absolute; inset: 0; display: flex; justify-content: flex-end; align-items: start; border: none; padding: 8px; background: transparent }
 .template-thumbnail button:hover:enabled { background: var(--document-row-hover) }
@@ -132,6 +124,8 @@
   .library-layout, .editor-layout { grid-template-columns: minmax(0, 1fr) }
   .template-details { position: static; max-height: none }
 
-
   .template-row { padding: 10px 6px }
+  .editor-heading .actions { width: 100% }
+  .editor-heading .actions button { flex: 1 1 130px; padding-inline: 8px }
+  .editor-toolbar a { margin-inline: auto; padding-block: 8px }
 }

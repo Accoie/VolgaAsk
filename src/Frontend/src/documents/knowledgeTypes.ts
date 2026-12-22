@@ -1,5 +1,5 @@
 export type DocumentTitle = { id: string; title: string; filename: string }
-export type Entry = DocumentTitle & {
+export type LibraryDocumentEntry = DocumentTitle & {
   fromPortal: false
   date?: string
   effectiveDate?: string
@@ -7,10 +7,10 @@ export type Entry = DocumentTitle & {
   status: string
   errorCode?: string
 }
-export type Candidate = DocumentTitle & { fromPortal: true; canImport: boolean; otherCopy: boolean }
-export type Catalog = {
+export type PortalDocumentEntry = DocumentTitle & { fromPortal: true; canImport: boolean; otherCopy: boolean }
+export type KnowledgeCatalog = {
   hasPending: boolean
-  items: (Entry | Candidate)[]
+  items: (LibraryDocumentEntry | PortalDocumentEntry)[]
   libraryCount: number
   portalCount: number
   sync?: { error?: string }
