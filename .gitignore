@@ -1,4 +1,5 @@
 /.env
+/.agents/
 /storage/
 __pycache__/
 .pytest_cache/
