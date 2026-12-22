@@ -43,7 +43,7 @@ def create_sessions() -> sessionmaker[Session]:
     return sessionmaker(create_engine(database_url, pool_pre_ping=True))
 
 
-def save_sync(db: Session, error: str | None, *, refreshed: bool) -> None:
+def record_sync_outcome(db: Session, error: str | None, *, refreshed: bool) -> None:
     """Записывает результат синхронизации, сохраняя дату последнего успеха при сбое."""
     status: dict[str, str | ColumnElement[datetime] | None] = {"error": error}
     if refreshed:

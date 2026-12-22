@@ -48,10 +48,10 @@ class FormReplyWriter:
                 "hint": field.question, "buttons": bool(field.options),
             }
         try:
-            raw = self._provider.request_json(
+            model_response = self._provider.request_json(
                 FIELD_FEEDBACK, json.dumps(context, ensure_ascii=False), FieldFeedback.model_json_schema()
             )
-            reply = FieldFeedback.model_validate(raw).reply.strip()
+            reply = FieldFeedback.model_validate(model_response).reply.strip()
             if reply and SUMMARY_FIELDS_PLACEHOLDER not in reply:
                 return reply
         except (VolgatechError, ValidationError):

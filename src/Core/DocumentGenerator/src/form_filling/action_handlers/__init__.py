@@ -1,5 +1,5 @@
 from .cancel import cancel_document
-from .restore import RestoreHandler
-from .update import UpdateHandler
+from .restore import FieldRestoreHandler
+from .update import FieldUpdateHandler
 
-__all__ = ("RestoreHandler", "UpdateHandler", "cancel_document")
+__all__ = ("FieldRestoreHandler", "FieldUpdateHandler", "cancel_document")

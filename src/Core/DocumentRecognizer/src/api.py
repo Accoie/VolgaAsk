@@ -4,7 +4,7 @@ from llm.volgatech import VolgatechProvider
 from starlette.concurrency import run_in_threadpool
 
 from .catalog import TemplateUnavailable, load_template
-from .schemas import Confirmation, ExtractionRequest
+from .schemas import FieldValidationRequest, ExtractionRequest
 from .document_recognizer import DocumentRecognizer
 from .field_extraction.validation import validate_fields
 
@@ -15,7 +15,7 @@ recognizer = DocumentRecognizer(VolgatechProvider.for_recognition())
 
 
 @app.post("/recognize")
-async def recognize(request: Request):
+async def recognize_document(request: Request):
     """Принимает файл заявления из Backend."""
     content = bytearray()
     async for chunk in request.stream():
@@ -27,23 +27,23 @@ async def recognize(request: Request):
 
 
 @app.post("/extract")
-def extract(request: ExtractionRequest):
+def extract_document_fields(request: ExtractionRequest):
     """Извлекает значения при ручном выборе шаблона без повторного OCR."""
     return recognizer.extract(request)
 
 
 @app.post("/validate")
-def validate(request: Confirmation):
+def validate_document_fields(request: FieldValidationRequest):
     """Повторно проверяет отредактированные поля перед сохранением."""
     _, fields = load_template(request.template_id, request.revision)
     return validate_fields(fields, request)
 
 
 @app.exception_handler(TemplateUnavailable)
-async def unavailable(request: Request, error: TemplateUnavailable):
+async def handle_template_unavailable(request: Request, error: TemplateUnavailable):
     return PlainTextResponse(str(error), status_code=409)
 
 
 @app.exception_handler(ValueError)
-async def invalid_document(request: Request, error: ValueError):
+async def handle_invalid_document(request: Request, error: ValueError):
     return PlainTextResponse(str(error), status_code=422)

@@ -10,7 +10,7 @@ from pamqp.commands import Basic
 from pydantic import ValidationError
 
 from .document_review_service import DocumentReviewService
-from .result_store import ResultMismatchError, ResultStore
+from .review_result_repository import ReviewRequestMismatchError, ReviewResultRepository
 from .schemas import ReviewCommand, ReviewResult
 
 COMMAND_QUEUE = "document_review"
@@ -21,10 +21,10 @@ RETRY_DELAY_SECONDS = 5
 logger = logging.getLogger(__name__)
 
 
-class Consumer:
-    def __init__(self, service: DocumentReviewService, results: ResultStore) -> None:
-        self._results = results
-        self._service = service
+class ReviewCommandConsumer:
+    def __init__(self, service: DocumentReviewService, result_repository: ReviewResultRepository) -> None:
+        self._result_repository = result_repository
+        self._review_service = service
 
     async def run(self, connection: AbstractRobustConnection) -> None:
         """Обрабатывает команды последовательно, включая повторные доставки."""
@@ -52,8 +52,8 @@ class Consumer:
             return
 
         try:
-            result = await self._get_result(command)
-        except ResultMismatchError:
+            result = await self._load_or_run_review(command)
+        except ReviewRequestMismatchError:
             logger.warning("Несогласованная команда проверки %s", command.message_id)
             await message.reject(requeue=False)
             return
@@ -65,12 +65,12 @@ class Consumer:
         if message.channel.is_closed:
             return
         try:
-            confirmation = await self._publish_result(exchange, result)
+            confirmation = await self._publish_review_result(exchange, result)
         except (AMQPError, ChannelInvalidStateError, OSError):
             confirmation = False
         if confirmation:
             try:
-                await asyncio.to_thread(self._results.mark_published, result)
+                await asyncio.to_thread(self._result_repository.mark_published, result)
             except sqlite3.Error:
                 logger.exception("Не удалось отметить опубликованный результат")
             await message.ack()
@@ -80,11 +80,11 @@ class Consumer:
         await asyncio.sleep(RETRY_DELAY_SECONDS)
         await message.nack(requeue=True)
 
-    async def _get_result(self, command: ReviewCommand) -> ReviewResult:
-        saved = await asyncio.to_thread(self._results.find, command)
+    async def _load_or_run_review(self, command: ReviewCommand) -> ReviewResult:
+        saved = await asyncio.to_thread(self._result_repository.find_review_result, command)
         if saved is not None:
             return saved
-        status, report = await self._service.review_stored_document(
+        status, report = await self._review_service.review_stored_document(
             command.chat_id, command.file_id, allow_external=command.allow_external,
         )
         result = ReviewResult(
@@ -92,11 +92,11 @@ class Consumer:
             turn_id=command.turn_id, chat_id=command.chat_id, file_id=command.file_id,
             status=status, report=report,
         )
-        await asyncio.to_thread(self._results.save, command, result)
+        await asyncio.to_thread(self._result_repository.save_review_result, command, result)
         return result
 
     @staticmethod
-    async def _publish_result(exchange: AbstractExchange, result: ReviewResult) -> bool:
+    async def _publish_review_result(exchange: AbstractExchange, result: ReviewResult) -> bool:
         confirmation = await exchange.publish(
             Message(
                 result.model_dump_json().encode(), delivery_mode=DeliveryMode.PERSISTENT,

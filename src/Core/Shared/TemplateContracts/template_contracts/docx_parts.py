@@ -14,7 +14,7 @@ HIDDEN_REVISIONS = (WORD + "del", WORD + "moveFrom")
 PART = re.compile(r"word/(document|header\d+|footer\d+)\.xml")
 
 
-def read_parts(content: bytes):
+def read_docx_parts(content: bytes):
     """Проверяет DOCX и открывает редактируемые части."""
     try:
         with ZipFile(BytesIO(content)) as archive:
@@ -30,15 +30,15 @@ def read_parts(content: bytes):
         raise ValueError("Не удалось открыть бланк DOCX.") from error
 
 
-def visible_paragraphs(root: etree._Element) -> Iterator[str]:
+def iter_visible_paragraphs(root: etree._Element) -> Iterator[str]:
     """Читает абзацы без удалённых фрагментов и повторов из вложенных надписей."""
     for paragraph in root.iter(WORD + "p"):
         if next(paragraph.iterancestors(*HIDDEN_REVISIONS), None) is not None:
             continue
-        yield "".join(text for _, text in paragraph_tokens(paragraph, visible_only=True))
+        yield "".join(text for _, text in iter_paragraph_tokens(paragraph, visible_only=True))
 
 
-def paragraph_tokens(paragraph: etree._Element, *, visible_only: bool = False) -> Iterator[tuple[etree._Element, str]]:
+def iter_paragraph_tokens(paragraph: etree._Element, *, visible_only: bool = False) -> Iterator[tuple[etree._Element, str]]:
     """Учитывает только текст своего абзаца. Табуляторы в настройках абзаца пропускаются."""
     for node in paragraph.iter():
         if node.tag not in SPECIAL and node.tag != WORD + "t":

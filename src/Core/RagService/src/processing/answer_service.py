@@ -7,9 +7,9 @@ from llm.conversation import HistoryEntry, QuestionKind
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from .citations import extract_citations, reference
-from .generator import Generator
+from .generator import AnswerGenerator
 from .instructions import NO_PASSAGES, conversation_instruction
-from .retriever import Passage, Retriever
+from .retriever import Passage, PassageRetriever
 
 
 class Source(BaseModel):
@@ -25,7 +25,7 @@ class Question(BaseModel):
     sources: list[Source] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def default_search_query(self):
+    def build_default_search_query(self):
         """Прямые клиенты /chat могут передать только вопрос."""
         if not self.search_query:
             self.search_query = self.question
@@ -35,9 +35,9 @@ class Question(BaseModel):
 class AnswerService:
     """Выбирает источник ответа и возвращает токены с использованными ссылками."""
 
-    def __init__(self, search: Retriever, generation: Generator):
-        self.search = search
-        self.generation = generation
+    def __init__(self, passage_retriever: PassageRetriever, answer_generator: AnswerGenerator):
+        self.passage_retriever = passage_retriever
+        self.answer_generator = answer_generator
         self.model_lock = asyncio.Lock()
 
     async def answer(self, request: Question):
@@ -58,7 +58,7 @@ class AnswerService:
         cited: dict[int, Passage] = {}
         contexts = [passage.text for passage in passages]
         history = json.dumps(request.model_dump(mode="json")["history"], ensure_ascii=False) if request.history else ""
-        async for word in self.generation.generate_stream(request.question, contexts, history, instruction=instruction):
+        async for word in self.answer_generator.generate_stream(request.question, contexts, history, instruction=instruction):
             token = extract_citations(word, passages, cited)
             if token:
                 yield {"type": "token", "text": token}
@@ -67,7 +67,7 @@ class AnswerService:
     async def find_passages(self, request: Question) -> list[Passage]:
         """Ограничивает одновременную работу модели поиска."""
         async with self.model_lock:
-            return await asyncio.to_thread(self.search.passages, request.search_query)
+            return await asyncio.to_thread(self.passage_retriever.retrieve_passages, request.search_query)
 
 
 def format_source(source: Source) -> str:

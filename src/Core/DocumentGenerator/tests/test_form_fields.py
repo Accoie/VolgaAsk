@@ -65,7 +65,7 @@ def test_profile_summary_is_excluded_from_revision_context(generator, template_s
 def test_choice_buttons_follow_missing_fields_without_interpretation(generator, template_selector, request_json):
     session = DialogSession()
     template_selector.select_template.return_value = TemplateSelection("form")
-    generator.template_repository.get_metadata.return_value = DocumentTemplate.model_validate({
+    generator.template_catalog_client.get_template_metadata.return_value = DocumentTemplate.model_validate({
         "id": "form", "title": "Анкета", "description": "Бланк",
         "fields": [
             {"key": "group", "profile_key": "group", "type": "string"},
@@ -86,7 +86,7 @@ def test_choice_buttons_follow_missing_fields_without_interpretation(generator, 
     request_json.assert_not_called()
 
 
-def test_unknown_template_asks_for_clarification(generator, template_selector, template_repository):
+def test_unknown_template_asks_for_clarification(generator, template_selector, template_catalog_client):
     session = DialogSession()
     template_selector.select_template.return_value = TemplateSelection(None, reply="Какой документ нужен?")
 
@@ -94,10 +94,10 @@ def test_unknown_template_asks_for_clarification(generator, template_selector, t
 
     assert session.state == DialogState.AWAITING_DOCUMENT
     assert session.message == "Какой документ нужен?"
-    template_repository.get.assert_not_called()
+    template_catalog_client.get_template.assert_not_called()
 
 
-def test_normalized_values_require_grounded_quotes(generator, template_repository, request_json, session, template):
+def test_normalized_values_require_grounded_quotes(generator, template_catalog_client, request_json, session, template):
     # Arrange
     fields = [
         {"key": "count", "type": "integer"},
@@ -107,7 +107,7 @@ def test_normalized_values_require_grounded_quotes(generator, template_repositor
     template = DocumentTemplate.model_validate({
         "id": template.id, "title": template.title, "description": template.description, "fields": fields,
     })
-    template_repository.get_metadata.return_value = template
+    template_catalog_client.get_template_metadata.return_value = template
     response = decision(
         "update", updates={"count": 2},
         evidence={"count": "две копии"},
@@ -144,9 +144,9 @@ def test_bulk_update_cannot_fill_multiple_fields(generator, request_json, sessio
     request_json.assert_called_once()
 
 
-def test_normalized_integer_without_quote_is_rejected(generator, template_repository, request_json, session, template):
+def test_normalized_integer_without_quote_is_rejected(generator, template_catalog_client, request_json, session, template):
     # Arrange
-    template_repository.get_metadata.return_value = DocumentTemplate.model_validate({
+    template_catalog_client.get_template_metadata.return_value = DocumentTemplate.model_validate({
         "id": template.id, "title": template.title, "description": template.description,
         "fields": [{"key": "count", "type": "integer"}],
     })
@@ -177,12 +177,12 @@ def test_profile_values_cannot_be_overwritten_by_model(generator, template_selec
 def test_invalid_date_blocks_rendering_until_corrected(generator, template_selector, request_json, renderer):
     session = DialogSession()
     template_selector.select_template.return_value = TemplateSelection("form")
-    generator.template_repository.get_metadata.return_value = DocumentTemplate.model_validate({
+    generator.template_catalog_client.get_template_metadata.return_value = DocumentTemplate.model_validate({
         "id": "form", "title": "Анкета", "description": "Бланк",
         "fields": [{"key": "date", "type": "date"}],
     })
     renderer.render.return_value = b"docx"
-    generator.template_repository.get.return_value = generator.template_repository.get_metadata.return_value
+    generator.template_catalog_client.get_template.return_value = generator.template_catalog_client.get_template_metadata.return_value
     generator.process_message(session, "Анкета")
 
     generator.process_message(session, "31.02.2027")
@@ -201,7 +201,7 @@ def test_study_choice_advances_to_course_without_interpretation(generator, templ
     study_form = {"key": "study_form", "label": "Форма обучения", "type": "choice",
                   "options": ["очная", "очно-заочная", "заочная"]}
 
-    generator.template_repository.get_metadata.return_value = DocumentTemplate.model_validate({
+    generator.template_catalog_client.get_template_metadata.return_value = DocumentTemplate.model_validate({
         "id": "change_fio", "title": "Изменение ФИО", "description": "Заявление",
         "fields": [study_form, {"key": "course", "label": "Курс", "type": "integer"}],
     })
@@ -221,7 +221,7 @@ def test_study_choice_advances_to_course_without_interpretation(generator, templ
 
 
 def test_matching_field_key_does_not_enable_autofill(generator, template_selector, request_json):
-    generator.template_repository.get_metadata.return_value = DocumentTemplate.model_validate({
+    generator.template_catalog_client.get_template_metadata.return_value = DocumentTemplate.model_validate({
         "id": "form", "title": "Анкета", "description": "Бланк",
         "fields": [{"key": "email", "type": "string", "label": "Контактная почта"}],
     })

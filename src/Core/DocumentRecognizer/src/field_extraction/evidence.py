@@ -16,10 +16,10 @@ def extract_verified_values(
     items = reply.get("items")
     if not isinstance(items, list):
         return {}, {}
-    source_text, line_starts, line_numbers = index_ocr_lines(text)
+    source_text, line_starts, line_numbers = index_recognized_lines(text)
     values: dict[str, Value] = {}
     source_lines: dict[str, list[int]] = {}
-    for proposal in verified_proposals(items, fields, source_text):
+    for proposal in iter_verified_proposals(items, fields, source_text):
         key = proposal.key
         has_conflicting_value = key in values and (
             type(values[key]) is not type(proposal.value) or values[key] != proposal.value
@@ -29,7 +29,7 @@ def extract_verified_values(
             source_lines.pop(key, None)
             continue
         values[key] = proposal.value
-        if span := evidence_span(proposal, source_text):
+        if span := find_evidence_span(proposal, source_text):
             start, end = span
             first = bisect_right(line_starts, start) - 1
             last = bisect_right(line_starts, end - 1)
@@ -37,7 +37,7 @@ def extract_verified_values(
     return values, source_lines
 
 
-def verified_proposals(
+def iter_verified_proposals(
     items: list[object], fields: list[TemplateField], source_text: str,
 ) -> Iterator[FieldEvidence]:
     fields_by_key = {field.key: field for field in fields}
@@ -51,7 +51,7 @@ def verified_proposals(
             yield proposal
 
 
-def index_ocr_lines(text: str) -> tuple[str, list[int], list[int]]:
+def index_recognized_lines(text: str) -> tuple[str, list[int], list[int]]:
     """Сопоставляет позиции в нормализованном тексте с номерами исходных строк OCR."""
     lines, starts, indices = [], [], []
     offset = 0
@@ -65,7 +65,7 @@ def index_ocr_lines(text: str) -> tuple[str, list[int], list[int]]:
     return " ".join(lines), starts, indices
 
 
-def evidence_span(proposal: FieldEvidence, source_text: str) -> tuple[int, int] | None:
+def find_evidence_span(proposal: FieldEvidence, source_text: str) -> tuple[int, int] | None:
     """Привязывает значение к строкам его подтверждённой цитаты до форматирования поля."""
     quote = " ".join(proposal.evidence.split())
     start = source_text.find(quote)

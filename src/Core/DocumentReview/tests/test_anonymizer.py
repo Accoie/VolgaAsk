@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from docx import Document
 
-from document_review.anonymization.anonymizer import Anonymizer
+from document_review.anonymization.anonymizer import DocumentAnonymizer
 from document_review.anonymization.replacements import validate_replacements
 from document_review.docx_input.text_extraction import extract_text
 from document_review.schemas import AnonymizationError
@@ -18,7 +18,7 @@ async def test_anonymize_returns_new_list_and_preserves_empty_paragraphs(name_re
     model.request_json_async.return_value = name_replacement
 
     # Act
-    after = await Anonymizer(model).anonymize(before)
+    after = await DocumentAnonymizer(model).anonymize(before)
 
     # Assert
     assert before[0] == "Заявитель: Петров Пётр"
@@ -39,7 +39,7 @@ async def test_anonymize_replaces_free_text_and_preserves_surrounding_text(tmp_p
     document.save(source)
     model = Mock(request_json_async=AsyncMock())
     model.request_json_async.return_value = name_replacement
-    anonymizer = Anonymizer(model)
+    anonymizer = DocumentAnonymizer(model)
 
     # Act
     result = await anonymizer.anonymize(extract_text(BytesIO(source.read_bytes())))
@@ -64,7 +64,7 @@ async def test_anonymizer_explains_rejected_replacement_on_retry(applicant_docx,
     model.request_json_async.side_effect = [invalid, name_replacement]
 
     # Act
-    copy = await Anonymizer(model).anonymize(extract_text(BytesIO(applicant_docx.read_bytes())))
+    copy = await DocumentAnonymizer(model).anonymize(extract_text(BytesIO(applicant_docx.read_bytes())))
 
     # Assert
     assert copy == ["Заявитель: Соколов Антон"]
@@ -87,7 +87,7 @@ async def test_model_receives_all_paragraphs_and_replaces_labelled_and_unlabelle
     model = Mock(request_json_async=AsyncMock(return_value=replacements))
 
     # Act
-    result = await Anonymizer(model).anonymize(paragraphs)
+    result = await DocumentAnonymizer(model).anonymize(paragraphs)
 
     # Assert
     model.request_json_async.assert_awaited_once()
@@ -106,7 +106,7 @@ async def test_anonymizer_accepts_document_at_character_limit():
     model = Mock(request_json_async=AsyncMock(return_value={"items": []}))
 
     # Act
-    result = await Anonymizer(model).anonymize(paragraphs)
+    result = await DocumentAnonymizer(model).anonymize(paragraphs)
 
     # Assert
     assert result == paragraphs
@@ -120,7 +120,7 @@ async def test_anonymizer_rejects_empty_text():
 
     # Act & Assert
     with pytest.raises(ValueError, match="нет доступного текста"):
-        await Anonymizer(model).anonymize(["", "  "])
+        await DocumentAnonymizer(model).anonymize(["", "  "])
     model.request_json_async.assert_not_awaited()
 
 

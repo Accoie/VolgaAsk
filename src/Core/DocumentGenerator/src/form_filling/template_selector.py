@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from llm.base import BaseLLMProvider
-from template_contracts.catalog import CatalogClient
+from template_contracts.catalog import TemplateCatalogClient
 from template_contracts.template_models import TemplateChoice
 
 from ..errors import ProviderError
@@ -19,7 +19,7 @@ class TemplateSelection:
 
 
 class TemplateSelector:
-    def __init__(self, template_search: CatalogClient, provider: BaseLLMProvider):
+    def __init__(self, template_search: TemplateCatalogClient, provider: BaseLLMProvider):
         self.template_search = template_search
         self.provider = provider
 

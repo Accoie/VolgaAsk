@@ -58,7 +58,7 @@ def old_file_keys(cutoff: float) -> Iterator[str]:
 
 def is_old_file(path: Path, cutoff: float) -> bool:
     try:
-        info = path.lstat()
+        file_stat = path.lstat()
     except FileNotFoundError:
         return False
-    return S_ISREG(info.st_mode) and info.st_mtime < cutoff
+    return S_ISREG(file_stat.st_mode) and file_stat.st_mtime < cutoff

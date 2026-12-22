@@ -6,14 +6,14 @@ import pytest
 from aio_pika import DeliveryMode
 from pamqp.commands import Basic
 
-from document_review.consumer import RESULT_QUEUE, Consumer
-from document_review.result_store import RESULT_RETENTION, ResultStore
+from document_review.consumer import RESULT_QUEUE, ReviewCommandConsumer
+from document_review.review_result_repository import RESULT_RETENTION, ReviewResultRepository
 from document_review.schemas import ReviewCommand
 
 
 @pytest.fixture
-def results(tmp_path):
-    return ResultStore(tmp_path / "reviews.sqlite")
+def result_repository(tmp_path):
+    return ReviewResultRepository(tmp_path / "reviews.sqlite")
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ def message(command):
 
 
 @pytest.mark.asyncio
-async def test_consumer_publishes_persistent_result_before_acknowledging_command(command, message, results):
+async def test_consumer_publishes_persistent_result_before_acknowledging_command(command, message, result_repository):
     # Arrange
     service = Mock(review_stored_document=AsyncMock(return_value=("completed", "Результат проверки")))
     exchange = Mock(publish=AsyncMock(return_value=Basic.Ack()))
@@ -41,7 +41,7 @@ async def test_consumer_publishes_persistent_result_before_acknowledging_command
     calls.attach_mock(message.ack, "ack")
 
     # Act
-    await Consumer(service, results)._process_delivery(message, exchange)
+    await ReviewCommandConsumer(service, result_repository)._process_delivery(message, exchange)
 
     # Assert
     published = exchange.publish.call_args
@@ -60,14 +60,14 @@ async def test_consumer_publishes_persistent_result_before_acknowledging_command
 
 
 @pytest.mark.asyncio
-async def test_consumer_requeues_command_when_result_is_not_confirmed(message, monkeypatch, results):
+async def test_consumer_requeues_command_when_result_is_not_confirmed(message, monkeypatch, result_repository):
     # Arrange
     monkeypatch.setattr("document_review.consumer.RETRY_DELAY_SECONDS", 0)
     service = Mock(review_stored_document=AsyncMock(return_value=("failed", "Документ не найден.")))
     exchange = Mock(publish=AsyncMock(return_value=Basic.Nack()))
 
     # Act
-    await Consumer(service, results)._process_delivery(message, exchange)
+    await ReviewCommandConsumer(service, result_repository)._process_delivery(message, exchange)
 
     # Assert
     message.ack.assert_not_awaited()
@@ -79,13 +79,13 @@ async def test_consumer_requeues_command_when_result_is_not_confirmed(message, m
     {"allow_external": "true"}, {"allow_external": 1}, {"allow_external": None},
     {"turn_id": 0}, {"file_id": "00000000-0000-0000-0000-000000000000"},
 ])
-async def test_consumer_rejects_malformed_command_without_running_review(command, message, invalid, results):
+async def test_consumer_rejects_malformed_command_without_running_review(command, message, invalid, result_repository):
     message.body = json.dumps(command | invalid).encode()
     exchange = Mock(publish=AsyncMock())
     service = Mock(review_stored_document=AsyncMock())
 
     # Act
-    await Consumer(service, results)._process_delivery(message, exchange)
+    await ReviewCommandConsumer(service, result_repository)._process_delivery(message, exchange)
 
     # Assert
     message.reject.assert_awaited_once_with(requeue=False)
@@ -97,28 +97,28 @@ async def test_consumer_rejects_malformed_command_without_running_review(command
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("permission", [{}, {"allow_external": False}], ids=["legacy", "denied"])
-async def test_only_explicit_permission_allows_external_review(command, message, permission, results):
+async def test_only_explicit_permission_allows_external_review(command, message, permission, result_repository):
     command.pop("allow_external")
     command.update(permission)
     message.body = json.dumps(command).encode()
     service = Mock(review_stored_document=AsyncMock(return_value=("failed", "Нет согласия")))
     exchange = Mock(publish=AsyncMock(return_value=Basic.Ack()))
 
-    await Consumer(service, results)._process_delivery(message, exchange)
+    await ReviewCommandConsumer(service, result_repository)._process_delivery(message, exchange)
 
     assert service.review_stored_document.await_args.kwargs == {"allow_external": False}
 
 
 @pytest.mark.asyncio
-async def test_redelivery_after_restart_publishes_saved_report_only(message, results, monkeypatch):
+async def test_redelivery_after_restart_publishes_saved_report_only(message, result_repository, monkeypatch):
     monkeypatch.setattr("document_review.consumer.RETRY_DELAY_SECONDS", 0)
     service = Mock(review_stored_document=AsyncMock(return_value=("completed", "Готово")))
     exchange = Mock(publish=AsyncMock(side_effect=[Basic.Nack(), Basic.Ack()]))
 
-    monkeypatch.setattr("document_review.result_store.time", lambda: 0)
-    await Consumer(service, results)._process_delivery(message, exchange)
-    monkeypatch.setattr("document_review.result_store.time", lambda: RESULT_RETENTION.total_seconds() + 1)
-    await Consumer(service, ResultStore(results.path))._process_delivery(message, exchange)
+    monkeypatch.setattr("document_review.review_result_repository.time", lambda: 0)
+    await ReviewCommandConsumer(service, result_repository)._process_delivery(message, exchange)
+    monkeypatch.setattr("document_review.review_result_repository.time", lambda: RESULT_RETENTION.total_seconds() + 1)
+    await ReviewCommandConsumer(service, ReviewResultRepository(result_repository.path))._process_delivery(message, exchange)
 
     service.review_stored_document.assert_awaited_once()
     first, second = exchange.publish.await_args_list
@@ -130,10 +130,10 @@ async def test_redelivery_after_restart_publishes_saved_report_only(message, res
 @pytest.mark.parametrize("changes", [
     {"file_id": str(uuid4())}, {"chat_id": str(uuid4())}, {"turn_id": 2}, {"allow_external": False},
 ])
-async def test_reused_request_id_cannot_publish_another_commands_result(command, message, results, changes):
+async def test_reused_request_id_cannot_publish_another_commands_result(command, message, result_repository, changes):
     service = Mock(review_stored_document=AsyncMock(return_value=("completed", "Готово")))
     exchange = Mock(publish=AsyncMock(return_value=Basic.Ack()))
-    consumer = Consumer(service, results)
+    consumer = ReviewCommandConsumer(service, result_repository)
     await consumer._process_delivery(message, exchange)
 
     message.body = json.dumps(command | changes).encode()
@@ -145,14 +145,14 @@ async def test_reused_request_id_cannot_publish_another_commands_result(command,
 
 
 @pytest.mark.asyncio
-async def test_only_confirmed_reports_expire(command, message, results, monkeypatch):
+async def test_only_confirmed_reports_expire(command, message, result_repository, monkeypatch):
     service = Mock(review_stored_document=AsyncMock(return_value=("completed", "Готово")))
     exchange = Mock(publish=AsyncMock(return_value=Basic.Ack()))
     request = ReviewCommand.model_validate(command)
-    monkeypatch.setattr("document_review.result_store.time", lambda: 0)
+    monkeypatch.setattr("document_review.review_result_repository.time", lambda: 0)
 
-    await Consumer(service, results)._process_delivery(message, exchange)
+    await ReviewCommandConsumer(service, result_repository)._process_delivery(message, exchange)
 
-    assert results.find(request).report == "Готово"
-    monkeypatch.setattr("document_review.result_store.time", lambda: RESULT_RETENTION.total_seconds() + 1)
-    assert results.find(request) is None
+    assert result_repository.find_review_result(request).report == "Готово"
+    monkeypatch.setattr("document_review.review_result_repository.time", lambda: RESULT_RETENTION.total_seconds() + 1)
+    assert result_repository.find_review_result(request) is None

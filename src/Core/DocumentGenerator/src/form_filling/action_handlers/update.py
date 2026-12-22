@@ -6,14 +6,14 @@ from template_contracts.template_models import DocumentTemplate, FieldType, Fiel
 
 from ...errors import FieldError, ProviderError
 from .. import messages
-from ..fields import missing_required_fields
+from ..fields import list_missing_required_fields
 from ..models import DialogDecision, DialogSession, DialogState, Replacement
 
 
 MAX_CHANGE_HISTORY = 20
 
 
-class UpdateHandler:
+class FieldUpdateHandler:
     @classmethod
     def update_fields(
         cls, session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
@@ -24,7 +24,7 @@ class UpdateHandler:
             return ["Поле профиля доступно только для чтения."]
         validated_values, errors = cls.validate_requested_updates(template, session.values, decision, [message])
         if session.state == DialogState.COLLECTING_DATA and requested - session.values.keys():
-            missing = missing_required_fields(session, template)
+            missing = list_missing_required_fields(session, template)
             if not missing or requested != {missing[0].key}:
                 return ["Допустимо заполнить только текущее поле.", *errors]
         if errors:
@@ -62,7 +62,7 @@ class UpdateHandler:
         for key, value in decision.updates.items():
             field = fields_by_key[key]
             evidence = decision.evidence.get(key, "")
-            if not any(cls._verified(field, value, evidence, text) for text in source_messages):
+            if not any(cls._matches_field_evidence(field, value, evidence, text) for text in source_messages):
                 raise ProviderError(messages.UNVERIFIED_UPDATE)
         return cls._validate_field_values(fields_by_key, requested_values)
 
@@ -83,7 +83,7 @@ class UpdateHandler:
         return current_value[:fragment_start] + replacement.new + current_value[fragment_end:]
 
     @staticmethod
-    def _verified(field: TemplateField, value: FieldValue, evidence: str, text: str) -> bool:
+    def _matches_field_evidence(field: TemplateField, value: FieldValue, evidence: str, text: str) -> bool:
         if field.type == FieldType.CHOICE:
             return matches_evidence(field, value, text, text)
         if field.type == FieldType.INTEGER:

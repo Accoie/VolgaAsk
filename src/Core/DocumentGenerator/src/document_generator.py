@@ -1,7 +1,7 @@
 from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError, VolgatechProvider
 from template_contracts.template_models import DocumentTemplate
-from template_contracts.catalog import CatalogClient
+from template_contracts.catalog import TemplateCatalogClient
 
 from .document_rendering.docx_renderer import DocxRenderer
 from .errors import DocumentError
@@ -19,8 +19,8 @@ class DocumentGenerator:
     def __init__(self, provider: BaseLLMProvider | None = None):
         """Собирает сервис генерации документов."""
         provider = provider if provider is not None else VolgatechProvider()
-        self.template_repository = CatalogClient()
-        self._template_selector = TemplateSelector(self.template_repository, provider)
+        self.template_catalog_client = TemplateCatalogClient()
+        self._template_selector = TemplateSelector(self.template_catalog_client, provider)
         self._renderer = DocxRenderer()
         message_interpreter = FormMessageInterpreter(provider)
         self._form_state_dispatcher = FormStateDispatcher(message_interpreter)
@@ -28,14 +28,14 @@ class DocumentGenerator:
     def select_document(self, session: DialogSession, message: str) -> DocumentTemplate | None:
         """Разрешает выбор по сохранённому списку и фиксирует редакцию до загрузки профиля."""
         if session.template_id:
-            return self.template_repository.get_metadata(session.template_id)
+            return self.template_catalog_client.get_template_metadata(session.template_id)
         selection = self._template_selector.select_template(message, session.candidates)
         session.candidates = list(selection.candidates)
         session.options.clear()
         if selection.template_id is None:
             session.message = selection.reply
             return None
-        template = self.template_repository.get_metadata(selection.template_id)
+        template = self.template_catalog_client.get_template_metadata(selection.template_id)
         session.template_id = template.id
         return template
 
@@ -49,7 +49,7 @@ class DocumentGenerator:
         profile: dict[str, str | int] | None = None,
     ) -> tuple[str, bytes] | None:
         """Обрабатывает реплику и возвращает DOCX после успешной генерации."""
-        if not self._can_continue_dialog(session.state, revise=revise):
+        if not self._can_continue_form(session.state, revise=revise):
             return None
 
         session.ready_to_render = False
@@ -67,7 +67,7 @@ class DocumentGenerator:
         return generated_document
 
     @staticmethod
-    def _can_continue_dialog(state: DialogState, *, revise: bool) -> bool:
+    def _can_continue_form(state: DialogState, *, revise: bool) -> bool:
         """Останавливает отменённый диалог и проверяет режим правки готового документа."""
         if state == DialogState.CANCELLED:
             return False
@@ -90,9 +90,9 @@ class DocumentGenerator:
     def _process_selected_form(self, session: DialogSession, message: str, confirm: bool) -> tuple[str, bytes] | None:
         """Применяет решение для выбранной формы и проверяет разрешение на генерацию."""
         if confirm and session.state == DialogState.AWAITING_GENERATION_CONFIRMATION:
-            template = self.template_repository.get(session.template_id)
+            template = self.template_catalog_client.get_template(session.template_id)
         else:
-            template = self.template_repository.get_metadata(session.template_id)
+            template = self.template_catalog_client.get_template_metadata(session.template_id)
         generation_decision = self._form_state_dispatcher.dispatch_state(session, template, message, confirm=confirm)
         if generation_decision is None:
             return None
@@ -104,7 +104,7 @@ class DocumentGenerator:
             return None
         session.ready_to_render = False
         try:
-            template = self.template_repository.get(session.template_id)
+            template = self.template_catalog_client.get_template(session.template_id)
             return self._generate_document(session, template)
         except DocumentError as error:
             session.message = str(error)

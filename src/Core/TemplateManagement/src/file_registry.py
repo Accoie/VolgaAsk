@@ -8,7 +8,7 @@ from time import time
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import filestorage
+from . import template_file_storage
 from .models import Form, FormVersion, sessions
 
 
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 def save_template_file(db: Session, content: bytes) -> str:
     """До конца транзакции запрещает очистку, включая повторное использование файла."""
     db.execute(select(func.pg_advisory_xact_lock_shared(STORAGE_LOCK_ID)))
-    return filestorage.save_file(content)
+    return template_file_storage.save_file(content)
 
 
 async def maintain_storage(stop: asyncio.Event) -> None:
@@ -39,7 +39,7 @@ async def maintain_storage(stop: asyncio.Event) -> None:
 
 def remove_orphans() -> None:
     cutoff = time() - ORPHAN_RETENTION.total_seconds()
-    candidates = filestorage.old_file_keys(cutoff)
+    candidates = template_file_storage.old_file_keys(cutoff)
     while batch := list(islice(candidates, BATCH_SIZE)):
         with sessions().begin() as db:
             if not db.scalar(select(func.pg_try_advisory_xact_lock(STORAGE_LOCK_ID))):
@@ -57,9 +57,9 @@ def referenced_keys(db: Session, keys: list[str]) -> set[str]:
 
 
 def remove_old_file(key: str, cutoff: float) -> None:
-    path = filestorage.file_path(key)
+    path = template_file_storage.file_path(key)
     try:
-        if filestorage.is_old_file(path, cutoff):
+        if template_file_storage.is_old_file(path, cutoff):
             path.unlink(missing_ok=True)
     except OSError:
         logger.warning("Удаление файла шаблона %s отложено", key, exc_info=True)

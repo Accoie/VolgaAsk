@@ -8,10 +8,10 @@ from fastapi.responses import StreamingResponse
 from processing.answer_service import AnswerService, Question
 
 from configs.config import ModelsConfig
-from database.search import PostgresSearch
+from database.search import PostgresKnowledgeSearchRepository
 from knowledge_database import create_db_engine
-from processing.generator import Generator
-from processing.retriever import Retriever
+from processing.generator import AnswerGenerator
+from processing.retriever import PassageRetriever
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +23,8 @@ async def lifespan(app: FastAPI):
     """Подключает индекс и модели поиска."""
     engine = create_db_engine()
     try:
-        search = Retriever(PostgresSearch(engine), ModelsConfig.RERANKER)
-        app.state.answers = AnswerService(search, Generator(VolgatechProvider()))
+        search = PassageRetriever(PostgresKnowledgeSearchRepository(engine), ModelsConfig.RERANKER)
+        app.state.answers = AnswerService(search, AnswerGenerator(VolgatechProvider()))
         yield
     finally:
         engine.dispose()
@@ -33,7 +33,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 
-def event(type: str, text: str = "", **metadata) -> str:
+def encode_sse_event(type: str, text: str = "", **metadata) -> str:
     """Кодирует одно SSE-событие."""
     payload = json.dumps({"type": type, "text": text, **metadata}, ensure_ascii=False)
     return f"data: {payload}\n\n"
@@ -43,13 +43,13 @@ async def answer(request: Question):
     """Преобразует результат сервиса в поток SSE."""
     try:
         async for message in app.state.answers.answer(request):
-            yield event(**message)
+            yield encode_sse_event(**message)
     except VolgatechError as error:
         logger.warning("%s", error)
-        yield event("error", str(error))
+        yield encode_sse_event("error", str(error))
     except Exception:
         logger.exception("Ошибка генерации ответа")
-        yield event("error", RAG_ANSWER_FAILED)
+        yield encode_sse_event("error", RAG_ANSWER_FAILED)
 
 
 @app.post("/chat")

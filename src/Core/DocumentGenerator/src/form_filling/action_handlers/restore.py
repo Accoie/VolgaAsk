@@ -3,7 +3,7 @@ from template_contracts.template_models import DocumentTemplate
 from ..models import DialogSession
 
 
-class RestoreHandler:
+class FieldRestoreHandler:
     @staticmethod
     def restore_fields(session: DialogSession, template: DocumentTemplate, field_keys: list[str]) -> None:
         """Восстанавливает последний шаг или последнее изменение каждого названного поля."""

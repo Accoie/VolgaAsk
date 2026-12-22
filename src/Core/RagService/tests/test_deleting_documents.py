@@ -5,7 +5,7 @@ import pytest
 from knowledge_database import create_db_engine
 from sqlalchemy import text
 
-from database.search import PostgresSearch
+from database.search import PostgresKnowledgeSearchRepository
 
 
 def test_search_hides_deleting_documents_before_index_cleanup():
@@ -37,15 +37,15 @@ def test_search_hides_deleting_documents_before_index_cleanup():
                 {"id": 2, "document": str(visible), "vector": str(vector)},
                 {"id": 3, "document": str(uuid4()), "vector": str(vector)},
             ])
-        search = PostgresSearch(engine)
+        search = PostgresKnowledgeSearchRepository(engine)
 
         # Act
-        neighbors = search.nearest(vector, 5)
-        excerpts = search.recent_excerpts("справка", set(), 5)
+        neighbors = search.find_nearest_chunks(vector, 5)
+        excerpts = search.find_recent_excerpts("справка", set(), 5)
 
         with engine.begin() as connection:
             connection.execute(text("UPDATE kb_documents SET status='deleting' WHERE id=:visible"), {"visible": visible})
-        sources = search.sources([str(visible)])
+        sources = search.get_document_sources([str(visible)])
 
         # Assert
         assert not sources

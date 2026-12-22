@@ -35,33 +35,33 @@ class GigaChatProvider:
 
     def generate(self, text: str) -> str:
         """Генерирует текстовый ответ на запрос."""
-        credentials = _credentials()
+        credentials = _load_credentials()
         with _request_errors():
             tls = ssl.create_default_context(cafile=os.getenv("GIGACHAT_CA_BUNDLE"))
             with httpx.Client(verify=tls, transport=self.transport, timeout=60, trust_env=False) as client:
-                client.headers["Authorization"] = _bearer_token(client.send(_token_request(client, credentials)))
-                payload = self._completion_payload(text)
+                client.headers["Authorization"] = _extract_bearer_token(client.send(_build_token_request(client, credentials)))
+                payload = self._build_completion_payload(text)
                 for limit in TOKEN_LIMITS:
                     response = client.post(API_URL + "/chat/completions", json={**payload, "max_tokens": limit})
-                    if (content := _completion_text(response)) is not None:
+                    if (content := _extract_completion_text(response)) is not None:
                         return content
         raise GigaChatError(_TOKEN_LIMIT_EXHAUSTED)
 
     async def generate_async(self, text: str) -> str:
         """Генерирует текстовый ответ асинхронно."""
-        credentials = _credentials()
+        credentials = _load_credentials()
         with _request_errors():
             tls = ssl.create_default_context(cafile=os.getenv("GIGACHAT_CA_BUNDLE"))
             async with httpx.AsyncClient(verify=tls, transport=self.async_transport, timeout=60, trust_env=False) as client:
-                client.headers["Authorization"] = _bearer_token(await client.send(_token_request(client, credentials)))
-                payload = self._completion_payload(text)
+                client.headers["Authorization"] = _extract_bearer_token(await client.send(_build_token_request(client, credentials)))
+                payload = self._build_completion_payload(text)
                 for limit in TOKEN_LIMITS:
                     response = await client.post(API_URL + "/chat/completions", json={**payload, "max_tokens": limit})
-                    if (content := _completion_text(response)) is not None:
+                    if (content := _extract_completion_text(response)) is not None:
                         return content
         raise GigaChatError(_TOKEN_LIMIT_EXHAUSTED)
 
-    def _completion_payload(self, text: str) -> dict:
+    def _build_completion_payload(self, text: str) -> dict:
         return {
             "function_call": "none",
             "model": os.getenv("GIGACHAT_MODEL", "GigaChat"),
@@ -73,7 +73,7 @@ class GigaChatProvider:
         }
 
 
-def _credentials() -> str:
+def _load_credentials() -> str:
     load_dotenv(Path.cwd() / ".env", override=False)
     credentials = os.getenv("GIGACHAT_CREDENTIALS")
     if not credentials:
@@ -81,7 +81,7 @@ def _credentials() -> str:
     return credentials
 
 
-def _token_request(client: httpx.Client | httpx.AsyncClient, credentials: str) -> httpx.Request:
+def _build_token_request(client: httpx.Client | httpx.AsyncClient, credentials: str) -> httpx.Request:
     return client.build_request(
         "POST", AUTH_URL,
         headers={"Authorization": f"Basic {credentials}", "RqUID": str(uuid4()), "Accept": "application/json"},
@@ -89,14 +89,14 @@ def _token_request(client: httpx.Client | httpx.AsyncClient, credentials: str) -
     )
 
 
-def _bearer_token(response: httpx.Response) -> str:
+def _extract_bearer_token(response: httpx.Response) -> str:
     token = response.raise_for_status().json()["access_token"]
     if not isinstance(token, str) or not token.strip():
         raise GigaChatError("GigaChat не выдал токен.")
     return f"Bearer {token}"
 
 
-def _completion_text(response: httpx.Response) -> str | None:
+def _extract_completion_text(response: httpx.Response) -> str | None:
     """Возвращает None, если следующий запрос требует большего лимита."""
     choice = response.raise_for_status().json()["choices"][0]
     reason = choice.get("finish_reason")

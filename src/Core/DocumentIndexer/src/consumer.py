@@ -23,7 +23,7 @@ RETRY_DELAY_SECONDS = 5
 logger = logging.getLogger(__name__)
 
 
-class ProcessingCommand(BaseModel):
+class IndexingCommand(BaseModel):
     message_id: UUID
     message_type: Literal["index_document", "delete_document"]
     document_id: UUID
@@ -37,7 +37,7 @@ class ProcessingCommand(BaseModel):
         return self
 
 
-class Consumer:
+class IndexingCommandConsumer:
     def __init__(self, indexer: DocumentIndexer) -> None:
         self._indexer = indexer
 
@@ -61,13 +61,13 @@ class Consumer:
 
     async def _process_delivery(self, message: AbstractIncomingMessage, exchange: AbstractExchange) -> None:
         try:
-            command = ProcessingCommand.model_validate_json(message.body)
+            command = IndexingCommand.model_validate_json(message.body)
         except ValidationError:
             logger.warning("Отклонена команда RabbitMQ с некорректным форматом")
             await forward_delivery(message, exchange, FAILED_QUEUE, message.body)
             return
 
-        processing = asyncio.create_task(asyncio.to_thread(self._execute_command, command))
+        processing = asyncio.create_task(asyncio.to_thread(self._execute_indexing_command, command))
         try:
             await asyncio.shield(processing)
         except asyncio.CancelledError:
@@ -84,15 +84,15 @@ class Consumer:
         await message.ack()
 
     async def _handle_failure(
-        self, command: ProcessingCommand, error: Exception, message: AbstractIncomingMessage, exchange: AbstractExchange,
+        self, command: IndexingCommand, error: Exception, message: AbstractIncomingMessage, exchange: AbstractExchange,
     ) -> None:
-        if command.attempt < MAX_ATTEMPTS and is_transient(error):
+        if command.attempt < MAX_ATTEMPTS and is_retryable_failure(error):
             await asyncio.sleep(RETRY_DELAY_SECONDS)
             retry = command.model_copy(update={"attempt": command.attempt + 1})
             await forward_delivery(message, exchange, QUEUE, retry.model_dump_json().encode())
             return
 
-        code = failure_code(command, error)
+        code = classify_indexing_failure(command, error)
         if not await publish(exchange, FAILED_QUEUE, message.body):
             await return_delivery(message)
             return
@@ -102,7 +102,7 @@ class Consumer:
             logger.exception("Команда %s сохранена в %s, запись статуса не удалась", command.message_id, FAILED_QUEUE)
         await message.ack()
 
-    def _execute_command(self, command: ProcessingCommand) -> None:
+    def _execute_indexing_command(self, command: IndexingCommand) -> None:
         match command.message_type:
             case "index_document":
                 self._indexer.index_document(command.document_id, command.file_path)
@@ -110,7 +110,7 @@ class Consumer:
                 self._indexer.delete_document(command.document_id)
 
 
-def is_transient(error: Exception) -> bool:
+def is_retryable_failure(error: Exception) -> bool:
     if isinstance(error, DocumentFailure):
         return error.retryable
     if isinstance(error, httpx.HTTPStatusError):
@@ -118,7 +118,7 @@ def is_transient(error: Exception) -> bool:
     return isinstance(error, (OSError, httpx.TransportError, OperationalError, DatabaseTimeout))
 
 
-def failure_code(command: ProcessingCommand, error: Exception) -> DocumentError:
+def classify_indexing_failure(command: IndexingCommand, error: Exception) -> DocumentError:
     if command.message_type == "delete_document":
         return DocumentError.DELETE_FAILED
     if isinstance(error, DocumentFailure):

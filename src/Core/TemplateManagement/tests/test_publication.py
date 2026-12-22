@@ -11,7 +11,7 @@ from sqlalchemy import create_engine, inspect
 from sqlalchemy.engine import make_url
 
 from llm.embeddings import EMBEDDING_DIMENSIONS, Embedder
-from template_management import api, file_registry, filestorage, models
+from template_management import api, file_registry, template_file_storage, models
 from template_management.template_search import TemplateSearch
 from template_management.template_search.indexer import TemplateTitleEmbedding
 
@@ -136,8 +136,8 @@ def test_cleanup_after_rollback_protects_versions_and_uncommitted_reuse(catalog,
         abandoned = file_registry.save_template_file(db, b"rolled back")
         db.rollback()
     for key in (original, version, abandoned):
-        os.utime(filestorage.file_path(key), (0, 0))
-    recent = filestorage.save_file(b"recent")
+        os.utime(template_file_storage.file_path(key), (0, 0))
+    recent = template_file_storage.save_file(b"recent")
     unrelated = tmp_path / "notes.txt"
     unrelated.write_text("test")
     os.utime(unrelated, (0, 0))
@@ -145,14 +145,14 @@ def test_cleanup_after_rollback_protects_versions_and_uncommitted_reuse(catalog,
     with models.sessions()() as pending:
         file_registry.save_template_file(pending, b"rolled back")
         file_registry.remove_orphans()
-        assert filestorage.read_file(abandoned) == b"rolled back"
+        assert template_file_storage.read_file(abandoned) == b"rolled back"
         pending.rollback()
     file_registry.remove_orphans()
 
-    assert not filestorage.file_path(abandoned).exists()
-    assert filestorage.read_file(original) == b"source"
-    assert filestorage.read_file(version) == b"published"
-    assert filestorage.read_file(recent) == b"recent"
+    assert not template_file_storage.file_path(abandoned).exists()
+    assert template_file_storage.read_file(original) == b"source"
+    assert template_file_storage.read_file(version) == b"published"
+    assert template_file_storage.read_file(recent) == b"recent"
     assert unrelated.exists()
 
 

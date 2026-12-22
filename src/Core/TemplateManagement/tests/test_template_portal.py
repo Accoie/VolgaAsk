@@ -1,6 +1,6 @@
 import unittest
 
-from template_management.portal import parse, university_url
+from template_management.portal import parse_template_catalog, resolve_university_url
 
 
 class TemplatePortalTest(unittest.TestCase):
@@ -15,7 +15,7 @@ class TemplatePortalTest(unittest.TestCase):
         """
 
         # Act
-        items = parse(page)
+        items = parse_template_catalog(page)
 
         # Assert
         self.assertEqual([(form["filename"], form["title"]) for form in items.values()], [
@@ -28,4 +28,4 @@ class TemplatePortalTest(unittest.TestCase):
         source = "https://news.volgatech.net/form.docx"
 
         # Act & Assert
-        self.assertIsNone(university_url(source, "https://example.org/form.docx"))
+        self.assertIsNone(resolve_university_url(source, "https://example.org/form.docx"))

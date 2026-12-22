@@ -6,8 +6,8 @@ from docling.exceptions import ConversionError
 from llm.volgatech import VolgatechError, VolgatechTimeout
 
 import pipeline as pipeline_module
-from converter import Converter
-from pipeline import DocumentError, DocumentFailure, process_pdf, sample_text
+from converter import PdfConverter
+from pipeline import DocumentError, DocumentFailure, process_pdf, sample_document_text
 
 PDF = b"%PDF-1.7\nSynthetic integration fixture"
 
@@ -44,7 +44,7 @@ def test_pipeline_rejects_pdf_over_page_limit(tmp_path, monkeypatch):
 
 def test_converter_rejects_partial_result_after_timeout(tmp_path, monkeypatch):
     # Arrange
-    converter = Converter()
+    converter = PdfConverter()
     error = ErrorItem(
         component_type=DoclingComponentType.PIPELINE, module_name="StandardPdfPipeline",
         error_message="Conversion time limit exceeded", category=FailureCategory.TIMEOUT,
@@ -63,7 +63,7 @@ def pipeline_models(monkeypatch):
     chunker.chunk.return_value = [{"text": "Режим библиотеки", "chunk_index": 0, "page_numbers": [2]}]
     embedder.embed_batch.return_value = [[1.0] * 768]
     monkeypatch.setattr(pipeline_module, "validate_pdf", Mock())
-    monkeypatch.setattr(pipeline_module, "models", Mock(return_value=(converter, chunker, embedder)))
+    monkeypatch.setattr(pipeline_module, "load_indexing_components", Mock(return_value=(converter, chunker, embedder)))
     return converter, chunker, embedder
 
 
@@ -98,8 +98,8 @@ def test_pipeline_rejects_empty_text_before_calling_llm(tmp_path, monkeypatch, p
     # Arrange
     converter, chunker, _ = pipeline_models
     converter.convert.return_value.export_to_text.return_value = " \n"
-    check_meaning = Mock()
-    monkeypatch.setattr(pipeline_module, "check_meaning", check_meaning)
+    validate_text_readability = Mock()
+    monkeypatch.setattr(pipeline_module, "validate_text_readability", validate_text_readability)
 
     # Act
     with pytest.raises(DocumentFailure) as failure:
@@ -107,7 +107,7 @@ def test_pipeline_rejects_empty_text_before_calling_llm(tmp_path, monkeypatch, p
 
     # Assert
     assert failure.value.code is DocumentError.UNREADABLE_TEXT
-    check_meaning.assert_not_called()
+    validate_text_readability.assert_not_called()
     chunker.chunk.assert_not_called()
 
 
@@ -155,7 +155,7 @@ def test_pipeline_rejects_an_empty_chunk_list(tmp_path, monkeypatch, pipeline_mo
     # Arrange
     _, chunker, embedder = pipeline_models
     chunker.chunk.return_value = []
-    monkeypatch.setattr(pipeline_module, "check_meaning", Mock())
+    monkeypatch.setattr(pipeline_module, "validate_text_readability", Mock())
 
     # Act
     with pytest.raises(DocumentFailure) as failure:
@@ -184,7 +184,7 @@ def test_readability_sample_includes_beginning_middle_and_end():
     text = "a" * 1_000 + "b" * 1_000 + "c" * 1_000
 
     # Act
-    sample = sample_text(text)
+    sample = sample_document_text(text)
 
     # Assert
     assert len(sample) < len(text)

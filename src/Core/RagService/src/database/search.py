@@ -25,23 +25,23 @@ class Source:
     label: str
 
 
-class SearchStore(Protocol):
-    def nearest(self, query_embedding: list[float], limit: int, documents: list[str] | None = None) -> list[Chunk]: ...
+class KnowledgeSearchRepository(Protocol):
+    def find_nearest_chunks(self, query_embedding: list[float], limit: int, documents: list[str] | None = None) -> list[Chunk]: ...
 
-    def amendments(self, document_ids: list[str]) -> dict[str, list[str]]: ...
+    def find_amendment_ids(self, document_ids: list[str]) -> dict[str, list[str]]: ...
 
-    def sources(self, ids: list[str]) -> dict[str, Source]: ...
+    def get_document_sources(self, ids: list[str]) -> dict[str, Source]: ...
 
-    def recent_excerpts(self, question: str, found: set[int], limit: int) -> list[Chunk]: ...
+    def find_recent_excerpts(self, question: str, found: set[int], limit: int) -> list[Chunk]: ...
 
 
-class PostgresSearch:
+class PostgresKnowledgeSearchRepository:
     def __init__(self, engine: Engine):
         self.engine = engine
         with engine.connect():
             pass
 
-    def amendments(self, document_ids: list[str]) -> dict[str, list[str]]:
+    def find_amendment_ids(self, document_ids: list[str]) -> dict[str, list[str]]:
         """Загружает поправки к найденным документам."""
         amended_id = cast(DocumentAmendment.target_document_id, String)
         amendment_ids = func.array_agg(cast(KnowledgeDocument.id, String))
@@ -54,7 +54,7 @@ class PostgresSearch:
         with Session(self.engine) as session:
             return {document_id: amendments for document_id, amendments in session.execute(statement)}
 
-    def sources(self, document_ids: list[str]) -> dict[str, Source]:
+    def get_document_sources(self, document_ids: list[str]) -> dict[str, Source]:
         """Подписывает источники и указывает даты и изменяемые документы."""
         amended_document = aliased(KnowledgeDocument)
         titles_in_order = aggregate_order_by(", ", amended_document.title)
@@ -77,12 +77,12 @@ class PostgresSearch:
                 for document, amended_titles in session.execute(statement)
             }
 
-    def recent_excerpts(self, question: str, found: set[int], limit: int) -> list[Chunk]:
+    def find_recent_excerpts(self, question: str, found: set[int], limit: int) -> list[Chunk]:
         """Ищет совпадающие словоформы в датированных источниках."""
         words = QUESTION_WORD.findall(question)
         if not words:
             return []
-        statement = select_recent_excerpts(words, limit)
+        statement = build_recent_excerpts_query(words, limit)
         with Session(self.engine) as session:
             return [
                 Chunk(id=chunk_id, document_id=document_id, text=excerpt, document_date=document_date, page_numbers=pages)
@@ -90,9 +90,9 @@ class PostgresSearch:
                 if chunk_id not in found
             ]
 
-    def nearest(self, query_embedding: list[float], limit: int, documents: list[str] | None = None) -> list[Chunk]:
+    def find_nearest_chunks(self, query_embedding: list[float], limit: int, documents: list[str] | None = None) -> list[Chunk]:
         """Ограничивает поиск указанными документами до выбора кандидатов."""
-        statement = select(Chunk).where(chunk_is_visible())
+        statement = select(Chunk).where(is_chunk_visible())
         if documents is not None:
             statement = statement.where(Chunk.document_id.in_(documents))
         distance = Chunk.embedding.cosine_distance(query_embedding)
@@ -114,14 +114,14 @@ def format_source_label(
     return label
 
 
-def select_recent_excerpts(words: list[str], limit: int) -> Select:
+def build_recent_excerpts_query(words: list[str], limit: int) -> Select:
     """Ограничивает выборку датированных совпадений перед созданием выдержек."""
     search_terms = func.websearch_to_tsquery(RUSSIAN_SEARCH_CONFIG, " OR ".join(words))
     searchable_text = func.to_tsvector(RUSSIAN_SEARCH_CONFIG, Chunk.text)
     relevance = func.ts_rank(searchable_text, search_terms)
     matching_chunks = (
         select(Chunk.id, Chunk.document_id, Chunk.document_date, Chunk.page_numbers, Chunk.text)
-        .where(Chunk.document_date.is_not(None), searchable_text.bool_op("@@")(search_terms), chunk_is_visible())
+        .where(Chunk.document_date.is_not(None), searchable_text.bool_op("@@")(search_terms), is_chunk_visible())
         .order_by(Chunk.document_date.desc(), relevance.desc(), Chunk.id)
         .limit(limit)
         .subquery()
@@ -131,7 +131,7 @@ def select_recent_excerpts(words: list[str], limit: int) -> Select:
     return select(columns.id, columns.document_id, columns.document_date, columns.page_numbers, excerpt)
 
 
-def chunk_is_visible():
+def is_chunk_visible():
     """В поиске участвуют только фрагменты опубликованных документов."""
     return exists().where(
         cast(KnowledgeDocument.id, String) == Chunk.document_id,

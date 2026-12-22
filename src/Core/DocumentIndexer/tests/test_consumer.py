@@ -8,7 +8,7 @@ import pytest
 
 from pamqp.commands import Basic
 
-from consumer import FAILED_QUEUE, MAX_ATTEMPTS, QUEUE, Consumer, ProcessingCommand
+from consumer import FAILED_QUEUE, MAX_ATTEMPTS, QUEUE, IndexingCommandConsumer, IndexingCommand
 from pipeline import DocumentError, DocumentFailure
 from indexer import DocumentIndexer
 
@@ -28,7 +28,7 @@ async def test_invalid_command_is_quarantined_without_indexing(invalid):
     exchange = Mock(publish=AsyncMock(return_value=Basic.Ack()))
     indexer = Mock(spec=DocumentIndexer)
 
-    await Consumer(indexer)._process_delivery(message, exchange)
+    await IndexingCommandConsumer(indexer)._process_delivery(message, exchange)
 
     assert exchange.publish.await_args.kwargs["routing_key"] == FAILED_QUEUE
     assert exchange.publish.await_args.args[0].body == message.body
@@ -44,7 +44,7 @@ async def test_consumer_routes_valid_command_and_acks_delivery(message_type):
     # Arrange
     document_id = uuid4()
     file_path = f"raw/{document_id}.pdf"
-    command = ProcessingCommand(
+    command = IndexingCommand(
         message_id=uuid4(), message_type=message_type, document_id=document_id, file_path=file_path,
     )
     exchange = Mock(publish=AsyncMock(return_value=Basic.Ack()))
@@ -56,7 +56,7 @@ async def test_consumer_routes_valid_command_and_acks_delivery(message_type):
     }
 
     # Act
-    await Consumer(indexer)._process_delivery(message, exchange)
+    await IndexingCommandConsumer(indexer)._process_delivery(message, exchange)
 
     # Assert
     assert indexer.method_calls == [expected_calls[message_type]]
@@ -65,7 +65,7 @@ async def test_consumer_routes_valid_command_and_acks_delivery(message_type):
 
 def indexing_delivery(attempt=1):
     document_id = uuid4()
-    command = ProcessingCommand(
+    command = IndexingCommand(
         message_id=uuid4(), message_type="index_document", document_id=document_id,
         file_path=f"raw/{document_id}.pdf", attempt=attempt,
     )
@@ -82,10 +82,10 @@ async def test_temporary_outage_retries_with_same_identity_and_increased_attempt
     indexer = Mock(spec=DocumentIndexer)
     indexer.index_document.side_effect = OSError("Temporary storage outage")
 
-    await Consumer(indexer)._process_delivery(message, exchange)
+    await IndexingCommandConsumer(indexer)._process_delivery(message, exchange)
 
     assert exchange.publish.await_args.kwargs["routing_key"] == QUEUE
-    retry = ProcessingCommand.model_validate_json(exchange.publish.await_args.args[0].body)
+    retry = IndexingCommand.model_validate_json(exchange.publish.await_args.args[0].body)
     assert retry == command.model_copy(update={"attempt": 2})
     message.ack.assert_awaited_once_with()
     message.nack.assert_not_awaited()
@@ -103,7 +103,7 @@ async def test_permanent_or_exhausted_failure_is_quarantined_and_recorded(attemp
     indexer = Mock(spec=DocumentIndexer)
     indexer.index_document.side_effect = error
 
-    await Consumer(indexer)._process_delivery(message, exchange)
+    await IndexingCommandConsumer(indexer)._process_delivery(message, exchange)
 
     assert exchange.publish.await_args.kwargs["routing_key"] == FAILED_QUEUE
     indexer.mark_failed.assert_called_once_with(command.document_id, code)
@@ -119,7 +119,7 @@ async def test_failed_publication_keeps_original_delivery(monkeypatch):
     indexer = Mock(spec=DocumentIndexer)
     indexer.index_document.side_effect = OSError("Storage outage")
 
-    await Consumer(indexer)._process_delivery(message, exchange)
+    await IndexingCommandConsumer(indexer)._process_delivery(message, exchange)
 
     message.nack.assert_awaited_once_with(requeue=True)
     message.ack.assert_not_awaited()
@@ -132,7 +132,7 @@ async def test_cancellation_waits_for_indexing_thread_before_releasing_delivery(
     loop = asyncio.get_running_loop()
     started = asyncio.Event()
     finish = Event()
-    command = ProcessingCommand(message_id=uuid4(), message_type="delete_document", document_id=uuid4())
+    command = IndexingCommand(message_id=uuid4(), message_type="delete_document", document_id=uuid4())
     exchange = Mock(publish=AsyncMock(return_value=Basic.Ack()))
     indexer = Mock(spec=DocumentIndexer)
     message = Mock(body=command.model_dump_json().encode(), ack=AsyncMock(), nack=AsyncMock())
@@ -142,7 +142,7 @@ async def test_cancellation_waits_for_indexing_thread_before_releasing_delivery(
         assert finish.wait(timeout=5)
 
     indexer.delete_document.side_effect = delete
-    delivery = asyncio.create_task(Consumer(indexer)._process_delivery(message, exchange))
+    delivery = asyncio.create_task(IndexingCommandConsumer(indexer)._process_delivery(message, exchange))
 
     # Act
     try:

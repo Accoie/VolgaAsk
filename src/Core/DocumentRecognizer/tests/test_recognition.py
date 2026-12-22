@@ -6,7 +6,7 @@ from template_contracts.catalog import TemplateCandidate
 from llm.volgatech import VolgatechError
 
 from document_recognizer import document_recognizer
-from document_recognizer.schemas import Confirmation, ExtractionRequest, PublishedTemplate, TextBlock
+from document_recognizer.schemas import FieldValidationRequest, ExtractionRequest, PublishedTemplate, TextBlock
 from document_recognizer.document_recognizer import DocumentRecognizer
 from document_recognizer.field_extraction.evidence import extract_verified_values
 from document_recognizer.field_extraction.validation import validate_fields
@@ -15,9 +15,9 @@ from document_recognizer.field_extraction.validation import validate_fields
 @pytest.fixture
 def template(monkeypatch):
     published = PublishedTemplate(id="sample", revision=3, title="Заявление")
-    monkeypatch.setattr(document_recognizer, "published_templates", lambda: [published])
+    monkeypatch.setattr(document_recognizer, "list_published_templates", lambda: [published])
     candidate = TemplateCandidate(**published.model_dump(), description="", aliases=[])
-    monkeypatch.setattr(document_recognizer.CatalogClient, "search", Mock(return_value=[candidate]))
+    monkeypatch.setattr(document_recognizer.TemplateCatalogClient, "search", Mock(return_value=[candidate]))
     return published
 
 
@@ -73,7 +73,7 @@ def test_rejected_candidates_leave_full_catalog_for_manual_selection(monkeypatch
     # Arrange
     monkeypatch.setattr(document_recognizer, "recognize_lines", lambda _: [TextBlock(text="Бланк", confidence=0.8, corners=[])])
     manual_template = PublishedTemplate(id="manual_only", revision=1, title="Другой шаблон")
-    monkeypatch.setattr(document_recognizer, "published_templates", lambda: [template, manual_template])
+    monkeypatch.setattr(document_recognizer, "list_published_templates", lambda: [template, manual_template])
     model = Mock()
     model.request_json.return_value = {"template_id": selected_id}
 
@@ -87,7 +87,7 @@ def test_rejected_candidates_leave_full_catalog_for_manual_selection(monkeypatch
     _, context, schema = model.request_json.call_args.args
     assert context == [[{"id": template.id, "title": template.title}], "Бланк"]
     assert schema["properties"]["template_id"]["enum"] == [template.id, None]
-    document_recognizer.CatalogClient.search.assert_called_once_with("Бланк")
+    document_recognizer.TemplateCatalogClient.search.assert_called_once_with("Бланк")
 
 
 def test_employee_template_replaces_initial_choice_using_original_ocr(monkeypatch):
@@ -98,9 +98,9 @@ def test_employee_template_replaces_initial_choice_using_original_ocr(monkeypatc
     block = TextBlock(text=text, confidence=0.9, corners=[])
     ocr = Mock(return_value=[block])
     monkeypatch.setattr(document_recognizer, "recognize_lines", ocr)
-    monkeypatch.setattr(document_recognizer, "published_templates", lambda: [initial, chosen])
+    monkeypatch.setattr(document_recognizer, "list_published_templates", lambda: [initial, chosen])
     candidate = TemplateCandidate(**initial.model_dump(), description="", aliases=[])
-    monkeypatch.setattr(document_recognizer.CatalogClient, "search", Mock(return_value=[candidate]))
+    monkeypatch.setattr(document_recognizer.TemplateCatalogClient, "search", Mock(return_value=[candidate]))
     definitions = {
         (initial.id, initial.revision): (initial.title, [TemplateField(key="scholarship_type", type=FieldType.STRING)]),
         (chosen.id, chosen.revision): (chosen.title, [TemplateField(key="reason", type=FieldType.STRING)]),
@@ -237,7 +237,7 @@ def test_locates_repeated_value_using_its_evidence(fields):
 
 def test_invalid_fields_are_returned_for_correction(fields):
     # Arrange
-    document = Confirmation(template_id="sample", revision=1, values={"group": "ошибка", "year": 9})
+    document = FieldValidationRequest(template_id="sample", revision=1, values={"group": "ошибка", "year": 9})
 
     # Act
     result = validate_fields(fields, document)
@@ -250,7 +250,7 @@ def test_invalid_fields_are_returned_for_correction(fields):
 
 def test_save_rejects_extra_components(fields):
     # Arrange
-    document = Confirmation(template_id="sample", revision=1, values={"extra": "Нет"})
+    document = FieldValidationRequest(template_id="sample", revision=1, values={"extra": "Нет"})
 
     # Act & Assert
     with pytest.raises(ValueError, match="отсутствующие"):
@@ -273,13 +273,13 @@ def test_ambiguous_or_clipped_choice_is_left_for_manual_entry(proposed, quote, s
     assert sources == {}
 
 
-@pytest.mark.parametrize("unavailable", ["catalog", "candidates", "model"])
-def test_failed_selection_preserves_original_text_for_employee(monkeypatch, template, unavailable):
+@pytest.mark.parametrize("failed_dependency", ["catalog", "candidates", "model"])
+def test_failed_selection_preserves_original_text_for_employee(monkeypatch, template, failed_dependency):
     model = Mock()
-    if unavailable == "catalog":
-        monkeypatch.setattr(document_recognizer, "published_templates", lambda: [])
-    elif unavailable == "candidates":
-        document_recognizer.CatalogClient.search.return_value = []
+    if failed_dependency == "catalog":
+        monkeypatch.setattr(document_recognizer, "list_published_templates", lambda: [])
+    elif failed_dependency == "candidates":
+        document_recognizer.TemplateCatalogClient.search.return_value = []
     else:
         model.request_json.side_effect = VolgatechError("Сервис временно недоступен")
 
@@ -288,8 +288,8 @@ def test_failed_selection_preserves_original_text_for_employee(monkeypatch, temp
     assert result.extracted is None
     assert result.notice
     assert [block.text for block in result.blocks] == ["Группа Г-11"]
-    assert result.templates == ([] if unavailable == "catalog" else [template])
-    if unavailable != "model":
+    assert result.templates == ([] if failed_dependency == "catalog" else [template])
+    if failed_dependency != "model":
         model.request_json.assert_not_called()
 
 
@@ -312,9 +312,9 @@ def test_catalog_failure_preserves_ocr_and_available_choices(monkeypatch, templa
     model.request_json.return_value = {"template_id": template.id}
     failure = DocumentError("Каталог недоступен")
     if stage == "search":
-        document_recognizer.CatalogClient.search.side_effect = failure
+        document_recognizer.TemplateCatalogClient.search.side_effect = failure
     else:
-        method = "published_templates" if stage == "catalog" else "load_template"
+        method = "list_published_templates" if stage == "catalog" else "load_template"
         monkeypatch.setattr(document_recognizer, method, Mock(side_effect=failure))
 
     result = DocumentRecognizer(model).recognize("Группа ИВТ-21".encode(), "text/plain")

@@ -3,7 +3,7 @@ from ..models import DialogDecision, DialogSession
 from .form_transitions import FormTransitions
 
 
-class CollectingDataHandler:
+class FieldCollectionHandler:
     def __init__(self, transitions: FormTransitions):
         self._transitions = transitions
 

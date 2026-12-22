@@ -8,7 +8,7 @@ from llm.base import AsyncLLMGateway
 from llm.gigachat import GigaChatError, GigaChatProvider
 from llm.volgatech import VolgatechError, VolgatechProvider, VolgatechTimeout
 
-from .anonymization.anonymizer import Anonymizer
+from .anonymization.anonymizer import DocumentAnonymizer
 from .docx_input.loading import load_document
 from .docx_input.text_extraction import ReviewText, extract_review_text
 from .instructions.legal_and_accounting_review import DOCUMENT_REVIEW_INSTRUCTION, REVIEW_REQUEST
@@ -24,7 +24,7 @@ class DocumentReviewService:
     def __init__(self, gateway: AsyncLLMGateway | None = None):
         """Подключает модели обезличивания и ревью."""
         self.model = VolgatechProvider.for_anonymization()
-        self.anonymizer = Anonymizer(self.model)
+        self.anonymizer = DocumentAnonymizer(self.model)
         self.gateway = gateway if gateway is not None else GigaChatProvider(DOCUMENT_REVIEW_INSTRUCTION)
 
     async def review_stored_document(

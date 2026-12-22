@@ -16,7 +16,7 @@ def test_query_and_documents_share_one_model(monkeypatch):
     second = [0.5] * embeddings.EMBEDDING_DIMENSIONS
     model.encode.side_effect = [np.array([vector]), np.array([vector, second])]
     load = Mock(return_value=model)
-    monkeypatch.setattr(api, "load_model", load)
+    monkeypatch.setattr(api, "load_embedding_model", load)
 
     with TestClient(api.app) as client:
         def post(url, *, json, **kwargs):

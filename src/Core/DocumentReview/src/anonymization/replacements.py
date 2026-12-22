@@ -12,7 +12,7 @@ def validate_replacements(items: object, paragraphs: list[str]) -> list[dict[str
 
     replacements_by_paragraph: list[dict[str, str]] = [{} for _ in paragraphs]
     for item in items:
-        paragraph_index, original, replacement = replacement_fields(item, len(paragraphs))
+        paragraph_index, original, replacement = extract_replacement_fields(item, len(paragraphs))
         paragraph_index = locate_paragraph(paragraphs, paragraph_index, original)
         paragraph_replacements = replacements_by_paragraph[paragraph_index]
         validate_fragment(paragraphs[paragraph_index], original, paragraph_replacements)
@@ -31,7 +31,7 @@ def locate_paragraph(paragraphs: list[str], suggested_index: int, quote: str) ->
     return matches[0]
 
 
-def replacement_fields(item: object, paragraph_count: int) -> tuple[int, str, str]:
+def extract_replacement_fields(item: object, paragraph_count: int) -> tuple[int, str, str]:
     """Проверяет индекс абзаца и значения замены."""
     if not isinstance(item, dict):
         raise ValueError("Каждый элемент items должен быть объектом.")

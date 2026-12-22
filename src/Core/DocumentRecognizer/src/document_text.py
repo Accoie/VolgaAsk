@@ -5,7 +5,7 @@ from zlib import error as CompressionError
 
 import pypdfium2 as pdfium
 from pypdfium2.raw import FPDF_PAGEOBJ_IMAGE
-from template_contracts.docx_parts import read_parts, visible_paragraphs
+from template_contracts.docx_parts import read_docx_parts, iter_visible_paragraphs
 
 from .ocr.line_recognition import recognize_image
 from .schemas import MAX_TEXT_LENGTH, TextBlock
@@ -54,10 +54,10 @@ def _read_txt(content: bytes) -> str:
 def _read_docx(content: bytes) -> str:
     """Собирает фрагменты абзацев, включая текст внутри таблиц."""
     try:
-        parts = read_parts(content)
+        parts = read_docx_parts(content)
     except (RuntimeError, CompressionError, EOFError) as error:
         raise ValueError("Не удалось открыть DOCX. Проверьте файл и снимите защиту.") from error
-    return "\n".join(line for root in parts.values() for line in visible_paragraphs(root))
+    return "\n".join(line for root in parts.values() for line in iter_visible_paragraphs(root))
 
 
 def _read_pdf(content: bytes) -> str:
@@ -70,7 +70,7 @@ def _read_pdf(content: bytes) -> str:
             remaining = MAX_TEXT_LENGTH
             for page in pdf:
                 with closing(page):
-                    text = _page_text(page)
+                    text = _extract_pdf_page_text(page)
                 remaining -= len(text)
                 if remaining < 0:
                     raise ValueError(f"В заявлении должно быть не более {MAX_TEXT_LENGTH} символов.")
@@ -80,7 +80,7 @@ def _read_pdf(content: bytes) -> str:
         raise ValueError("Не удалось прочитать PDF. Проверьте файл и снимите защиту.") from error
 
 
-def _page_text(page: pdfium.PdfPage) -> str:
+def _extract_pdf_page_text(page: pdfium.PdfPage) -> str:
     """Ограничивает разрешение до выделения памяти под скан."""
     with closing(page.get_textpage()) as layer:
         if layer.count_chars() > MAX_TEXT_LENGTH:
@@ -89,7 +89,7 @@ def _page_text(page: pdfium.PdfPage) -> str:
     size = page.get_size()
     if not all(isfinite(side) and side > 0 for side in size):
         raise ValueError("Некорректный размер страницы PDF.")
-    if text.strip() and not _needs_page_ocr(page, size, text):
+    if text.strip() and not _requires_page_ocr(page, size, text):
         return text
     scale = min(PDF_SCALE, MAX_PAGE_SIDE_PX / max(size))
     with closing(page.render(scale=scale)) as bitmap, bitmap.to_pil().convert("RGB") as image:
@@ -100,7 +100,7 @@ def _page_text(page: pdfium.PdfPage) -> str:
     return "\n".join(lines)
 
 
-def _needs_page_ocr(page: pdfium.PdfPage, size: tuple[float, float], text: str) -> bool:
+def _requires_page_ocr(page: pdfium.PdfPage, size: tuple[float, float], text: str) -> bool:
     """Распознаёт скан, даже если на странице есть номер или короткий колонтитул."""
     letters = sum(char.isalpha() for char in text)
     if letters >= MIN_TEXT_LAYER_LETTERS:

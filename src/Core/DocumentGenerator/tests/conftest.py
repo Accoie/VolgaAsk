@@ -17,11 +17,11 @@ def template():
 
 
 @pytest.fixture
-def template_repository(template):
-    template_repository = Mock()
-    template_repository.get_metadata.return_value = template
-    template_repository.get.return_value = template
-    return template_repository
+def template_catalog_client(template):
+    template_catalog_client = Mock()
+    template_catalog_client.get_template_metadata.return_value = template
+    template_catalog_client.get_template.return_value = template
+    return template_catalog_client
 
 
 @pytest.fixture
@@ -57,9 +57,9 @@ def template_selector():
 
 
 @pytest.fixture
-def generator(template_repository, template_selector, model, renderer, monkeypatch):
+def generator(template_catalog_client, template_selector, model, renderer, monkeypatch):
     generator = DocumentGenerator(model)
-    monkeypatch.setattr(generator, "template_repository", template_repository)
+    monkeypatch.setattr(generator, "template_catalog_client", template_catalog_client)
     monkeypatch.setattr(generator, "_template_selector", template_selector)
     monkeypatch.setattr(generator, "_renderer", renderer)
     return generator

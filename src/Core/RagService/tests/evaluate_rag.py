@@ -8,7 +8,7 @@ from time import perf_counter
 from pydantic import BaseModel, StrictBool
 
 from llm.volgatech import VolgatechError, VolgatechProvider
-from processing.generator import Generator
+from processing.generator import AnswerGenerator
 from search_fixture import DATASET, FixtureSearch, build_retriever, load_gold
 
 TOP_K = 5
@@ -141,15 +141,15 @@ def main():
     parser.add_argument("--jobs", type=int, default=3, choices=range(1, 9), help="Число параллельных оценок.")
     args = parser.parse_args()
     cases = [case for case in dataset["cases"] if not args.case or case["id"] in args.case]
-    store = FixtureSearch()
-    gold = load_gold(store, dataset["documents"], cases)
-    retriever = build_retriever(store)
+    search_repository = FixtureSearch()
+    gold = load_gold(search_repository, dataset["documents"], cases)
+    retriever = build_retriever(search_repository)
     results, inputs = evaluate_retrieval(retriever, cases, gold, dataset["documents"]["L"], args.generation)
     models = {}
     if args.generation:
         provider, judge = VolgatechProvider(), VolgatechProvider.for_documents()
         models = {"generator": provider.model, "judge": judge.model}
-        asyncio.run(evaluate_generation(inputs, Generator(provider), judge, args.jobs))
+        asyncio.run(evaluate_generation(inputs, AnswerGenerator(provider), judge, args.jobs))
     summary = summarize(results, args.generation)
     print(json.dumps({"count": len(results), "models": models, "summary": summary, "cases": results},
                      ensure_ascii=False, indent=2))

@@ -26,13 +26,13 @@ class ExtractionRequest(BaseModel):
     text: Annotated[str, Field(max_length=MAX_TEXT_LENGTH)]
 
 
-class Confirmation(BaseModel):
+class FieldValidationRequest(BaseModel):
     template_id: Identifier
     revision: int = Field(gt=0)
     values: dict[str, Value]
 
 
-class ExtractedFields(Confirmation):
+class ExtractedFields(FieldValidationRequest):
     fields: list[TemplateField]
     errors: dict[str, str]
     source_lines: dict[str, list[int]] = Field(default_factory=dict)

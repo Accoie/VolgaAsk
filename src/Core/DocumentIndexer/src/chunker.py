@@ -20,7 +20,7 @@ class DocumentChunk(TypedDict):
     page_numbers: list[int]
 
 
-class Chunker:
+class DocumentChunker:
     """Разбивает DoclingDocument на чанки."""
 
     def __init__(

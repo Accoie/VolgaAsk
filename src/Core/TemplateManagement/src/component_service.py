@@ -17,7 +17,7 @@ def add_component(component_input: ComponentInput):
     """Добавляет поле в общую библиотеку."""
     with sessions().begin() as db:
         definition = build_field_definition(db, {"key": "new_component", "type": FieldType.STRING}, component_input)
-        return repository.create_component(db, {k: v for k, v in definition.items() if k != "key"})
+        return repository.create_component(db, {name: value for name, value in definition.items() if name != "key"})
 
 
 def update_component(key: str, component_input: ComponentInput):
@@ -27,7 +27,7 @@ def update_component(key: str, component_input: ComponentInput):
         component = repository.find_active_component(db, key)
         if component is None:
             raise MissingRecord(COMPONENT_NOT_FOUND)
-        previous = repository.field_definition(component)
+        previous = repository.get_component_definition(component)
         definition = build_field_definition(db, previous, component_input)
         repository.update_component(db, component, definition)
         return definition

@@ -20,7 +20,7 @@ def search(query: str = Body(embed=True)):
 def version_metadata(template_id: str):
     """Получает только описание полей для диалога."""
     try:
-        return TemplateRepository().get(template_id, include_content=False).model_dump()
+        return TemplateRepository().get_template(template_id, include_content=False).model_dump()
     except DocumentError as error:
         raise HTTPException(404, str(error)) from error
 
@@ -29,7 +29,7 @@ def version_metadata(template_id: str):
 def version(template_id: str):
     """Возвращает точную редакцию для начатого диалога."""
     try:
-        template = TemplateRepository().get(template_id)
+        template = TemplateRepository().get_template(template_id)
     except DocumentError as error:
         raise HTTPException(404, str(error)) from error
     return template.model_dump() | {"content": base64.b64encode(template.content).decode()}

@@ -2,10 +2,10 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from template_contracts.docx_parts import read_parts
+from template_contracts.docx_parts import read_docx_parts
 
 
-def convert_pdf(content):
+def convert_pdf_to_docx(content):
     """Готовит редактируемую копию PDF-бланка."""
     from pdf2docx import Converter
 
@@ -28,4 +28,4 @@ def has_editable_text(content: bytes) -> bool:
     """Проверяет наличие текста в абзацах преобразованного бланка."""
     namespaces = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
     return any(part.xpath(".//w:p//w:t[normalize-space()]", namespaces=namespaces)
-               for part in read_parts(content).values())
+               for part in read_docx_parts(content).values())

@@ -7,7 +7,7 @@ from docx.document import Document as WordDocument
 from docx.oxml.ns import qn
 from docx.oxml.xmlchemy import BaseOxmlElement
 from docx.parts.hdrftr import FooterPart, HeaderPart
-from template_contracts.docx_parts import COMPONENT_LABEL, visible_paragraphs
+from template_contracts.docx_parts import COMPONENT_LABEL, iter_visible_paragraphs
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,7 @@ def extract_text(stream: BytesIO) -> list[str]:
 
 def read_paragraphs(document: WordDocument) -> list[str]:
     """Извлекает текст абзацев, включая таблицы и колонтитулы."""
-    return [line for part in document_parts(document) for line in visible_paragraphs(part)]
+    return [line for part in document_parts(document) for line in iter_visible_paragraphs(part)]
 
 
 def document_parts(source: WordDocument) -> Iterator[BaseOxmlElement]:

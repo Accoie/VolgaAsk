@@ -6,7 +6,7 @@ import pytest
 
 from api import Question, answer, app
 from processing.answer_service import AnswerService
-from processing.generator import Generator
+from processing.generator import AnswerGenerator
 from processing.retriever import Passage
 
 
@@ -25,17 +25,17 @@ def test_search_uses_rewrite_but_answer_keeps_question_and_only_valid_references
 
     provider.stream = stream
     search = Mock()
-    search.passages.return_value = [
+    search.retrieve_passages.return_value = [
         Passage("Поступление", "first", 1, [], "Приём", "a"),
         Passage("Шкала баллов", "second", 7, [3], "РИТМ", "b"),
     ]
-    monkeypatch.setattr(app.state, "answers", AnswerService(search, Generator(provider)), raising=False)
+    monkeypatch.setattr(app.state, "answers", AnswerService(search, AnswerGenerator(provider)), raising=False)
 
     request = Question(question="А если 85?", search_query="Оценка за 85 баллов по РИТМ",
                        kind="follow_up", history=[dict(question="Шкала РИТМ?", answer="От 90 отлично")])
     result = asyncio.run(events(request))
 
-    search.passages.assert_called_once_with(request.search_query)
+    search.retrieve_passages.assert_called_once_with(request.search_query)
     assert "".join(event["text"] for event in result).strip() == "Хорошо."
     assert result[-1]["sources"] == [
         {"documentId": "second", "chunkId": 7, "pages": [3], "title": "РИТМ", "version": "b"}
@@ -51,11 +51,11 @@ def test_explanation_uses_previous_answer_without_retrieval(monkeypatch):
 
     provider.stream = stream
     search = Mock()
-    monkeypatch.setattr(app.state, "answers", AnswerService(search, Generator(provider)), raising=False)
+    monkeypatch.setattr(app.state, "answers", AnswerService(search, AnswerGenerator(provider)), raising=False)
     result = asyncio.run(events(Question(question="Объясни проще", history=[dict(question="85?", answer="Оценка хорошо")], kind="explanation")))
     assert "".join(event["text"] for event in result) == "Это четвёрка."
     assert result[-1]["sources"] == []
-    search.passages.assert_not_called()
+    search.retrieve_passages.assert_not_called()
 
 
 def test_source_request_uses_saved_pages_without_search(monkeypatch):
@@ -66,7 +66,7 @@ def test_source_request_uses_saved_pages_without_search(monkeypatch):
                        sources=[dict(title="РИТМ", pages=[3, 5])])
     result = asyncio.run(events(request))
     assert "РИТМ" in result[0]["text"] and "3, 5" in result[0]["text"]
-    search.passages.assert_not_called()
+    search.retrieve_passages.assert_not_called()
 
 
 def test_greeting_uses_model_without_retrieval(monkeypatch):
@@ -77,11 +77,11 @@ def test_greeting_uses_model_without_retrieval(monkeypatch):
 
     provider.stream = stream
     search = Mock()
-    monkeypatch.setattr(app.state, "answers", AnswerService(search, Generator(provider)), raising=False)
+    monkeypatch.setattr(app.state, "answers", AnswerService(search, AnswerGenerator(provider)), raising=False)
     result = asyncio.run(events(Question(question="Привет", kind="small_talk")))
 
     assert "".join(event["text"] for event in result) == "Добрый день!"
-    search.passages.assert_not_called()
+    search.retrieve_passages.assert_not_called()
 
 
 @pytest.mark.parametrize("kind", ["source_request", "explanation", "verification", "follow_up", "out_of_scope"])
@@ -90,14 +90,14 @@ def test_missing_context_cannot_create_unrelated_sources(monkeypatch, kind):
         yield "Уточните вопрос [[1]]"
 
     search = Mock()
-    service = AnswerService(search, Generator(Mock(stream=stream)))
+    service = AnswerService(search, AnswerGenerator(Mock(stream=stream)))
     monkeypatch.setattr(app.state, "answers", service, raising=False)
 
     result = asyncio.run(events(Question(question="Откуда это?", kind=kind)))
 
     assert result[-1] == {"type": "done", "text": "", "sources": []}
     assert "".join(event["text"] for event in result).strip() == "Уточните вопрос"
-    search.passages.assert_not_called()
+    search.retrieve_passages.assert_not_called()
 
 
 def test_interrupted_generation_ends_with_error_without_confirming_sources(monkeypatch):
@@ -106,8 +106,8 @@ def test_interrupted_generation_ends_with_error_without_confirming_sources(monke
         raise RuntimeError("internal provider details")
 
     search = Mock()
-    search.passages.return_value = [Passage("Правила", "first", 1, [5], "Устав", "v1")]
-    service = AnswerService(search, Generator(Mock(stream=stream)))
+    search.retrieve_passages.return_value = [Passage("Правила", "first", 1, [5], "Устав", "v1")]
+    service = AnswerService(search, AnswerGenerator(Mock(stream=stream)))
     monkeypatch.setattr(app.state, "answers", service, raising=False)
 
     result = asyncio.run(events(Question(question="Что сказано в уставе?")))
@@ -128,9 +128,9 @@ def test_missing_history_requests_clarification_without_retrieval(monkeypatch, k
         yield "Что именно нужно уточнить?"
 
     provider.stream = stream
-    monkeypatch.setattr(app.state, "answers", AnswerService(search, Generator(provider)), raising=False)
+    monkeypatch.setattr(app.state, "answers", AnswerService(search, AnswerGenerator(provider)), raising=False)
 
     result = asyncio.run(events(Question(question="А почему?", kind=kind)))
 
-    search.passages.assert_not_called()
+    search.retrieve_passages.assert_not_called()
     assert result[-1]["sources"] == []

@@ -14,7 +14,7 @@ PDF_CONVERSION_TIMEOUT_SECONDS = 1_800
 logger = logging.getLogger(__name__)
 
 
-class Converter:
+class PdfConverter:
     """Конвертирует PDF документы в DoclingDocument."""
 
     SUPPORTED_EXTENSIONS = frozenset([".pdf"])

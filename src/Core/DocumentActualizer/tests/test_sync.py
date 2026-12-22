@@ -8,7 +8,7 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
 from catalog_database import Base, CatalogDocument, CatalogSync
-from main import refresh_catalog, synchronize
+from main import refresh_catalog, sync_portal_catalog
 
 OLD = "https://www.volgatech.net/old.pdf"
 NEW = "https://www.volgatech.net/new.pdf"
@@ -28,14 +28,14 @@ class SynchronizationTest(unittest.TestCase):
         html = "".join(f'<a href="{url}">{title}</a>' for url, (title, _) in documents.items())
         response = Mock(content=html)
 
-        def fetch(url, *, previous):
+        def fetch_portal_pdf(url, *, previous):
             checksum = documents[url][1]
             if checksum is None:
                 raise requests.Timeout("timeout")
             return checksum, f'"{checksum}"'
 
-        with patch("main.requests.get", return_value=response), patch("main.fetch", side_effect=fetch):
-            return synchronize(self.sessions)
+        with patch("main.requests.get", return_value=response), patch("main.fetch_portal_pdf", side_effect=fetch_portal_pdf):
+            return sync_portal_catalog(self.sessions)
 
     def catalog(self):
         with self.sessions() as db:
@@ -137,7 +137,7 @@ class SynchronizationTest(unittest.TestCase):
             self.assertTrue(status.error)
 
         page = Mock(content=f'<a href="{OLD}">{ORDER}</a>')
-        with patch("main.requests.get", return_value=page), patch("main.fetch", return_value=("v2", None)):
+        with patch("main.requests.get", return_value=page), patch("main.fetch_portal_pdf", return_value=("v2", None)):
             refresh_catalog(self.sessions)
 
         with self.sessions() as db:
@@ -153,7 +153,7 @@ class SynchronizationTest(unittest.TestCase):
         # Act & Assert
         with patch("main.requests.get", side_effect=requests.ConnectionError):
             with self.assertRaises(requests.ConnectionError):
-                synchronize(self.sessions)
+                sync_portal_catalog(self.sessions)
 
         # Assert
         self.assertTrue(self.catalog()[OLD].available)

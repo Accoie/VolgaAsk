@@ -27,7 +27,7 @@ def update_catalog(db: Session, observed: dict[str, PortalPdf]) -> None:
         url: pdf for url, pdf in observed.items()
         if url not in catalog_by_url and pdf.checksum is not None
     }
-    moved_documents = match_moves(missing_documents, new_pdfs)
+    moved_documents = match_relocated_documents(missing_documents, new_pdfs)
     moved_ids = {document.id for document in moved_documents.values()}
 
     for document in missing_documents:
@@ -49,14 +49,14 @@ def update_catalog(db: Session, observed: dict[str, PortalPdf]) -> None:
             ))
 
 
-def match_moves(missing: list[CatalogDocument], new: dict[str, PortalPdf]) -> dict[str, CatalogDocument]:
+def match_relocated_documents(missing: list[CatalogDocument], new_documents: dict[str, PortalPdf]) -> dict[str, CatalogDocument]:
     """Ищет однозначные совпадения по контрольной сумме."""
     missing_by_checksum: dict[str, list[CatalogDocument]] = defaultdict(list)
     new_urls_by_checksum: dict[str, list[str]] = defaultdict(list)
     for document in missing:
         if document.checksum is not None:
             missing_by_checksum[document.checksum].append(document)
-    for url, pdf in new.items():
+    for url, pdf in new_documents.items():
         if pdf.checksum is not None:
             new_urls_by_checksum[pdf.checksum].append(url)
 

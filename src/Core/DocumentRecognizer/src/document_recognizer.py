@@ -1,10 +1,10 @@
 from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError
 from template_contracts.template_models import TemplateField
-from template_contracts.catalog import CatalogClient
+from template_contracts.catalog import TemplateCatalogClient
 from template_contracts.errors import DocumentError
 
-from .catalog import load_template, published_templates
+from .catalog import load_template, list_published_templates
 from .document_text import read_document
 from .field_extraction.evidence import extract_verified_values
 from .field_extraction.validation import validate_fields
@@ -12,7 +12,7 @@ from .instructions.field_extraction import FIELD_EXTRACTION_INSTRUCTION
 from .instructions.template_selection import TEMPLATE_SELECTION_INSTRUCTION
 from .ocr.line_recognition import recognize_lines
 from .schemas import (
-    MAX_TEXT_LENGTH, Confirmation, ExtractedFields, ExtractionRequest, ExtractionResponse,
+    MAX_TEXT_LENGTH, FieldValidationRequest, ExtractedFields, ExtractionRequest, ExtractionResponse,
     PublishedTemplate, RecognitionResult,
 )
 
@@ -28,7 +28,7 @@ class DocumentRecognizer:
 
     def __init__(self, model: BaseLLMProvider):
         self.model = model
-        self.template_search = CatalogClient()
+        self.template_search = TemplateCatalogClient()
 
     def recognize(self, content: bytes, media_type: str = "image/jpeg") -> RecognitionResult:
         """Определяет шаблон и извлекает значения из текста заявления."""
@@ -41,7 +41,7 @@ class DocumentRecognizer:
             raise ValueError(f"В заявлении должно быть не более {MAX_TEXT_LENGTH} символов.")
         result = RecognitionResult(templates=[], blocks=blocks, extracted=None)
         try:
-            result.templates = published_templates()
+            result.templates = list_published_templates()
         except DocumentError as error:
             result.notice = str(error)
             return result
@@ -92,7 +92,7 @@ class DocumentRecognizer:
     def extract(self, request: ExtractionRequest) -> ExtractedFields:
         """Возвращает редактируемые поля даже при неудаче модели."""
         title, fields = load_template(request.template_id, request.revision)
-        confirmation = Confirmation(template_id=request.template_id, revision=request.revision, values={})
+        confirmation = FieldValidationRequest(template_id=request.template_id, revision=request.revision, values={})
         if not request.text.strip():
             return validate_fields(fields, confirmation)
 

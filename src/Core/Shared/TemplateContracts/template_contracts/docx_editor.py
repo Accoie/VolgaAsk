@@ -3,7 +3,7 @@ from io import BytesIO
 from zipfile import ZipFile
 
 from lxml import etree
-from .docx_parts import COMPONENT_LABEL, COMPONENT_NS, WORD as W, paragraph_tokens, read_parts
+from .docx_parts import COMPONENT_LABEL, COMPONENT_NS, WORD as W, iter_paragraph_tokens, read_docx_parts
 
 from .template_models import Edit
 
@@ -17,7 +17,7 @@ COMPATIBILITY_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 
 def replace_range(paragraph, start, end, value, component_label=None):
     """Заменяет диапазон с сохранением оформления соседних фрагментов."""
-    nodes = list(paragraph_tokens(paragraph))
+    nodes = list(iter_paragraph_tokens(paragraph))
     paragraph_text_length = sum(len(text) for _, text in nodes)
     if not 0 <= start <= end <= paragraph_text_length:
         raise ValueError("Выделите текст внутри одного абзаца.")
@@ -34,7 +34,7 @@ def replace_range(paragraph, start, end, value, component_label=None):
             continue
         before = text[:max(0, start - left)]
         after = text[max(0, end - left):]
-        ensure_text_node(node)
+        normalize_text_node(node)
         if inserted:
             write_text(node, before + after)
         else:
@@ -50,7 +50,7 @@ def replace_first_node(node, before: str, value: str, after: str, label: str | N
     write_text(node, before + value + after)
 
 
-def ensure_text_node(node) -> None:
+def normalize_text_node(node) -> None:
     if node.tag != W + "t":
         node.tag = W + "t"
         node.attrib.clear()
@@ -107,15 +107,15 @@ class DocxEditor:
     def __init__(self, content: bytes):
         """Открывает редактируемые части исходного DOCX."""
         self.content = content
-        self.parts = read_parts(content)
-        self.paragraphs = [p for root in self.parts.values() for p in root.iter(W + "p")]
+        self.parts = read_docx_parts(content)
+        self.paragraphs = [paragraph for root in self.parts.values() for paragraph in root.iter(W + "p")]
 
     def blocks(self):
         """Готовит абзацы для выделения текста в редакторе."""
         result = []
         for paragraph in self.paragraphs:
             alignment = paragraph.find(f"{W}pPr/{W}jc")
-            result.append({"text": "".join(text for _, text in paragraph_tokens(paragraph)),
+            result.append({"text": "".join(text for _, text in iter_paragraph_tokens(paragraph)),
                            "align": alignment.get(W + "val") if alignment is not None else None})
         return result
 
@@ -168,7 +168,7 @@ class DocxEditor:
     def keys(self):
         """Возвращает уникальные поля в порядке заполнения."""
         return list(dict.fromkeys(key for paragraph in self.attached() for key in MARKER.findall(
-            "".join(value for _, value in paragraph_tokens(paragraph)))))
+            "".join(value for _, value in iter_paragraph_tokens(paragraph)))))
 
     def attached(self):
         """Возвращает абзацы, которые входят в текущий документ."""
@@ -177,7 +177,7 @@ class DocxEditor:
     def fill(self, values, labels=None):
         """Подставляет данные в маркеры как обычный текст Word."""
         for paragraph in self.attached():
-            text = "".join(value for _, value in paragraph_tokens(paragraph))
+            text = "".join(value for _, value in iter_paragraph_tokens(paragraph))
             for match in reversed(list(MARKER.finditer(text))):
                 key = match[1]
                 replace_range(paragraph, match.start(), match.end(), values[key], labels.get(key) if labels else None)
@@ -188,6 +188,6 @@ class DocxEditor:
         with ZipFile(BytesIO(self.content)) as original, ZipFile(result, "w") as output:
             for entry in original.infolist():
                 root = self.parts.get(entry.filename)
-                data = original.read(entry) if root is None else etree.tostring(root, encoding="UTF-8", xml_declaration=True)
-                output.writestr(entry, data)
+                part_bytes = original.read(entry) if root is None else etree.tostring(root, encoding="UTF-8", xml_declaration=True)
+                output.writestr(entry, part_bytes)
         return result.getvalue()

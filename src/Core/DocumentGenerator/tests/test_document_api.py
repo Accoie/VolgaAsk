@@ -16,7 +16,7 @@ def catalog(monkeypatch):
     repository = Mock()
     choice = TemplateCandidate(id="form", title="Справка", revision=2, aliases=[], description="Справка")
     repository.search.return_value = [choice]
-    monkeypatch.setattr("document_generator.document_generator.CatalogClient", lambda: repository)
+    monkeypatch.setattr("document_generator.document_generator.TemplateCatalogClient", lambda: repository)
     return repository
 
 
@@ -29,13 +29,13 @@ def client(monkeypatch, catalog, model):
 def publish(catalog, *fields):
     choice = catalog.search.return_value[0].published_choice()
     template = DocumentTemplate(**choice.model_dump(), fields=list(fields))
-    catalog.get_metadata.return_value = template
+    catalog.get_template_metadata.return_value = template
     source = Document()
     for field in fields:
         source.add_paragraph("{{" + field.key + "}}")
     content = BytesIO()
     source.save(content)
-    catalog.get.return_value = template.model_copy(update={"content": content.getvalue()})
+    catalog.get_template.return_value = template.model_copy(update={"content": content.getvalue()})
 
 
 def send(client, question, **options):
@@ -61,13 +61,13 @@ def test_profile_asks_only_for_missing_choice_then_renders_selected_revision(cli
     assert pending["session"]["options"] == ["очная", "заочная"]
     assert pending["file"] is None
     assert "Иванов Иван" not in pending["answer"]
-    catalog.get.assert_not_called()
+    catalog.get_template.assert_not_called()
 
     result = send(client, "заочная", mode="select", session=pending["session"])
 
     assert rendered_values(result) == ["Иванов Иван", "заочная"]
     assert "Иванов" not in result["answer"]
-    catalog.get.assert_called_once_with("form__v2")
+    catalog.get_template.assert_called_once_with("form__v2")
     request_json.assert_not_called()
 
 
@@ -100,12 +100,12 @@ def test_stale_action_cannot_generate_document(client, catalog, mode):
     response = client.post("/message", json={"question": "Да", "mode": mode})
 
     assert response.status_code == 409
-    catalog.get.assert_not_called()
+    catalog.get_template.assert_not_called()
 
 
 def test_missing_revision_keeps_answers_for_retry_without_repeating_selection(client, catalog):
     publish(catalog, TemplateField(key="form", type=FieldType.CHOICE, options=["очная", "заочная"]))
-    catalog.get.side_effect = [TemplateUnavailable("Бланк недоступен"), catalog.get.return_value]
+    catalog.get_template.side_effect = [TemplateUnavailable("Бланк недоступен"), catalog.get_template.return_value]
     first = send(client, "Справка", mode="start")
 
     failed = send(client, "очная", mode="select", session=first["session"])
@@ -185,7 +185,7 @@ def test_identical_titles_use_exact_selected_revision(client, catalog, request_j
         template_id=None, candidates=["form__v2", "second__v2"], reply="Выберите справку",
     )
     offered = send(client, "Какие справки есть?", mode="start")
-    catalog.get_metadata.return_value = DocumentTemplate(
+    catalog.get_template_metadata.return_value = DocumentTemplate(
         **second.published_choice().model_dump(), fields=[TemplateField(key="reason", type=FieldType.STRING)]
     )
 
@@ -193,7 +193,7 @@ def test_identical_titles_use_exact_selected_revision(client, catalog, request_j
 
     assert result["session"]["template_id"] == "second__v2"
     assert result["session"]["candidates"] == []
-    catalog.get_metadata.assert_called_once_with("second__v2")
+    catalog.get_template_metadata.assert_called_once_with("second__v2")
     request_json.assert_called_once()
     stale = client.post("/message", json=dict(question="Справка", mode="select",
                                               session=offered["session"], selectedTemplateId="second__v3"))
@@ -225,7 +225,7 @@ def test_prepare_only_does_not_render_a_template_without_profile_keys(client, ca
 
     assert first["requestedKeys"] == []
     assert first["file"] is None
-    catalog.get.assert_not_called()
+    catalog.get_template.assert_not_called()
     pending = send(client, "Справка", session=first["session"], profile={})
     assert pending["session"]["template_id"] == first["session"]["template_id"]
     assert pending["file"] is None

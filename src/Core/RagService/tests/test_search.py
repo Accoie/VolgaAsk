@@ -8,24 +8,24 @@ import pytest
 from evaluate_rag import evaluate_generation, evaluate_retrieval, summarize
 from database.models import Chunk
 from database.search import Source
-from processing.generator import Generator
-from processing.retriever import Retriever
+from processing.generator import AnswerGenerator
+from processing.retriever import PassageRetriever
 from search_fixture import AMENDMENT, DATASET, STATUTE, FixtureSearch, build_retriever, load_gold
 
 
 @pytest.fixture(scope="module")
 def corpus():
     dataset = json.loads(DATASET.read_text(encoding="utf-8"))
-    store = FixtureSearch()
-    gold = load_gold(store, dataset["documents"], dataset["cases"])
-    return dataset, store, gold
+    search_repository = FixtureSearch()
+    gold = load_gold(search_repository, dataset["documents"], dataset["cases"])
+    return dataset, search_repository, gold
 
 
 @pytest.mark.skipif(not os.getenv("EMBEDDINGS_URL"), reason="Set EMBEDDINGS_URL for corpus retrieval")
 def test_statute_search_includes_relevant_amendment(corpus):
-    dataset, store, gold = corpus
+    dataset, search_repository, gold = corpus
     case = next(case for case in dataset["cases"] if case["id"] == "U05")
-    retriever = build_retriever(store)
+    retriever = build_retriever(search_repository)
     results, contexts = evaluate_retrieval(retriever, [case], gold, AMENDMENT, with_generation=True)
     assert results[0]["top5"]["hit_rate"]
     assert results[0]["amendment_hit_expanded"]
@@ -37,20 +37,20 @@ def test_statute_search_includes_relevant_amendment(corpus):
 
 
 def test_passages_embeds_question_once_when_searching_amendments():
-    store = Mock()
+    search_repository = Mock()
     statute = Chunk(id=1, document_id=STATUTE, text="Положение", embedding=[0.1])
     amendment = Chunk(id=2, document_id=AMENDMENT, text="Поправка")
-    store.nearest.side_effect = [[statute], [amendment], []]
-    store.amendments.return_value = {STATUTE: [AMENDMENT]}
-    store.sources.return_value = {key: Source(key, "v1", key) for key in (STATUTE, AMENDMENT)}
-    store.recent_excerpts.return_value = []
+    search_repository.find_nearest_chunks.side_effect = [[statute], [amendment], []]
+    search_repository.find_amendment_ids.return_value = {STATUTE: [AMENDMENT]}
+    search_repository.get_document_sources.return_value = {key: Source(key, "v1", key) for key in (STATUTE, AMENDMENT)}
+    search_repository.find_recent_excerpts.return_value = []
     with patch("processing.retriever.load_cross_encoder") as load_encoder:
         load_encoder.return_value.predict.return_value = [1.0]
-        retriever = Retriever(store, "test")
+        retriever = PassageRetriever(search_repository, "test")
     retriever.embedder = Mock()
     retriever.embedder.embed_text.return_value = [0.2]
 
-    passages = retriever.passages("Что изменилось?")
+    passages = retriever.retrieve_passages("Что изменилось?")
 
     assert [passage.chunk_id for passage in passages] == [1, 2]
     retriever.embedder.embed_text.assert_called_once_with("Что изменилось?")
@@ -78,7 +78,7 @@ def test_generation_evaluation_uses_both_contexts():
               "top5": {"hit_rate": 1, "recall": 1, "precision": 0.2, "mrr": 1},
               "expanded_recall": 1, "search_ms": 1, "retrieval_ms": 2}
     asyncio.run(evaluate_generation([(result, ["Найденный фрагмент"], ["Эталонный фрагмент"])],
-                                    Generator(provider), judge, 1))
+                                    AnswerGenerator(provider), judge, 1))
 
     assert "Найденный фрагмент" in provider.messages[0]
     assert "Эталонный фрагмент" in provider.messages[1]
@@ -90,13 +90,13 @@ def test_generation_evaluation_uses_both_contexts():
 
 
 def test_context_excludes_deleted_documents_in_both_ranked_and_recent_results():
-    store = Mock()
+    search_repository = Mock()
     obsolete = Chunk(id=1, document_id="removed", text="Устаревший текст")
     current = Chunk(id=2, document_id="current", text="Актуальный текст")
-    store.recent_excerpts.return_value = [Chunk(id=3, document_id="removed", text="Устаревшая выдержка")]
-    store.sources.return_value = {"current": Source("Положение", "v2", "Положение")}
+    search_repository.find_recent_excerpts.return_value = [Chunk(id=3, document_id="removed", text="Устаревшая выдержка")]
+    search_repository.get_document_sources.return_value = {"current": Source("Положение", "v2", "Положение")}
     with patch("processing.retriever.load_cross_encoder"):
-        retriever = Retriever(store, "test")
+        retriever = PassageRetriever(search_repository, "test")
 
     contexts = retriever.format_contexts([obsolete, current], question="Условия", excerpt_limit=1)
 

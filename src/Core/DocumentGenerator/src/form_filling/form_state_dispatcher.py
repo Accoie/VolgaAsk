@@ -7,11 +7,11 @@ from .form_message_interpreter import FormMessageInterpreter
 from .models import DialogAction, DialogDecision, DialogSession, DialogState
 from .form_replies import FormReplyWriter
 from .state_handlers.form_transitions import FormTransitions
-from .fields import missing_required_fields
+from .fields import list_missing_required_fields
 from .state_handlers import (
-    CollectingDataHandler,
+    FieldCollectionHandler,
     GenerationConfirmationHandler,
-    StateHandler,
+    FormStateHandler,
 )
 
 
@@ -20,8 +20,8 @@ class FormStateDispatcher:
         self._interpreter = interpreter
         self._transitions = FormTransitions(FormReplyWriter(interpreter.provider))
         generation_confirmation = GenerationConfirmationHandler(self._transitions)
-        self._state_handlers: dict[DialogState, StateHandler] = {
-            DialogState.COLLECTING_DATA: CollectingDataHandler(self._transitions),
+        self._state_handlers: dict[DialogState, FormStateHandler] = {
+            DialogState.COLLECTING_DATA: FieldCollectionHandler(self._transitions),
             DialogState.AWAITING_GENERATION_CONFIRMATION: generation_confirmation,
             DialogState.GENERATED: generation_confirmation,
         }
@@ -49,14 +49,14 @@ class FormStateDispatcher:
     ) -> DialogDecision | None:
         """Получает решение модели и передаёт его обработчику текущего состояния."""
         state_handler = self._state_handlers[session.state]
-        decision = self._decide(session, template, message, confirm)
+        decision = self._resolve_form_action(session, template, message, confirm)
         if decision.action == DialogAction.GENERATE and not confirm and session.state != DialogState.GENERATED:
             self._transitions.advance_form_state(session, template, None, [])
             session.ready_to_render = False
             return None
         return state_handler.handle_state(session, template, decision, message)
 
-    def _decide(self, session: DialogSession, template: DocumentTemplate, message: str, confirm: bool) -> DialogDecision:
+    def _resolve_form_action(self, session: DialogSession, template: DocumentTemplate, message: str, confirm: bool) -> DialogDecision:
         """Применяет однозначные ответы локально, остальные разбирает модель."""
         if session.state == DialogState.AWAITING_GENERATION_CONFIRMATION and confirm:
             return DialogDecision(
@@ -64,15 +64,15 @@ class FormStateDispatcher:
                 reply="", reply_state=DialogState.GENERATED,
             )
         if session.state == DialogState.COLLECTING_DATA:
-            answer = self._direct_answer(session, template, message)
+            answer = self._parse_direct_answer(session, template, message)
             if answer is not None:
                 return answer
         return self._interpreter.interpret_message(build_form_context(template, session, message))
 
     @staticmethod
-    def _direct_answer(session: DialogSession, template: DocumentTemplate, message: str) -> DialogDecision | None:
+    def _parse_direct_answer(session: DialogSession, template: DocumentTemplate, message: str) -> DialogDecision | None:
         """Принимает выбранный вариант, целое число или явно введённую дату."""
-        missing = missing_required_fields(session, template)
+        missing = list_missing_required_fields(session, template)
         if not missing:
             return None
         field = missing[0]

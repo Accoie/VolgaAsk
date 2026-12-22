@@ -6,9 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
-from catalog_database import CatalogDocument, create_sessions, save_sync
+from catalog_database import CatalogDocument, create_sessions, record_sync_outcome
 from catalog_update import PortalPdf, update_catalog
-from portal import PAGE, fetch, listing
+from portal import PAGE, fetch_portal_pdf, parse_document_listing
 
 
 SYNC_INTERVAL_SECONDS = 3600
@@ -30,28 +30,28 @@ def main() -> None:
 def refresh_catalog(sessions: sessionmaker[Session]) -> None:
     """Обновляет каталог и записывает результат попытки."""
     try:
-        warning = synchronize(sessions)
+        warning = sync_portal_catalog(sessions)
     except (ValueError, requests.RequestException):
         logging.exception("Ошибка обновления каталога")
         with sessions.begin() as db:
-            save_sync(db, "Портал временно недоступен", refreshed=False)
+            record_sync_outcome(db, "Портал временно недоступен", refreshed=False)
     else:
         with sessions.begin() as db:
-            save_sync(db, warning, refreshed=True)
+            record_sync_outcome(db, warning, refreshed=True)
 
 
-def synchronize(sessions: sessionmaker[Session]) -> str | None:
+def sync_portal_catalog(sessions: sessionmaker[Session]) -> str | None:
     """Сверяет каталог с доступными документами портала."""
     page = requests.get(PAGE, timeout=PORTAL_TIMEOUT_SECONDS)
     page.raise_for_status()
-    portal_entries = listing(page.content)
+    portal_entries = parse_document_listing(page.content)
     if not portal_entries:
         raise ValueError("На странице не найдено документов")
 
     previous_versions = load_previous_versions(sessions)
     scanned_documents = {}
     for url, (title, filename) in portal_entries.items():
-        scanned_documents[url] = scan_pdf(url, title, filename, previous_versions.get(url))
+        scanned_documents[url] = inspect_portal_pdf(url, title, filename, previous_versions.get(url))
 
     with sessions.begin() as db:
         update_catalog(db, scanned_documents)
@@ -68,12 +68,12 @@ def load_previous_versions(sessions: sessionmaker[Session]) -> dict[str, tuple[s
         return {url: (checksum, etag) for url, checksum, etag in db.execute(query)}
 
 
-def scan_pdf(
+def inspect_portal_pdf(
     url: str, title: str, filename: str, previous: tuple[str | None, str | None] | None,
 ) -> PortalPdf:
     """Проверяет PDF и записывает ошибку скачивания в журнал."""
     try:
-        checksum, etag = fetch(url, previous=previous)
+        checksum, etag = fetch_portal_pdf(url, previous=previous)
     except (requests.RequestException, ValueError):
         logging.exception("Не удалось проверить PDF: %s", url)
         checksum, etag = None, None

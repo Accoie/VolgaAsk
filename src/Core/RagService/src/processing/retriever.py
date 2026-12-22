@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from database.models import Chunk
-from database.search import SearchStore
+from database.search import KnowledgeSearchRepository
 from llm.embeddings import Embedder
 from utils.model_loader import load_cross_encoder
 
@@ -16,7 +16,7 @@ class Passage:
     version: str | None
 
 
-class Retriever:
+class PassageRetriever:
     """Ищет чанки, релевантные вопросу"""
 
     CANDIDATES_MULTIPLIER: int = 4
@@ -24,10 +24,10 @@ class Retriever:
 
     def __init__(
         self,
-        store: SearchStore,
+        search_repository: KnowledgeSearchRepository,
         reranker_model_name: str,
     ) -> None:
-        self.store = store
+        self.search_repository = search_repository
         self.embedder = Embedder()
         self.reranker = load_cross_encoder(reranker_model_name)
 
@@ -37,43 +37,43 @@ class Retriever:
         return self._search_by_vector(question, query_vector, top_k)
 
     def _search_by_vector(self, question: str, vector: list[float], limit: int) -> list[Chunk]:
-        candidates = self.store.nearest(vector, limit * self.CANDIDATES_MULTIPLIER)
+        candidates = self.search_repository.find_nearest_chunks(vector, limit * self.CANDIDATES_MULTIPLIER)
         if not candidates:
             return []
         return self._rerank(candidates, question)[:limit]
 
-    def contexts(self, question: str, top_k: int = 5) -> list[str]:
+    def retrieve_contexts(self, question: str, top_k: int = 5) -> list[str]:
         """Дополняет смысловой поиск короткими цитатами из свежих документов."""
-        return [passage.text for passage in self.passages(question, top_k)]
+        return [passage.text for passage in self.retrieve_passages(question, top_k)]
 
-    def passages(self, question: str, top_k: int = 5) -> list[Passage]:
+    def retrieve_passages(self, question: str, top_k: int = 5) -> list[Passage]:
         """Сохраняет связь каждой выдержки с исходным фрагментом."""
         query_vector = self.embedder.embed_text(question)
         chunks = self._search_by_vector(question, query_vector, top_k)
         if not chunks:
             return []
-        selected = chunks + self._linked_chunks(question, chunks, top_k, query_vector)
-        return self._passages(selected, question=question, excerpt_limit=top_k + 1)
+        selected = chunks + self._find_amendment_chunks(question, chunks, top_k, query_vector)
+        return self._build_passages(selected, question=question, excerpt_limit=top_k + 1)
 
     def expand(self, question: str, chunks: list[Chunk], limit: int) -> list[Chunk]:
         """Добавляет найденные поправки к исходным результатам."""
         if not chunks:
             return []
-        return chunks + self._linked_chunks(question, chunks, limit)
+        return chunks + self._find_amendment_chunks(question, chunks, limit)
 
     def format_contexts(
         self, chunks: list[Chunk], *, question: str = "", excerpt_limit: int = 0
     ) -> list[str]:
         """Подписывает чанки и при необходимости добавляет короткие цитаты."""
-        return [passage.text for passage in self._passages(chunks, question, excerpt_limit)]
+        return [passage.text for passage in self._build_passages(chunks, question, excerpt_limit)]
 
-    def _passages(self, chunks: list[Chunk], question: str, excerpt_limit: int) -> list[Passage]:
+    def _build_passages(self, chunks: list[Chunk], question: str, excerpt_limit: int) -> list[Passage]:
         """Подписывает результаты поиска и дополнительные цитаты одинаково."""
         if not chunks:
             return []
         if excerpt_limit:
-            chunks = chunks + self.store.recent_excerpts(question, {c.id for c in chunks}, excerpt_limit)
-        sources = self.store.sources(list({chunk.document_id for chunk in chunks}))
+            chunks = chunks + self.search_repository.find_recent_excerpts(question, {chunk.id for chunk in chunks}, excerpt_limit)
+        sources = self.search_repository.get_document_sources(list({chunk.document_id for chunk in chunks}))
         passages = []
         for chunk in chunks:
             source = sources.get(chunk.document_id)
@@ -85,14 +85,14 @@ class Retriever:
                                     source.title, source.version))
         return passages
 
-    def _linked_chunks(
+    def _find_amendment_chunks(
         self, question: str, chunks: list[Chunk], limit: int, query_vector: list[float] | None = None,
     ) -> list[Chunk]:
         """Ищет поправки по вопросу и по фрагментам изменяемых документов."""
         by_document: dict[str, list[Chunk]] = {}
         for chunk in chunks:
             by_document.setdefault(chunk.document_id, []).append(chunk)
-        links = self.store.amendments(list(by_document))
+        links = self.search_repository.find_amendment_ids(list(by_document))
         if not links:
             return []
         if query_vector is None:
@@ -101,9 +101,9 @@ class Retriever:
         seen_ids = {chunk.id for chunk in chunks}
         ranked: dict[int, tuple[float, Chunk]] = {}
         for document_id, amendment_ids in links.items():
-            question_matches = self.store.nearest(query_vector, self.LINKED_SEARCH_LIMIT, amendment_ids)
+            question_matches = self.search_repository.find_nearest_chunks(query_vector, self.LINKED_SEARCH_LIMIT, amendment_ids)
             for base in by_document.get(document_id, []):
-                base_matches = self.store.nearest(base.embedding, self.LINKED_SEARCH_LIMIT, amendment_ids)
+                base_matches = self.search_repository.find_nearest_chunks(base.embedding, self.LINKED_SEARCH_LIMIT, amendment_ids)
                 matches = question_matches + base_matches
                 candidates = {match.id: match for match in matches if match.id not in seen_ids}
                 self._rank_amendments(f"{question}\n{base.text}", list(candidates.values()), ranked)

@@ -24,7 +24,7 @@ MAX_CATALOG_BYTES = 4 * 1024 * 1024
 CATALOG_TTL_SECONDS = 300
 
 
-def university_url(base, link):
+def resolve_university_url(base, link):
     """Разрешает ссылки на публичные серверы университета."""
     try:
         parts = urlsplit(urljoin(base, link))
@@ -36,13 +36,13 @@ def university_url(base, link):
     return None
 
 
-def download(url, limit):
+def download_portal_file(url, limit):
     """Получает файл с проверкой адреса после перенаправлений."""
     timeout = (CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS)
     for _ in range(MAX_DOWNLOAD_REQUESTS):
         with requests.get(url, stream=True, allow_redirects=False, timeout=timeout) as response:
             if response.is_redirect:
-                url = university_url(url, response.headers["Location"])
+                url = resolve_university_url(url, response.headers["Location"])
                 if not url:
                     break
                 continue
@@ -56,7 +56,7 @@ def download(url, limit):
     raise ValueError("Не удалось открыть ссылку МФЦ.")
 
 
-def caption(link: Tag) -> str:
+def extract_link_caption(link: Tag) -> str:
     """Соединяет подпись бланка с названием услуги."""
     title = link.get_text(" ", strip=True)
     for suffix in PORTAL["caption_suffixes"]:
@@ -75,7 +75,7 @@ def caption(link: Tag) -> str:
     return title or link.get("title", "")
 
 
-def form_filename(url, link):
+def extract_form_filename(url, link):
     """Находит имя бланка в адресе или атрибутах ссылки."""
     address = urlsplit(url)
     names = [link.get("download", ""), unquote(address.path)]
@@ -92,17 +92,17 @@ def form_filename(url, link):
     return None
 
 
-def parse(html):
+def parse_template_catalog(html):
     """Собирает бланки независимо от CSS-классов портала."""
     items = {}
     for link in BeautifulSoup(html, "html.parser").select("a[href]"):
-        url = university_url(PAGE, link["href"])
+        url = resolve_university_url(PAGE, link["href"])
         if not url:
             continue
-        filename = form_filename(url, link)
+        filename = extract_form_filename(url, link)
         if filename:
             key = hashlib.sha256(url.encode()).hexdigest()
-            items[key] = dict(id=key, url=url, filename=filename, title=caption(link) or filename)
+            items[key] = dict(id=key, url=url, filename=filename, title=extract_link_caption(link) or filename)
     if not items:
         raise ValueError("На странице МФЦ не найдены бланки.")
     return items
@@ -119,6 +119,6 @@ class PortalCatalog:
         """Обновляет каталог по запросу раз в пять минут."""
         with self.lock:
             if monotonic() >= self.expires:
-                self.items = parse(download(PAGE, MAX_CATALOG_BYTES))
+                self.items = parse_template_catalog(download_portal_file(PAGE, MAX_CATALOG_BYTES))
                 self.expires = monotonic() + CATALOG_TTL_SECONDS
             return self.items

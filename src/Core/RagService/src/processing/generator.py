@@ -12,7 +12,7 @@ WORD_END = re.compile(r"\s+")
 EMPTY_ANSWER = "Не удалось сформировать ответ. Пожалуйста, уточните вопрос."
 
 
-class Generator:
+class AnswerGenerator:
     def __init__(self, client: VolgatechProvider):
         self.client = client
 
@@ -24,7 +24,7 @@ class Generator:
 
     def _messages(self, question: str, contexts: list[str], history: str = "", *, instruction: str = "") -> list[dict[str, str]]:
         """Передаёт правила модели отдельно от контекста и вопроса."""
-        context = "\n\n---\n\n".join(f"[[{i}]] {text}" for i, text in enumerate(contexts, 1))
+        context = "\n\n---\n\n".join(f"[[{source_number}]] {text}" for source_number, text in enumerate(contexts, 1))
         conversation = f"ПРЕДЫДУЩИЙ РАЗГОВОР (для понимания вопроса):\n{history}\n\n" if history else ""
         if instruction:
             instruction = f"{DIALOGUE_RULES}\n{instruction}"

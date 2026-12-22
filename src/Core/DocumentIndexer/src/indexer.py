@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from database.models import Chunk, Document, DocumentAmendment
 from pipeline import DocumentError, DocumentFailure, process_pdf
-from storage import original_path, resolve_pdf_path
+from storage import original_pdf_path, resolve_pdf_path
 
 INDEXABLE_STATUSES = {"queued", "indexing"}
 logger = logging.getLogger(__name__)
@@ -73,7 +73,7 @@ class DocumentIndexer:
             db.execute(delete(Chunk).where(Chunk.document_id == str(document_id)))
             if document is not None:
                 db.delete(document)
-        original_path(document_id).unlink(missing_ok=True)
+        original_pdf_path(document_id).unlink(missing_ok=True)
 
     @staticmethod
     def _save_chunks(db: Session, document: Document, chunks: list[dict]) -> None:

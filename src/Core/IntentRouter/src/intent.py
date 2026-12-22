@@ -86,26 +86,26 @@ def classify_intent(request: IntentRequest, predict: Predictor) -> IntentDecisio
     selected_mode = ChatMode(request.choice) if request.choice else request.mode
     explicit_action = resolve_explicit_action(request, selected_mode)
     if explicit_action == IntentAction.QUESTION:
-        return question_decision(request)
+        return build_question_decision(request)
     if explicit_action is not None:
         return IntentDecision(action=explicit_action)
 
     question_only = selected_mode == ChatMode.QUESTION
-    actions = [IntentAction.QUESTION] if question_only else available_actions(request)
+    actions = [IntentAction.QUESTION] if question_only else list_available_actions(request)
     try:
-        prediction = predict(*classification_prompt(request, actions))
-        return validate_prediction(prediction, request, actions)
+        prediction = predict(*build_classification_prompt(request, actions))
+        return validate_intent_prediction(prediction, request, actions)
     except VolgatechInvalidResponse:
-        return question_decision(request)
+        return build_question_decision(request)
     except VolgatechError:
         if question_only:
-            return question_decision(request)
+            return build_question_decision(request)
         raise
 
 
-def question_decision(request: IntentRequest) -> IntentDecision:
+def build_question_decision(request: IntentRequest) -> IntentDecision:
     """Направляет исходное обращение в справочный чат без операций над документом."""
-    return IntentDecision(action=IntentAction.QUESTION, search_query=clarified_question(request))
+    return IntentDecision(action=IntentAction.QUESTION, search_query=resolve_clarified_question(request))
 
 
 def resolve_explicit_action(request: IntentRequest, mode: ChatMode) -> IntentAction | None:
@@ -122,13 +122,13 @@ def resolve_explicit_action(request: IntentRequest, mode: ChatMode) -> IntentAct
     return IntentAction.CONTINUE
 
 
-def validate_prediction(prediction: dict, request: IntentRequest, actions: list[IntentAction]) -> IntentDecision:
+def validate_intent_prediction(prediction: dict, request: IntentRequest, actions: list[IntentAction]) -> IntentDecision:
     action = prediction.get("action")
     if action in tuple(QuestionKind):
         prediction = dict(prediction, kind=action, action=IntentAction.QUESTION)
     elif action not in actions:
         raise VolgatechInvalidResponse("Модель выбрала недоступное действие.")
-    decision = parse_decision(prediction, request)
+    decision = parse_intent_decision(prediction, request)
     needs_reply = decision.action in (
         IntentAction.CLARIFY, IntentAction.CANCEL, IntentAction.PAUSE, IntentAction.RESUME,
     )
@@ -137,7 +137,7 @@ def validate_prediction(prediction: dict, request: IntentRequest, actions: list[
     return decision
 
 
-def classification_prompt(request: IntentRequest, actions: list[IntentAction]) -> tuple[str, str, dict]:
+def build_classification_prompt(request: IntentRequest, actions: list[IntentAction]) -> tuple[str, str, dict]:
     """Объединяет маршрутизацию и подготовку поискового запроса в одном вызове."""
     action_descriptions = "\n".join(f"{action} — {ACTION_DESCRIPTIONS[action]}" for action in actions)
     instruction = f"{INTENT_INSTRUCTION}\n\nДоступные действия:\n{action_descriptions}"
@@ -163,7 +163,7 @@ def classification_prompt(request: IntentRequest, actions: list[IntentAction]) -
     return instruction, context, schema
 
 
-def parse_decision(result: dict, request: IntentRequest) -> IntentDecision:
+def parse_intent_decision(result: dict, request: IntentRequest) -> IntentDecision:
     """Разрешает переформулировку только при продолжении разговора."""
     action = IntentAction(result["action"])
     kind = QuestionKind.NEW
@@ -183,14 +183,14 @@ def parse_decision(result: dict, request: IntentRequest) -> IntentDecision:
     )
 
 
-def clarified_question(request: IntentRequest) -> str:
+def resolve_clarified_question(request: IntentRequest) -> str:
     """При выборе кнопкой восстанавливает исходное обращение без подписи кнопки."""
     if request.choice and request.routing_question:
         return request.routing_question
-    return prepend_context(request.question, [request.routing_question])
+    return prepend_question_context(request.question, [request.routing_question])
 
 
-def prepend_context(question: str, parts: list[str]) -> str:
+def prepend_question_context(question: str, parts: list[str]) -> str:
     """Ограничивает только контекст, сохраняя текущую реплику целиком."""
     context = ""
     for part in parts:
@@ -205,18 +205,18 @@ def prepend_context(question: str, parts: list[str]) -> str:
 
 def build_search_query(request: IntentRequest, kind: QuestionKind, topic: str) -> str:
     if request.routing_question:
-        return clarified_question(request)
+        return resolve_clarified_question(request)
     if kind == QuestionKind.NEW:
-        return prepend_context(request.question, [topic])
+        return prepend_question_context(request.question, [topic])
     if kind not in (QuestionKind.FOLLOW_UP, QuestionKind.VERIFICATION) or not request.history:
         return ""
     questions = [entry.question for entry in request.history]
     if topic and not any(topic.casefold() in text.casefold() for text in questions):
         questions.insert(0, topic)
-    return prepend_context(request.question, questions)
+    return prepend_question_context(request.question, questions)
 
 
-def available_actions(request: IntentRequest) -> list[IntentAction]:
+def list_available_actions(request: IntentRequest) -> list[IntentAction]:
     """Ограничивает распознаваемые действия доступными сценариями."""
     actions = [IntentAction.QUESTION, IntentAction.DOCUMENT, IntentAction.CLARIFY]
     if request.document_state is not None or request.routing_question:

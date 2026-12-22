@@ -12,7 +12,7 @@ from sqlalchemy.exc import DBAPIError
 import indexer as indexer_module
 from database.models import Chunk, Document, DocumentAmendment
 from pipeline import DocumentError, DocumentFailure
-from storage import original_path
+from storage import original_pdf_path
 
 PDF = b"%PDF-1.7\nSynthetic integration fixture"
 CHECKSUM = hashlib.sha256(PDF).hexdigest()
@@ -34,7 +34,7 @@ def test_publish_is_idempotent_and_preserves_employee_metadata(indexer, monkeypa
     indexer.index_document(document_id, file_path)
 
     # Assert
-    pdf = original_path(document_id)
+    pdf = original_pdf_path(document_id)
     pipeline.assert_called_once_with(pdf)
     assert pdf.read_bytes() == PDF
     with indexer.sessions() as session:
@@ -69,7 +69,7 @@ def test_failed_commit_redelivers_from_preserved_original(initialized_database, 
     with indexer.sessions() as session:
         assert session.get(Document, document_id).status == "indexing"
         assert session.scalar(select(Chunk.id)) is None
-    assert original_path(document_id).read_bytes() == PDF
+    assert original_pdf_path(document_id).read_bytes() == PDF
 
     # Act
     indexer.index_document(document_id, file_path)
@@ -102,14 +102,14 @@ def test_repeated_deletion_retries_file_cleanup_after_database_commit(indexer, m
         assert session.get(Document, document_id) is None
         assert session.scalar(select(Chunk.id)) is None
         assert session.scalar(select(DocumentAmendment.document_id)) is None
-    assert original_path(document_id).is_file()
+    assert original_pdf_path(document_id).is_file()
 
     # Act
     indexer.delete_document(document_id)
     indexer.index_document(document_id, file_path)
 
     # Assert
-    assert not original_path(document_id).exists()
+    assert not original_pdf_path(document_id).exists()
 
 
 def test_indexing_cannot_restore_document_marked_for_deletion_during_processing(indexer, monkeypatch):
@@ -130,7 +130,7 @@ def test_indexing_cannot_restore_document_marked_for_deletion_during_processing(
     with indexer.sessions() as session:
         assert session.get(Document, document_id).status == "deleting"
         assert session.scalar(select(Chunk.id)) is None
-    assert original_path(document_id).is_file()
+    assert original_pdf_path(document_id).is_file()
 
 
 def test_pipeline_error_is_persisted_and_duplicate_delivery_does_not_retry_it(indexer, monkeypatch):
@@ -144,11 +144,11 @@ def test_pipeline_error_is_persisted_and_duplicate_delivery_does_not_retry_it(in
     indexer.index_document(document_id, file_path)
 
     # Assert
-    pipeline.assert_called_once_with(original_path(document_id))
+    pipeline.assert_called_once_with(original_pdf_path(document_id))
     with indexer.sessions() as session:
         document = session.get(Document, document_id)
         assert (document.status, document.error_code) == ("failed", "unreadable_text")
-    assert original_path(document_id).read_bytes() == PDF
+    assert original_pdf_path(document_id).read_bytes() == PDF
 
 
 @pytest.mark.parametrize("file_path", ["../outside.pdf", "/absolute.pdf", f"raw/{uuid4()}.pdf"])
@@ -172,7 +172,7 @@ def register_pdf(indexer: indexer_module.DocumentIndexer) -> tuple[UUID, str]:
     with indexer.sessions.begin() as session:
         session.add(Document(id=document_id, title="Test", filename="test.pdf", checksum=CHECKSUM,
                              document_date=date(2024, 5, 6), status="queued"))
-    original_path(document_id).write_bytes(PDF)
+    original_pdf_path(document_id).write_bytes(PDF)
     return document_id, f"raw/{document_id}.pdf"
 
 
@@ -201,4 +201,4 @@ def test_permanent_storage_failure_marks_unfinished_document_as_failed(indexer):
     with indexer.sessions() as session:
         document = session.get(Document, document_id)
         assert (document.status, document.error_code) == ("failed", "index_failed")
-    assert original_path(document_id).is_file()
+    assert original_pdf_path(document_id).is_file()

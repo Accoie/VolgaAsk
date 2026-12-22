@@ -25,17 +25,17 @@ class TemplateCandidate(BaseModel):
         return TemplateChoice(id=template_id, title=self.title, description=self.description, aliases=self.aliases)
 
 
-class CatalogClient:
+class TemplateCatalogClient:
     """Читает опубликованные версии только через внутренний API каталога."""
 
     def search(self, query: str) -> list[TemplateCandidate]:
         """Запрашивает ранжированные версии шаблонов."""
         return [TemplateCandidate.model_validate(row) for row in self.request("search", query)]
 
-    def get_metadata(self, template_id: str) -> DocumentTemplate:
+    def get_template_metadata(self, template_id: str) -> DocumentTemplate:
         return DocumentTemplate.model_validate(self.request(f"versions/{template_id}/metadata"))
 
-    def get(self, template_id: str) -> DocumentTemplate:
+    def get_template(self, template_id: str) -> DocumentTemplate:
         """Получает выбранную редакцию с исходным бланком."""
         result = self.request(f"versions/{template_id}")
         return DocumentTemplate.model_validate({**result, "content": base64.b64decode(result["content"])})

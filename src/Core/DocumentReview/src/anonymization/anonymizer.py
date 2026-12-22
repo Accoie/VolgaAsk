@@ -18,7 +18,7 @@ MAX_DOCUMENT_CHARS = 10_000
 MAX_REPLACEMENT_ATTEMPTS = 2
 
 
-class Anonymizer:
+class DocumentAnonymizer:
     """Обезличивает текст для проверки."""
 
     def __init__(self, model: VolgatechProvider):
@@ -28,7 +28,7 @@ class Anonymizer:
     async def anonymize_for_review(self, document: ReviewText) -> list[str]:
         paragraphs, originals = await self._replace_personal_data(document.paragraphs)
         protected = document.component_values | originals
-        if not protected or contains_originals(paragraphs, protected, originals):
+        if not protected or contains_original_values(paragraphs, protected, originals):
             raise AnonymizationError("Не удалось подтвердить обезличивание. Внешняя проверка отменена.")
         return paragraphs
 
@@ -73,7 +73,7 @@ class Anonymizer:
         raise AnonymizationError("Модель дважды предложила некорректный набор замен.")
 
 
-def contains_originals(paragraphs: list[str], originals: set[str], personal_data: set[str]) -> bool:
+def contains_original_values(paragraphs: list[str], originals: set[str], personal_data: set[str]) -> bool:
     """Сравнивает слова целиком, не склеивая цифры из разных реквизитов."""
     text = " ".join(" ".join(paragraphs).casefold().split())
     words = set(WORD.findall(text))

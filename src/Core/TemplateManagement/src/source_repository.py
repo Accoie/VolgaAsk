@@ -8,7 +8,7 @@ from .file_registry import save_template_file
 from .models import Form, FormVersion, sessions
 
 
-def imported_forms() -> dict[str, str]:
+def load_imported_form_keys() -> dict[str, str]:
     active_form = Form.deleted_at.is_(None)
     not_uploaded = ~Form.id.startswith("upload_", autoescape=True)
     query = select(Form.source_url, Form.filename, Form.id).where(active_form, not_uploaded)

@@ -41,7 +41,7 @@ class DocumentFailure(Exception):
 def process_pdf(path: Path) -> tuple[list[dict], bool]:
     """Проверяет локальный PDF и возвращает фрагменты с эмбеддингами."""
     validate_pdf(path)
-    converter, chunker, embedder = models()
+    converter, chunker, embedder = load_indexing_components()
     try:
         document = converter.convert(path)
     except OSError:
@@ -52,7 +52,7 @@ def process_pdf(path: Path) -> tuple[list[dict], bool]:
     extracted_text = document.export_to_text(traverse_pictures=True).strip()
     if not extracted_text:
         raise DocumentFailure(DocumentError.UNREADABLE_TEXT)
-    check_meaning(sample_text(extracted_text))
+    validate_text_readability(sample_document_text(extracted_text))
 
     chunks = chunker.chunk(document)
     if not chunks:
@@ -78,7 +78,7 @@ def validate_pdf(path: Path) -> None:
         raise DocumentFailure(DocumentError.CONVERSION_FAILED) from error
 
 
-def sample_text(text: str) -> str:
+def sample_document_text(text: str) -> str:
     """Возвращает короткий текст целиком или отрывки начала, середины и конца."""
     excerpt_length = 850
     if len(text) <= 3 * excerpt_length:
@@ -87,7 +87,7 @@ def sample_text(text: str) -> str:
     return "\n\n".join((text[:excerpt_length], text[middle_start:middle_start + excerpt_length], text[-excerpt_length:]))
 
 
-def check_meaning(sample: str) -> None:
+def validate_text_readability(sample: str) -> None:
     """Проверяет связность распознанного текста на модели Волгатеха."""
     try:
         result = VolgatechProvider.for_documents().request_json(
@@ -105,9 +105,9 @@ def check_meaning(sample: str) -> None:
 
 
 @cache
-def models():
+def load_indexing_components():
     """Загружает компоненты один раз на воркер."""
-    from chunker import Chunker
-    from converter import Converter
+    from chunker import DocumentChunker
+    from converter import PdfConverter
 
-    return Converter(), Chunker(ModelsConfig.TOKENIZER), Embedder()
+    return PdfConverter(), DocumentChunker(ModelsConfig.TOKENIZER), Embedder()

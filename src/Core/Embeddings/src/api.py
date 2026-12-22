@@ -20,14 +20,14 @@ inference_lock = Lock()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Загружает одну модель до приёма запросов."""
-    app.state.model = load_model()
+    app.state.model = load_embedding_model()
     yield
 
 
 app = FastAPI(lifespan=lifespan)
 
 
-class EncodeRequest(BaseModel):
+class EmbeddingRequest(BaseModel):
     """Пакет текстов одного назначения."""
 
     texts: list[str] = Field(min_length=1, max_length=MAX_BATCH_SIZE)
@@ -35,7 +35,7 @@ class EncodeRequest(BaseModel):
 
 
 @app.post("/encode")
-def encode(request: EncodeRequest) -> list[list[float]]:
+def encode_texts(request: EmbeddingRequest) -> list[list[float]]:
     """Сохраняет порядок документов и режим кодирования USER2."""
     with inference_lock:
         vectors = app.state.model.encode(request.texts, prompt_name=request.prompt)
@@ -48,7 +48,7 @@ def health() -> dict[str, str]:
     return {"model": MODEL_NAME}
 
 
-def load_model() -> "SentenceTransformer":
+def load_embedding_model() -> "SentenceTransformer":
     """Использует локальный каталог или заполняет его при первом запуске."""
     from sentence_transformers import SentenceTransformer
 

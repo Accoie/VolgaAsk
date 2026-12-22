@@ -3,7 +3,7 @@ from threading import Lock
 from PIL import Image
 
 from ..schemas import TextBlock
-from .cyrillic_engine import load_engine
+from .cyrillic_engine import load_ocr_engine
 from .photo import open_photo
 
 _engine_lock = Lock()
@@ -18,7 +18,7 @@ def recognize_lines(content: bytes) -> list[TextBlock]:
 def recognize_image(image: Image.Image) -> list[TextBlock]:
     """Распознаёт фотографию или отрисованную страницу PDF."""
     with _engine_lock:
-        result = load_engine()(image)
+        result = load_ocr_engine()(image)
     if not result.txts:
         return []
     return [

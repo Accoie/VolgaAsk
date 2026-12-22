@@ -4,7 +4,7 @@ from template_contracts.template_models import DocumentTemplate
 from ..models import DialogDecision, DialogSession
 
 
-class StateHandler(Protocol):
+class FormStateHandler(Protocol):
     def handle_state(
         self, session: DialogSession, template: DocumentTemplate, decision: DialogDecision, message: str
     ) -> DialogDecision | None:

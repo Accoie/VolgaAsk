@@ -5,10 +5,10 @@ import logging
 from llm.volgatech import VolgatechProvider
 
 from configs.config import ModelsConfig
-from database.search import PostgresSearch
+from database.search import PostgresKnowledgeSearchRepository
 from knowledge_database import create_db_engine
-from processing.retriever import Retriever
-from processing.generator import Generator
+from processing.retriever import PassageRetriever
+from processing.generator import AnswerGenerator
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -16,8 +16,8 @@ logger = logging.getLogger(__name__)
 
 async def main(top_k: int):
     engine = create_db_engine()
-    retriever = Retriever(PostgresSearch(engine), ModelsConfig.RERANKER)
-    generator = Generator(VolgatechProvider())
+    retriever = PassageRetriever(PostgresKnowledgeSearchRepository(engine), ModelsConfig.RERANKER)
+    generator = AnswerGenerator(VolgatechProvider())
 
     try:
         await run_chat_loop(retriever, generator, top_k)
@@ -25,7 +25,7 @@ async def main(top_k: int):
         engine.dispose()
 
 
-async def run_chat_loop(retriever: Retriever, generator: Generator, top_k: int):
+async def run_chat_loop(retriever: PassageRetriever, generator: AnswerGenerator, top_k: int):
     while True:
         try:
             question = await asyncio.to_thread(input, "\nВы: ")
@@ -50,13 +50,13 @@ async def run_chat_loop(retriever: Retriever, generator: Generator, top_k: int):
 async def process_question(
     question: str, 
     top_k: int, 
-    retriever: Retriever, 
-    generator: Generator
+    retriever: PassageRetriever,
+    generator: AnswerGenerator
 ):
     print(f"\nВопрос: {question}")
     print("-" * 60)
     
-    contexts = retriever.contexts(question, top_k=top_k)
+    contexts = retriever.retrieve_contexts(question, top_k=top_k)
     
     print("[Ответ модели]:")
     async for token in generator.generate_stream(question, contexts):

@@ -1,9 +1,9 @@
-from .collecting_data import CollectingDataHandler
+from .collecting_data import FieldCollectionHandler
 from .generation_confirmation import GenerationConfirmationHandler
-from .state_handler import StateHandler
+from .state_handler import FormStateHandler
 
 __all__ = (
-    "CollectingDataHandler",
+    "FieldCollectionHandler",
     "GenerationConfirmationHandler",
-    "StateHandler",
+    "FormStateHandler",
 )

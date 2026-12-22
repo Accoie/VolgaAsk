@@ -22,26 +22,26 @@ UNSAFE_LINK_CHARACTER = re.compile(r"[\x00-\x1f\x7f\\]")
 INVALID_PERCENT_ESCAPE = re.compile(r"%(?![a-fA-F0-9]{2})")
 
 
-def listing(html: bytes | str) -> dict[str, tuple[str, str]]:
+def parse_document_listing(html: bytes | str) -> dict[str, tuple[str, str]]:
     """Извлекает ссылки и официальные названия независимо от CSS-классов."""
     documents: dict[str, tuple[str, str]] = {}
     for anchor in BeautifulSoup(html, "html.parser").select("a[href]"):
         href = anchor.get("href")
         if not isinstance(href, str):
             continue
-        url = portal_url(PAGE, href)
+        url = resolve_portal_url(PAGE, href)
         if not url:
             continue
-        filename = pdf_name(url, anchor)
+        filename = extract_pdf_filename(url, anchor)
         if not filename:
             continue
-        title = official_title(anchor, filename)
+        title = extract_document_title(anchor, filename)
         if title:
             documents.setdefault(url, (title, filename))
     return documents
 
 
-def fetch(
+def fetch_portal_pdf(
     url: str, sink: BinaryIO | None = None, *, previous: tuple[str | None, str | None] | None = None,
 ) -> tuple[str, str | None]:
     """Возвращает SHA-256 и ETag документа с учётом ответа 304."""
@@ -49,7 +49,7 @@ def fetch(
     headers: dict[str, str] = {}
     if checksum and etag and sink is None:
         headers["If-None-Match"] = etag
-    url = checked_url(PAGE, url)
+    url = require_portal_url(PAGE, url)
     for _ in range(MAX_REQUEST_ATTEMPTS):
         with requests.get(
             INVALID_PERCENT_ESCAPE.sub("%25", url),
@@ -61,22 +61,22 @@ def fetch(
             if response.status_code == 304 and checksum and headers:
                 return checksum, etag
             if response.is_redirect:
-                url = checked_url(url, response.headers["Location"])
+                url = require_portal_url(url, response.headers["Location"])
                 continue
             response.raise_for_status()
-            return pdf_checksum(response, sink), response.headers.get("ETag")
+            return calculate_pdf_checksum(response, sink), response.headers.get("ETag")
     raise ValueError("portal_redirect")
 
 
-def checked_url(base: str, link: str) -> str:
+def require_portal_url(base: str, link: str) -> str:
     """Возвращает допустимый адрес для скачивания."""
-    url = portal_url(base, link)
+    url = resolve_portal_url(base, link)
     if url is None:
         raise ValueError("portal_url")
     return url
 
 
-def portal_url(base: str, link: str) -> str | None:
+def resolve_portal_url(base: str, link: str) -> str | None:
     """Разрешает только HTTPS-ссылки университета."""
     if UNSAFE_LINK_CHARACTER.search(link):
         return None
@@ -97,7 +97,7 @@ def portal_url(base: str, link: str) -> str | None:
     return urlunsplit(("https", url.netloc, url.path, url.query, ""))
 
 
-def pdf_name(url: str, anchor: Tag) -> str | None:
+def extract_pdf_filename(url: str, anchor: Tag) -> str | None:
     """Находит имя PDF в пути, параметрах или атрибуте скачивания."""
     parts = urlsplit(url)
     download_name = anchor.get("download", "")
@@ -114,7 +114,7 @@ def pdf_name(url: str, anchor: Tag) -> str | None:
     return None
 
 
-def official_title(anchor: Tag, filename: str) -> str | None:
+def extract_document_title(anchor: Tag, filename: str) -> str | None:
     """Выбирает подпись ссылки или окружающего её элемента."""
     titles = [anchor.get_text(" ", strip=True), anchor.get("title", ""), anchor.get("aria-label", "")]
     image = anchor.find("img", alt=True)
@@ -152,7 +152,7 @@ def is_document_title(title: str) -> bool:
     return len(words) > 2 or (len(words) == 2 and words[1] not in CAPTIONS["objects"])
 
 
-def pdf_checksum(response: requests.Response, sink: BinaryIO | None) -> str:
+def calculate_pdf_checksum(response: requests.Response, sink: BinaryIO | None) -> str:
     """Проверяет заголовок и размер PDF, затем вычисляет SHA-256."""
     digest = hashlib.sha256()
     bytes_read = 0

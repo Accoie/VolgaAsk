@@ -11,7 +11,7 @@ MIN_ROTATION_GAIN = 0.05
 
 
 @cache
-def load_engine():
+def load_ocr_engine():
     """Подключает локальные веса для печатной и рукописной кириллицы."""
     engine = DocumentOCR(params={
         "Rec.model_path": os.environ["OCR_MODEL_PATH"],
@@ -35,16 +35,16 @@ class DocumentOCR(RapidOCR):
         """Перепроверяет ориентацию сомнительных строк до фильтрации результатов RapidOCR."""
         read = super().recognize_txt
         result = read(img)
-        uncertain = [i for i, score in enumerate(result.scores) if score < RELIABLE_LINE_SCORE]
-        if not uncertain:
+        uncertain_line_indices = [line_index for line_index, score in enumerate(result.scores) if score < RELIABLE_LINE_SCORE]
+        if not uncertain_line_indices:
             return result
 
-        rotated = [img[i][::-1, ::-1].copy() for i in uncertain]
+        rotated = [img[line_index][::-1, ::-1].copy() for line_index in uncertain_line_indices]
         alternate = read(rotated)
         texts, scores = list(result.txts), list(result.scores)
-        for i, text, score in zip(uncertain, alternate.txts, alternate.scores, strict=True):
-            more_reliable = score >= RELIABLE_LINE_SCORE and score - scores[i] >= MIN_ROTATION_GAIN
+        for line_index, text, score in zip(uncertain_line_indices, alternate.txts, alternate.scores, strict=True):
+            more_reliable = score >= RELIABLE_LINE_SCORE and score - scores[line_index] >= MIN_ROTATION_GAIN
             if text.strip() and more_reliable:
-                texts[i], scores[i] = text, score
+                texts[line_index], scores[line_index] = text, score
         result.txts, result.scores = tuple(texts), scores
         return result

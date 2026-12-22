@@ -13,10 +13,10 @@ class FormMessageInterpreter:
 
     def interpret_message(self, context: FormFillingContext) -> DialogDecision:
         """Получает одно решение по текущей реплике и состоянию формы."""
-        raw = self.provider.request_json(
+        model_response = self.provider.request_json(
             FORM_FILLING_INSTRUCTION, context.model_dump_json(), DialogDecision.model_json_schema()
         )
         try:
-            return DialogDecision.model_validate(raw)
+            return DialogDecision.model_validate(model_response)
         except ValidationError as error:
             raise ProviderError("Не удалось разобрать ответ модели. Пожалуйста, повторите сообщение.") from error

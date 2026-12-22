@@ -1,7 +1,7 @@
 import pytest
 from llm.volgatech import VolgatechError
 from document_generator.form_filling import messages
-from document_generator.form_filling.action_handlers import RestoreHandler, UpdateHandler, cancel_document
+from document_generator.form_filling.action_handlers import FieldRestoreHandler, FieldUpdateHandler, cancel_document
 from document_generator.form_filling.models import DialogDecision
 from document_generator.form_filling.models import DialogSession, DialogState
 from document_generator.errors import DocumentError, ProviderError
@@ -23,7 +23,7 @@ def test_completed_dialog_ignores_regular_message(generator, request_json, state
     request_json.assert_not_called()
 
 
-def test_manual_retry_renders_the_latest_corrections(generator, renderer, template_repository, request_json, session):
+def test_manual_retry_renders_the_latest_corrections(generator, renderer, template_catalog_client, request_json, session):
     # Arrange
     request_json.side_effect = [
         decision("update", updates={"person": "Тестов Иван"}),
@@ -43,7 +43,7 @@ def test_manual_retry_renders_the_latest_corrections(generator, renderer, templa
     generator.process_message(session, "Всё правильно, создавай", confirm=True)
     # Assert
     assert session.state == DialogState.GENERATED
-    renderer.render.assert_called_once_with(template_repository.get.return_value, {"person": "Тестов Пётр", "code": "012"})
+    renderer.render.assert_called_once_with(template_catalog_client.get_template.return_value, {"person": "Тестов Пётр", "code": "012"})
     assert request_json.call_count == 3
 
 
@@ -158,12 +158,12 @@ def test_model_cannot_trigger_retry_for_failed_render(generator, renderer, reque
 
     assert generator.process_message(session, "Я пока не подтверждаю") is None
     renderer.render.assert_not_called()
-    generator.template_repository.get.assert_not_called()
+    generator.template_catalog_client.get_template.assert_not_called()
     assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
 
     renderer.render.return_value = b"docx"
     assert generator.process_message(session, "Создать документ", confirm=True) == ("Анкета", b"docx")
-    generator.template_repository.get.assert_called_once_with("form")
+    generator.template_catalog_client.get_template.assert_called_once_with("form")
     request_json.assert_called_once()
 
 
@@ -206,7 +206,7 @@ def test_update_records_only_changed_fields(template, session):
     update = DialogDecision.model_validate(decision("update", updates={"person": "Тестов Пётр", "code": "012"}))
 
     # Act
-    errors = UpdateHandler.update_fields(session, template, update, "Тестов Пётр, код 012")
+    errors = FieldUpdateHandler.update_fields(session, template, update, "Тестов Пётр, код 012")
 
     # Assert
     assert errors == []
@@ -221,7 +221,7 @@ def test_replacement_rejects_evidence_inside_another_word(template, session):
     )
 
     with pytest.raises(ProviderError, match=messages.UNVERIFIED_REPLACEMENT):
-        UpdateHandler.update_fields(session, template, update, "Замени фамилию на Соколовский")
+        FieldUpdateHandler.update_fields(session, template, update, "Замени фамилию на Соколовский")
 
     assert session.values == {"person": "Тестов Иван"}
     assert session.changes == []
@@ -234,7 +234,7 @@ def test_restore_rejects_unknown_key_before_changing_values(template, session):
 
     # Act & Assert
     with pytest.raises(ProviderError, match="Модель предложила восстановить неизвестное поле."):
-        RestoreHandler.restore_fields(session, template, ["code", "unknown"])
+        FieldRestoreHandler.restore_fields(session, template, ["code", "unknown"])
     assert session.values == {"code": "012"}
     assert session.changes == [{"code": "123"}]
 

@@ -8,7 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from . import source_repository, source_service
 from .catalog_errors import EditConflict, InvalidEdit, MissingRecord, PortalUnavailable
 from .file_registry import maintain_storage
-from .filestorage import read_file
+from .template_file_storage import read_file
 from .models import initialize_catalog
 from .published import router as published_router
 from .template_repository import TemplateRepository
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/templates")
 
 
 @router.get("/published/titles")
-def published_titles(limit: int = Query(ge=1, le=100)) -> list[str]:
+def list_published_titles(limit: int = Query(ge=1, le=100)) -> list[str]:
     return TemplateRepository().list_published_titles(limit)
 
 
@@ -41,7 +41,7 @@ def import_form(source: str):
 
 
 @router.post("/upload", status_code=201)
-async def upload(request: Request, title: str = Query(min_length=1, max_length=500),
+async def upload_template(request: Request, title: str = Query(min_length=1, max_length=500),
                  filename: str = Query(min_length=1, max_length=255)):
     """Принимает пользовательский бланк вместе с названием."""
     normalized_path = filename.replace("\\", "/")
@@ -60,11 +60,11 @@ async def upload(request: Request, title: str = Query(min_length=1, max_length=5
 
     item = {"title": clean_title, "filename": file_path.name, "url": None}
     original = bytes(content)
-    return await run_in_threadpool(source_service.ingest, item, original)
+    return await run_in_threadpool(source_service.ingest_template, item, original)
 
 
 @router.get("/{key}/source")
-def source_file(key: str):
+def download_template_source(key: str):
     """Возвращает исходный файл шаблона."""
     row = source_repository.find_source(key)
     if not row:

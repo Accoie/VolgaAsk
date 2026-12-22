@@ -3,7 +3,7 @@ from datetime import date
 from pydantic import BaseModel
 
 from template_contracts.template_models import DocumentTemplate, FieldValue, TemplateChoice, TemplateField
-from .fields import missing_required_fields
+from .fields import list_missing_required_fields
 from .models import DialogSession, DialogState
 
 
@@ -37,7 +37,7 @@ def build_form_context(template: DocumentTemplate, session: DialogSession, messa
         fields=template.fields,
         values={key: value for key, value in session.values.items() if key not in session.profile_keys},
         read_only=session.profile_keys,
-        missing=[field.key for field in missing_required_fields(session, template)],
+        missing=[field.key for field in list_missing_required_fields(session, template)],
         current_question=session.message if session.state == DialogState.COLLECTING_DATA or not session.profile_keys else "",
         recent_messages=session.recent_messages,
         changes=session.changes[-1:],

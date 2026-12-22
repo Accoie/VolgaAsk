@@ -1,6 +1,6 @@
 from template_contracts.template_models import DocumentTemplate
-from ..fields import missing_required_fields
-from ..action_handlers import RestoreHandler, UpdateHandler, cancel_document
+from ..fields import list_missing_required_fields
+from ..action_handlers import FieldRestoreHandler, FieldUpdateHandler, cancel_document
 from ..form_replies import FormReplyWriter
 from ..models import DialogAction, DialogDecision, DialogSession, DialogState
 
@@ -20,9 +20,9 @@ class FormTransitions:
                 cancel_document(session, decision)
                 return
             case DialogAction.UPDATE:
-                errors = UpdateHandler.update_fields(session, template, decision, message)
+                errors = FieldUpdateHandler.update_fields(session, template, decision, message)
             case DialogAction.RESTORE:
-                RestoreHandler.restore_fields(session, template, decision.restore_fields)
+                FieldRestoreHandler.restore_fields(session, template, decision.restore_fields)
 
         unchanged = previous_values == session.values
         if session.state == DialogState.GENERATED and unchanged:
@@ -42,7 +42,7 @@ class FormTransitions:
         self, session: DialogSession, template: DocumentTemplate, decision: DialogDecision | None, errors: list[str]
     ) -> None:
         """Переходит к заполнению обязательных полей или подтверждению сводки."""
-        missing = missing_required_fields(session, template)
+        missing = list_missing_required_fields(session, template)
         session.state = DialogState.COLLECTING_DATA if missing else DialogState.AWAITING_GENERATION_CONFIRMATION
         session.ready_to_render = not missing and not errors
         current = missing[0] if missing else None

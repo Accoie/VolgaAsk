@@ -71,5 +71,5 @@ def test_only_local_changes_override_shared_component_settings():
     local = dict(shared, profile_key=None)
     form = EditedForm(Mock(), {"contact": local}, {"contact": shared})
 
-    assert form.overrides("contact") == {"profile_key": None}
+    assert form.build_field_overrides("contact") == {"profile_key": None}
     assert shared["profile_key"] == "phone"

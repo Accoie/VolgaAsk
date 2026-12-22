@@ -5,24 +5,24 @@ from sqlalchemy.orm import Session
 from sqlalchemy import and_, func, select, tuple_, update
 
 from .file_registry import save_template_file
-from .filestorage import read_file
+from .template_file_storage import read_file
 from .models import Binding, Component, Form, FormVersion, sessions
 from template_contracts.errors import DocumentError
 from template_contracts.template_models import DocumentTemplate, TemplateChoice
-from .component_repository import field_definition
+from .component_repository import get_component_definition
 
 
 VERSIONED_TEMPLATE_ID = re.compile(r"([a-z][a-z0-9_]*?)__v(\d+)")
 
 
-def published_forms():
+def published_form_filter():
     return and_(Form.revision > 0, Form.deleted_at.is_(None))
 
 
 class TemplateRepository:
     def list_published_titles(self, limit: int) -> list[str]:
         title = func.trim(Form.title)
-        query = select(func.min(title)).where(published_forms(), title != "").group_by(
+        query = select(func.min(title)).where(published_form_filter(), title != "").group_by(
             func.lower(title)
         ).order_by(func.min(title)).limit(limit)
         with sessions().begin() as db:
@@ -31,14 +31,14 @@ class TemplateRepository:
     def list_templates(self) -> list[TemplateChoice]:
         """Перечисляет версии, доступные для новых диалогов."""
         query = select(Form.id, Form.revision, Form.title, Form.description, Form.aliases).where(
-            published_forms()
+            published_form_filter()
         ).order_by(Form.title)
         with sessions().begin() as db:
             return [TemplateChoice(id=key if revision == 1 else f"{key}__v{revision}",
                                    title=title, description=description, aliases=aliases)
                     for key, revision, title, description, aliases in db.execute(query)]
 
-    def get(self, template_id: str, *, include_content: bool = True) -> DocumentTemplate:
+    def get_template(self, template_id: str, *, include_content: bool = True) -> DocumentTemplate:
         """Открывает версию, выбранную в начале диалога."""
         match = VERSIONED_TEMPLATE_ID.fullmatch(template_id or "")
         key, revision = (match[1], int(match[2])) if match else (template_id, 1)
@@ -86,11 +86,11 @@ def list_bindings(db: Session, template_id: str, revision: int) -> list[dict]:
     """Объединяет общие настройки и переопределения версии."""
     query = select(Component, Binding.overrides).select_from(Binding).join(Component).where(
         Binding.template_id == template_id, Binding.revision == revision).order_by(Binding.position)
-    return [{"component_key": component.key, "field": field_definition(component, overrides)}
+    return [{"component_key": component.key, "field": get_component_definition(component, overrides)}
             for component, overrides in db.execute(query)]
 
 
-def archive_fields(versions: list[tuple[str, int]]) -> list[dict]:
+def list_archived_fields(versions: list[tuple[str, int]]) -> list[dict]:
     """Возвращает только запрошенные редакции, в том числе снятые с публикации."""
     query = (select(FormVersion, Component, Binding.overrides)
              .select_from(Binding).join(FormVersion).join(Component, Binding.component_key == Component.key)
@@ -99,7 +99,7 @@ def archive_fields(versions: list[tuple[str, int]]) -> list[dict]:
     with sessions()() as db:
         fields = []
         for version, component, overrides in db.execute(query):
-            field = field_definition(component, overrides)
+            field = get_component_definition(component, overrides)
             fields.append({
                 "templateId": version.template_id, "revision": version.revision, "title": version.title,
                 "key": component.key, "caption": field.get("label") or component.key,
@@ -136,7 +136,7 @@ def find_form(db: Session, key: str, lock: bool = False) -> dict | None:
 def list_published_forms():
     """Перечисляет доступные для распознавания версии."""
     query = select(Form.id, Form.revision, Form.title).where(
-        published_forms()
+        published_form_filter()
     ).order_by(Form.title, Form.id)
     with sessions()() as db:
         return db.execute(query).mappings().all()

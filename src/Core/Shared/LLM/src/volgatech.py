@@ -54,18 +54,18 @@ class VolgatechProvider(BaseLLMProvider):
 
     def request_json(self, instruction: str, message: str | list, schema: dict) -> dict:
         """Запрашивает JSON по описанной в промпте схеме."""
-        payload = self._json_payload(instruction, message, schema)
+        payload = self._build_json_payload(instruction, message, schema)
         with json_request_errors():
             return parse_json_completion(self._collect_completion(payload))
 
     async def request_json_async(self, instruction: str, message: str | list, schema: dict) -> dict:
         """Получает структурированный ответ асинхронно."""
-        payload = self._json_payload(instruction, message, schema)
+        payload = self._build_json_payload(instruction, message, schema)
         with json_request_errors():
             content = await self._collect_completion_async(payload)
             return parse_json_completion(content)
 
-    def _json_payload(self, instruction: str, message: str | list, schema: dict) -> dict:
+    def _build_json_payload(self, instruction: str, message: str | list, schema: dict) -> dict:
         if not self.structured_output:
             instruction += "\nВерни только объект JSON по этой схеме:\n" + json.dumps(schema, ensure_ascii=False)
         if not isinstance(message, str):
@@ -81,36 +81,36 @@ class VolgatechProvider(BaseLLMProvider):
 
     def _collect_completion(self, payload: dict) -> str:
         """Собирает фрагменты завершённого ответа Chat Completions."""
-        with httpx.stream("POST", self.endpoint, headers=self._headers(), json=payload, timeout=self.timeout) as response:
-            self._check(response)
+        with httpx.stream("POST", self.endpoint, headers=self._build_request_headers(), json=payload, timeout=self.timeout) as response:
+            self._validate_http_response(response)
             if response.headers.get("content-type", "").startswith("application/json"):
                 response.read()
-                return completion_content(response.json())
+                return extract_completion_content(response.json())
             parts = []
             for line in response.iter_lines():
                 if not line.startswith("data:"):
                     continue
-                data = line.removeprefix("data:").strip()
-                if data == "[DONE]":
+                event_payload = line.removeprefix("data:").strip()
+                if event_payload == "[DONE]":
                     return "".join(parts)
-                parts.extend(completion_deltas(data))
+                parts.extend(iter_completion_deltas(event_payload))
         raise VolgatechInvalidResponse(VOLGATECH_INCOMPLETE_STREAM)
 
     async def _collect_completion_async(self, payload: dict) -> str:
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            async with client.stream("POST", self.endpoint, headers=self._headers(), json=payload) as response:
-                self._check(response)
+            async with client.stream("POST", self.endpoint, headers=self._build_request_headers(), json=payload) as response:
+                self._validate_http_response(response)
                 if response.headers.get("content-type", "").startswith("application/json"):
                     await response.aread()
-                    return completion_content(response.json())
+                    return extract_completion_content(response.json())
                 parts = []
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):
                         continue
-                    data = line.removeprefix("data:").strip()
-                    if data == "[DONE]":
+                    event_payload = line.removeprefix("data:").strip()
+                    if event_payload == "[DONE]":
                         return "".join(parts)
-                    parts.extend(completion_deltas(data))
+                    parts.extend(iter_completion_deltas(event_payload))
         raise VolgatechInvalidResponse(VOLGATECH_INCOMPLETE_STREAM)
 
     async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:
@@ -119,15 +119,15 @@ class VolgatechProvider(BaseLLMProvider):
                    "temperature": 0.1, "params": {"think": False}}
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
-                async with client.stream("POST", self.endpoint, headers=self._headers(), json=payload) as response:
-                    self._check(response)
+                async with client.stream("POST", self.endpoint, headers=self._build_request_headers(), json=payload) as response:
+                    self._validate_http_response(response)
                     async for line in response.aiter_lines():
                         if not line.startswith("data:"):
                             continue
-                        data = line.removeprefix("data:").strip()
-                        if data == "[DONE]":
+                        event_payload = line.removeprefix("data:").strip()
+                        if event_payload == "[DONE]":
                             return
-                        for text in completion_deltas(data):
+                        for text in iter_completion_deltas(event_payload):
                             yield text
             raise VolgatechError(VOLGATECH_INCOMPLETE_STREAM)
         except httpx.RequestError as error:
@@ -137,7 +137,7 @@ class VolgatechProvider(BaseLLMProvider):
         except (ValueError, TypeError, AttributeError) as error:
             raise VolgatechError("API Волгатеха вернул некорректный поток.") from error
 
-    def _headers(self) -> dict[str, str]:
+    def _build_request_headers(self) -> dict[str, str]:
         """Добавляет ключ к запросу."""
         if not self.model.strip():
             raise VolgatechError("Не задана модель Волгатеха.")
@@ -147,7 +147,7 @@ class VolgatechProvider(BaseLLMProvider):
         return {"Authorization": f"Bearer {key}"}
 
     @staticmethod
-    def _check(response: httpx.Response) -> None:
+    def _validate_http_response(response: httpx.Response) -> None:
         """Сообщает о статусе без содержимого запроса."""
         if response.status_code in {401, 403}:
             raise VolgatechError(f"Волгатех отклонил авторизацию (HTTP {response.status_code}).")
@@ -178,26 +178,26 @@ def parse_json_completion(content: str) -> dict:
     return result
 
 
-def verify_finish(choice: dict) -> None:
+def validate_finish_reason(choice: dict) -> None:
     """Часть серверов передаёт только [DONE] без отдельной причины завершения."""
     reason = choice.get("finish_reason")
     if reason is not None and reason != "stop":
         raise VolgatechInvalidResponse("Модель Волгатеха не завершила ответ.")
 
 
-def completion_content(response: dict) -> str:
+def extract_completion_content(response: dict) -> str:
     choice = response["choices"][0]
-    verify_finish(choice)
+    validate_finish_reason(choice)
     return choice["message"]["content"]
 
 
-def completion_deltas(data: str) -> Iterator[str]:
+def iter_completion_deltas(event_payload: str) -> Iterator[str]:
     """Читает фрагменты ответа из одного SSE-события."""
-    event = json.loads(data)
+    event = json.loads(event_payload)
     if event.get("error"):
         raise VolgatechError("Волгатех прервал генерацию.")
     for choice in event.get("choices", []):
-        verify_finish(choice)
+        validate_finish_reason(choice)
         text = choice.get("delta", {}).get("content")
         if text:
             yield text
