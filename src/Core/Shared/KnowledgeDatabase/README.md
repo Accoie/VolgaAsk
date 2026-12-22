@@ -1,6 +1,6 @@
 # KnowledgeDatabase
 
-[VolgaAsk](../../../../README.md) · [Запуск проекта](../../../../README.md#запуск)
+[VolgaAsk](../../../../README.md) / [Запуск проекта](../../../../README.md#запуск)
 
 Общая библиотека подключения [DocumentIndexer](../../DocumentIndexer/README.md) и [RagService](../../RagService/README.md) к PostgreSQL с pgvector. Схему базы знаний подготавливает `kb-init`. Учётные записи и чаты хранятся отдельно в `app-db`.
 
@@ -15,7 +15,7 @@ $env:DATABASE_URL = "postgresql+psycopg://rag_service@127.0.0.1:5432/rag_service
 
 В примере используется опубликованный локальный порт `pgvector`. Задайте `PGPASSWORD` в окружении процесса значением `RAG_DB_PASSWORD`. В сети Compose адресом БД служит `pgvector`.
 
-[Функция создания подключения](knowledge_database.py) принимает адрес явно или читает `DATABASE_URL`. Без обоих значений она выдаёт ошибку. Тайм-аут подключения составляет пять секунд. При выдаче соединения из пула SQLAlchemy проверяет его доступность.
+[Функция `create_db_engine`](knowledge_database.py) принимает адрес явно или читает `DATABASE_URL`. Тайм-аут подключения составляет пять секунд. При выдаче соединения из пула SQLAlchemy проверяет его доступность.
 
 ## Проверка
 

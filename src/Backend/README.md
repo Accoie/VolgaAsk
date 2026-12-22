@@ -1,6 +1,6 @@
 # Backend
 
-[VolgaAsk](../../README.md) · [Запуск проекта](../../README.md#запуск)
+[VolgaAsk](../../README.md) / [Запуск проекта](../../README.md#запуск)
 
 API на ASP.NET Core 8 связывает браузер с сервисами обработки документов и чата. Внешняя точка входа — nginx из [Frontend](../Frontend/README.md).
 
@@ -22,9 +22,13 @@ API на ASP.NET Core 8 связывает браузер с сервисами 
 ### Как проходит сообщение
 
 1. [ChatsController](Api/Controllers/ChatsController.cs) принимает `POST /api/chats/{id}/messages` и передаёт команду в [SendMessageUseCase](Application/UseCases/Chats/SendMessageUseCase.cs). [ChatWriteLockRepository](Infrastructure/Persistence/Chats/ChatWriteLockRepository.cs) проверяет владельца и блокирует параллельную обработку в этом чате. [ChatSnapshotRepository](Infrastructure/Persistence/Chats/ChatSnapshotRepository.cs) по токену блокировки загружает чат и последние реплики для ответа.
-2. [GenerateReplyUseCase](Application/UseCases/Chats/GenerateReplyUseCase.cs) собирает контекст и вызывает [RouteMessageUseCase](Application/UseCases/Chats/RouteMessageUseCase.cs). Для свободного текста сценарий определяет [IntentRouter](../Core/IntentRouter/README.md).
+2. [GenerateReplyUseCase](Application/UseCases/Chats/GenerateReplyUseCase.cs) собирает контекст и вызывает [RouteMessageUseCase](Application/UseCases/Chats/RouteMessageUseCase.cs). Выбор предложенного варианта и подтверждение продолжают заполнение без повторной классификации. Для свободного текста сценарий определяет [IntentRouter](../Core/IntentRouter/README.md).
 3. [StreamAnswerUseCase](Application/UseCases/Chats/StreamAnswerUseCase.cs) передаёт ответ [RagService](../Core/RagService/README.md) клиенту по SSE. При оформлении документа [DocumentFormFiller](Application/Services/Documents/DocumentFormFiller.cs) запрашивает из профиля только поля, которые нужны [генератору](../Core/DocumentGenerator/README.md). [ChatTurnWriter](Application/Services/Chats/ChatTurnWriter.cs) сохраняет ответ через [ChatRepository](Infrastructure/Persistence/Chats/ChatRepository.cs). При запросе истории по тому же пути методом `GET` сообщения читает [ChatHistoryRepository](Infrastructure/Persistence/Chats/ChatHistoryRepository.cs).
 4. Готовый DOCX доступен по `GET /api/chats/{chatId}/files/{fileId}`. Суффикс `/review` запускает проверку через `POST` и возвращает состояние через `GET`. Для страницы источника используется `GET /api/chats/{chatId}/files/sources/{turnId}/{documentId}`.
+
+### Как работает автозаполнение
+
+[DocumentFormFiller](Application/Services/Documents/DocumentFormFiller.cs) получает от генератора список `requestedKeys`. [DocumentProfileRepository](Infrastructure/Persistence/Profiles/DocumentProfileRepository.cs) читает эти значения по идентификатору владельца чата. Backend передаёт их генератору вместе с текущей сессией. Один и тот же шаблон можно использовать для разных студентов, потому что компонент хранит ключ источника, а профиль выбирается при заполнении.
 
 ## Где менять код
 
@@ -47,6 +51,3 @@ dotnet test src/Backend/VolgaAsk.Backend.sln --no-build
 ```
 
 Для интеграционных тестов чата и поиска по архиву задайте `TEST_ARCHIVE_DATABASE` со строкой подключения к отдельной тестовой PostgreSQL. Без неё эти тесты пропускаются.
-
-> [!IMPORTANT]
-> При первом запуске Backend создаёт схему в пустой БД. `EnsureCreatedAsync` не обновляет существующую схему при изменении моделей.
