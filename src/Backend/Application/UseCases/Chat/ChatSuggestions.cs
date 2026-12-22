@@ -1,30 +1,14 @@
 namespace VolgaAsk;
 
-public sealed class ChatSuggestions(IPublishedTemplates templates, IKnowledgeQueries knowledge)
+public sealed class ChatSuggestions(IPublishedTemplates templates, IKnowledgeTopics knowledge)
 {
     private const int TopicLimit = 3;
 
     public async Task<SuggestionTopics> GetTopicsAsync(CancellationToken cancellationToken)
     {
-        ListWindow window = new() { Limit = TopicLimit };
-        List<AmendmentTarget> documents = await knowledge.GetTargetsAsync(window, cancellationToken);
-        List<string> titles = await GetTemplateTitlesAsync(cancellationToken);
-        return new SuggestionTopics(titles, documents.Select(document => document.Title).ToList());
-    }
-
-    private async Task<List<string>> GetTemplateTitlesAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await templates.GetTitlesAsync(TopicLimit, cancellationToken);
-        }
-        catch (HttpRequestException)
-        {
-            return [];
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return [];
-        }
+        Task<List<string>> titles = templates.GetTitlesAsync(TopicLimit, cancellationToken);
+        Task<List<string>> documents = knowledge.GetTitlesAsync(TopicLimit, cancellationToken);
+        await Task.WhenAll(titles, documents);
+        return new SuggestionTopics(await titles, await documents);
     }
 }

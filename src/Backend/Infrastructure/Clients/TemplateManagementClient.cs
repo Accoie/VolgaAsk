@@ -3,19 +3,23 @@ using System.Text.Json;
 
 namespace VolgaAsk.Infrastructure.Clients;
 
-public sealed class TemplateManagementClient(IHttpClientFactory clients) : IFieldCatalog, IPublishedTemplates
+public sealed class TemplateManagementClient(IHttpClientFactory clients, IConfiguration config, ILogger<TemplateManagementClient> logger) : IFieldCatalog, IPublishedTemplates
 {
     private const string CatalogRequestFailed = "Не удалось обработать запрос к каталогу шаблонов.";
 
     public async Task<List<string>> GetTitlesAsync(int limit, CancellationToken cancellationToken)
     {
         using HttpClient client = clients.CreateClient("template-management");
-        List<PublishedTitle>? templates = await client.GetFromJsonAsync<List<PublishedTitle>>("templates/published", cancellationToken);
-        return (templates ?? []).Select(template => template.Title)
-            .Where(title => !string.IsNullOrWhiteSpace(title))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(limit)
-            .ToList();
+        try
+        {
+            string path = $"templates/published/titles?limit={limit}";
+            return await client.GetFromJsonAsync<List<string>>(path, cancellationToken) ?? [];
+        }
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested && error is HttpRequestException or JsonException or OperationCanceledException)
+        {
+            logger.LogWarning(error, "Недоступны подсказки шаблонов");
+            return [];
+        }
     }
 
     public async Task<List<ArchivedField>> GetFieldsAsync(TemplateVersion[] versions, CancellationToken cancellationToken)
@@ -23,11 +27,19 @@ public sealed class TemplateManagementClient(IHttpClientFactory clients) : IFiel
         using HttpClient client = clients.CreateClient("template-management");
         using HttpResponseMessage response = await client.PostAsJsonAsync("templates/archive/fields", versions, cancellationToken);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<List<ArchivedField>>(cancellationToken: cancellationToken)
+        string nameSource = config["University:ApplicantNameSource"] ?? throw new InvalidOperationException("Set University:ApplicantNameSource.");
+        List<CatalogField> fields = await response.Content.ReadFromJsonAsync<List<CatalogField>>(cancellationToken: cancellationToken)
             ?? throw new InvalidDataException("Каталог не вернул определения полей.");
+        return fields.Select(field => new ArchivedField(
+            field.TemplateId,
+            field.Revision,
+            field.Title,
+            field.Key,
+            field.Caption,
+            field.ProfileKey == nameSource)).ToList();
     }
 
-    public async Task<TemplateResponse> SendAsync(string path, CancellationToken cancellationToken, HttpMethod? method = null, HttpContent? body = null)
+    internal async Task<TemplateResponse> SendAsync(string path, CancellationToken cancellationToken, HttpMethod? method = null, HttpContent? body = null)
     {
         using HttpClient client = clients.CreateClient("template-management");
         using HttpRequestMessage request = new(method ?? HttpMethod.Get, path) { Content = body };
@@ -55,5 +67,5 @@ public sealed class TemplateManagementClient(IHttpClientFactory clients) : IFiel
             : CatalogRequestFailed;
     }
 
-    private sealed record PublishedTitle(string Title);
+    private sealed record CatalogField(string TemplateId, int Revision, string Title, string Key, string Caption, string? ProfileKey);
 }

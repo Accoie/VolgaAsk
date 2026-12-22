@@ -15,7 +15,7 @@ public sealed class RouteMessage(IIntentClassifier classifier, FillDocument docu
                 return await documents.StartAsync(context, question, cancellationToken);
             case IntentAction.Continue when context.Draft.Document != null:
                 return await documents.ContinueAsync(context, cancellationToken);
-            case IntentAction.Revise when context.Input.Mode == ChatMode.Revise || context.PreviousFileId.HasValue:
+            case IntentAction.Revise when context.ActiveFileId.HasValue:
                 return await documents.ReviseAsync(context, cancellationToken);
             default:
                 return ApplyDecision(context, decision);
@@ -28,6 +28,11 @@ public sealed class RouteMessage(IIntentClassifier classifier, FillDocument docu
         if (input.Mode is ChatMode.Select or ChatMode.Confirm)
         {
             return Task.FromResult(new IntentDecision(IntentAction.Continue, ""));
+        }
+
+        if (input.Mode == ChatMode.Revise)
+        {
+            return Task.FromResult(new IntentDecision(IntentAction.Revise, ""));
         }
 
         ChatDraft draft = context.Draft;
@@ -43,7 +48,7 @@ public sealed class RouteMessage(IIntentClassifier classifier, FillDocument docu
             prompt,
             draft.Paused,
             draft.RoutingQuestion,
-            context.PreviousFileId.HasValue);
+            context.ActiveFileId.HasValue);
         return classifier.ClassifyAsync(request, cancellationToken);
     }
 

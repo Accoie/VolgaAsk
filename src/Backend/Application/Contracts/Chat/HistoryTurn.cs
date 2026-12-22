@@ -7,5 +7,6 @@ public sealed record HistoryTurn(
     Guid? FileId,
     string? Title,
     string? Report,
+    ReviewState ReviewState,
     bool Confirmation,
     AnswerSource[]? Sources);

@@ -88,7 +88,7 @@ public sealed class KnowledgeRepository(KnowledgeDbContext db, PdfFileStorage fi
             Filename = pdf.Filename,
             Checksum = pdf.Checksum,
             Source = pdf.Catalog?.Url,
-            Status = "queued",
+            Status = KnowledgeDocument.Queued,
             CreatedAt = DateTime.UtcNow,
             DocumentDate = pdf.Date,
             EffectiveDate = pdf.EffectiveDate,
@@ -124,19 +124,20 @@ public sealed class KnowledgeRepository(KnowledgeDbContext db, PdfFileStorage fi
     private async Task<bool> LinkTargetsAsync(PdfRegistration pdf, CancellationToken cancellationToken)
     {
         Guid[] ids = pdf.TargetIds?.Distinct().ToArray() ?? [];
-        foreach (Guid id in ids.Order())
+        if (ids.Length == 0)
         {
-            // Удерживаем строку до фиксации связи, чтобы параллельное удаление не опередило регистрацию.
-            int locked = await db.Documents.Where(row => row.Id == id && row.Status == KnowledgeDocument.Ready)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, row => row.Status), cancellationToken);
-            if (locked == 0)
-            {
-                return false;
-            }
-
-            db.Links.Add(new DocumentLink { DocumentId = pdf.Id, TargetDocumentId = id });
+            return true;
         }
 
+        // Блокировка до фиксации связи исключает удаление документа между проверкой и вставкой.
+        int locked = await db.Documents.Where(row => ids.Contains(row.Id) && row.Status == KnowledgeDocument.Ready)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, row => row.Status), cancellationToken);
+        if (locked != ids.Length)
+        {
+            return false;
+        }
+
+        db.Links.AddRange(ids.Select(id => new DocumentLink { DocumentId = pdf.Id, TargetDocumentId = id }));
         return true;
     }
 

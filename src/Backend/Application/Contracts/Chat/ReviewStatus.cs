@@ -1,3 +1,3 @@
 namespace VolgaAsk;
 
-public sealed record ReviewStatus(string? Report);
+public sealed record ReviewStatus(ReviewState State, string? Report);

@@ -5,7 +5,7 @@ using VolgaAsk.Infrastructure.Serialization;
 
 namespace VolgaAsk.Infrastructure.Clients;
 
-public sealed class DocumentRecognitionClient(IHttpClientFactory clients) : IFieldValidator
+public sealed class DocumentRecognitionClient(IHttpClientFactory clients) : IFieldValidator, IDocumentRecognition
 {
     private const string RecognitionFailed = "Не удалось выполнить распознавание. Повторите попытку.";
 
@@ -18,7 +18,26 @@ public sealed class DocumentRecognitionClient(IHttpClientFactory clients) : IFie
             ?? throw new InvalidDataException(RecognitionFailed);
     }
 
-    public async Task<byte[]> ForwardAsync(string path, HttpContent content, CancellationToken cancellationToken)
+    public async Task<byte[]> RecognizeAsync(Stream stream, string contentType, CancellationToken cancellationToken)
+    {
+        using StreamContent content = new(stream);
+        content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(contentType);
+        return await ForwardAsync("recognize", content, cancellationToken);
+    }
+
+    public async Task<byte[]> ExtractAsync(ExtractionInput input, CancellationToken cancellationToken)
+    {
+        using JsonContent content = JsonContent.Create(input with { Text = input.Text ?? "" });
+        return await ForwardAsync("extract", content, cancellationToken);
+    }
+
+    public async Task<byte[]> ValidateAsync(RecognitionInput input, CancellationToken cancellationToken)
+    {
+        using JsonContent content = JsonContent.Create(input, options: ServiceJson.Options);
+        return await ForwardAsync("validate", content, cancellationToken);
+    }
+
+    private async Task<byte[]> ForwardAsync(string path, HttpContent content, CancellationToken cancellationToken)
     {
         using HttpResponseMessage response = await SendAsync(path, content, cancellationToken);
         return await response.Content.ReadAsByteArrayAsync(cancellationToken);

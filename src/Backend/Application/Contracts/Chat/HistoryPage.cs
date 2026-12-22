@@ -1,3 +1,3 @@
 namespace VolgaAsk;
 
-public sealed record HistoryPage(ChatDraft? Draft, List<HistoryTurn> Turns);
+public sealed record HistoryPage(ChatDraft? Draft, Guid? ActiveFileId, List<HistoryTurn> Turns);

@@ -43,7 +43,7 @@ internal static class PersonQueries
 
     private static IQueryable<StudentEducationRow> QueryUnambiguousActiveEnrollments(this ApplicationDbContext db)
     {
-        IQueryable<StudentEducationRow> active = db.Set<StudentEducationRow>().Where(row => row.StudentStatus == StudentEducationRow.ActiveStatus);
+        IQueryable<StudentEducationRow> active = db.Set<StudentEducationRow>().Where(row => row.StudentStatus == db.ActiveStudentStatus);
         return active.Where(row => !active.Any(other => other.StudentId == row.StudentId && other.StudentEducationId != row.StudentEducationId));
     }
 

@@ -15,5 +15,5 @@ public sealed record DocumentSession
     public TemplateCandidate[] Candidates { get; init; } = [];
 
     // Значения формы и история правок принадлежат генератору.
-    public string Form { get; init; } = "{}";
+    public string? Form { get; init; }
 }

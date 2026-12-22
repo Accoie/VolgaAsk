@@ -2,8 +2,7 @@ namespace VolgaAsk;
 
 public sealed class Chat
 {
-    public const int HistoryLimit = 4;
-    private const int HistoryCharacters = 12000;
+    public Guid? ActiveFileId { get; private set; }
 
     public Guid Id { get; private set; } = Guid.NewGuid();
 
@@ -26,30 +25,6 @@ public sealed class Chat
         return new() { OwnerId = owner };
     }
 
-    public static HistoryEntry[] GetRecentHistory(IEnumerable<HistoryEntry> newestFirst)
-    {
-        List<HistoryEntry> entries = new List<HistoryEntry>();
-        int remaining = HistoryCharacters;
-        foreach (HistoryEntry turn in newestFirst)
-        {
-            if (turn.Kind is null)
-            {
-                break;
-            }
-
-            remaining -= turn.Question.Length + turn.Answer.Length;
-            if (remaining < 0)
-            {
-                break;
-            }
-
-            entries.Add(turn);
-        }
-
-        entries.Reverse();
-        return entries.ToArray();
-    }
-
     public Turn Complete(TurnContent content, ChatDraft? draft, RecordedDocument? step, bool firstMessage)
     {
         if (firstMessage)
@@ -64,6 +39,11 @@ public sealed class Chat
             ParentTurnId = content.ParentId,
         };
         Draft = draft;
+        if (draft?.Document != null || step?.FileId != null)
+        {
+            ActiveFileId = step?.FileId;
+        }
+
         if (step != null)
         {
             turn.RecordStep(step, step.FileId);

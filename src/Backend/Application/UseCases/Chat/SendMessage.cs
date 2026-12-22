@@ -1,11 +1,8 @@
 namespace VolgaAsk;
 
 /// <summary>Удерживает право на запись до завершения ответа, включая отмену и ошибки.</summary>
-public sealed class SendMessage(IChatProcessing processing, IChatRepository store, GenerateReply generation)
+public sealed class SendMessage(IChatProcessing processing, GenerateReply generation, ChatSettings settings)
 {
-    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan ProcessingLockDuration = AnswerTimeout + TimeSpan.FromMinutes(1);
-
     public async Task<ChatOutcome> ExecuteAsync(ChatKey key, Ask input, IChatOutput output, CancellationToken cancellationToken)
     {
         if (input.Mode == ChatMode.Revise && !input.ReviseFile.HasValue)
@@ -13,7 +10,7 @@ public sealed class SendMessage(IChatProcessing processing, IChatRepository stor
             return ChatOutcome.RevisionRequired;
         }
 
-        ChatProcessingLock processingLock = new(key, Guid.NewGuid(), DateTime.UtcNow + ProcessingLockDuration);
+        ChatProcessingLock processingLock = new(key, Guid.NewGuid(), DateTime.UtcNow + settings.AnswerTimeout + settings.LockGracePeriod);
         ChatOutcome acquired = await processing.AcquireAsync(processingLock, cancellationToken);
         if (acquired != ChatOutcome.Completed)
         {
@@ -22,7 +19,7 @@ public sealed class SendMessage(IChatProcessing processing, IChatRepository stor
 
         try
         {
-            ChatSnapshot chat = await processing.LoadAsync(processingLock, input.Mode == ChatMode.Auto, cancellationToken);
+            ChatSnapshot chat = await processing.LoadAsync(processingLock, cancellationToken);
             return await ProcessAsync(chat, input, output, cancellationToken);
         }
         finally
@@ -34,20 +31,18 @@ public sealed class SendMessage(IChatProcessing processing, IChatRepository stor
     private async Task<ChatOutcome> ProcessAsync(ChatSnapshot chat, Ask input, IChatOutput output, CancellationToken cancellationToken)
     {
         ChatDraft draft = chat.Chat.Draft ?? new ChatDraft();
-        if (!IsActionAllowed(input, draft))
+        if (chat.LastTurnId != input.ExpectedTurnId || !IsActionAllowed(input, draft))
         {
             return ChatOutcome.StaleChoice;
         }
 
         if (input.ReviseFile is Guid file)
         {
-            DocumentSession? revision = await store.FindRevisionAsync(chat.Chat.Id, file, cancellationToken);
-            if (revision is null)
+            if (!draft.IsEmpty || file != chat.Chat.ActiveFileId)
             {
-                return ChatOutcome.Missing;
+                return ChatOutcome.StaleChoice;
             }
 
-            draft = new ChatDraft(revision);
             input = input with { Mode = ChatMode.Revise };
         }
 
@@ -59,7 +54,7 @@ public sealed class SendMessage(IChatProcessing processing, IChatRepository stor
     {
         output.Start();
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(AnswerTimeout);
+        timeout.CancelAfter(settings.AnswerTimeout);
         try
         {
             await generation.GenerateAsync(message, output, timeout.Token);

@@ -2,6 +2,7 @@ namespace VolgaAsk.Infrastructure.Persistence.Knowledge;
 
 internal sealed class KnowledgeDocument
 {
+    public const string Queued = "queued";
     public const string Ready = "ready";
     public const string Failed = "failed";
     public const string Deleting = "deleting";

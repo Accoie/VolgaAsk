@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using VolgaAsk.Infrastructure.Persistence;
+using VolgaAsk.Infrastructure.Persistence.Chats;
 using VolgaAsk.Infrastructure.Persistence.Knowledge;
 using VolgaAsk.Infrastructure.Storage;
 
@@ -42,8 +43,10 @@ public sealed class OutboxCleanupWorker(
         KnowledgeDbContext store = scope.ServiceProvider.GetRequiredService<KnowledgeDbContext>();
         DateTime cutoff = DateTime.UtcNow - PublishedRetention;
         ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        await db.ReviewOutbox.Where(message => message.PublishedAt < cutoff && message.Turn.Report != string.Empty)
+        await db.ReviewOutbox.Where(message => message.PublishedAt < cutoff && message.Turn.ReviewState != ReviewState.Pending)
             .ExecuteDeleteAsync(cancellationToken);
+        OrphanedDocumentCleanup documents = scope.ServiceProvider.GetRequiredService<OrphanedDocumentCleanup>();
+        await documents.RunAsync(FileBatchSize, cancellationToken);
         await store.Outbox.Where(message => message.PublishedAt < cutoff).ExecuteDeleteAsync(cancellationToken);
 
         KnowledgeRepository repository = scope.ServiceProvider.GetRequiredService<KnowledgeRepository>();

@@ -11,7 +11,6 @@ public sealed class KbController(KnowledgeLibrary library, ILogger<KbController>
     private const string PortalDownloadFailed = "Не удалось загрузить PDF с портала университета.";
 
     private const int MultipartOverheadBytes = 64 * 1024;
-    private static readonly TimeSpan StatusRefreshInterval = TimeSpan.FromSeconds(5);
 
     [HttpGet("targets")]
     public Task<List<AmendmentTarget>> GetTargetsAsync([FromQuery] ListWindow window, CancellationToken cancellationToken)
@@ -129,13 +128,6 @@ public sealed class KbController(KnowledgeLibrary library, ILogger<KbController>
     {
         bool deleted = await library.DeleteAsync(id, cancellationToken);
         return deleted ? Accepted() : Conflict("Документ уже удалён или обрабатывается.");
-    }
-
-    [HttpGet("changes")]
-    public async Task<IActionResult> WaitForChangesAsync(CancellationToken cancellationToken)
-    {
-        await Task.Delay(StatusRefreshInterval, cancellationToken);
-        return NoContent();
     }
 
     private static bool IsDownloadFailure(Exception error, CancellationToken cancellationToken)

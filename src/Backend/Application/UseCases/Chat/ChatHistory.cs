@@ -25,10 +25,12 @@ public sealed class ChatHistory(IChatHistory store, IDocumentFiles files)
         // Хранилище возвращает новые сообщения первыми. Только последнее содержит активные действия.
         List<ChatTurn> messages = new(chat.Turns.Count);
         ChatDraft? draft = chat.Draft;
+        Guid? activeFileId = chat.ActiveFileId;
         foreach (HistoryTurn turn in chat.Turns)
         {
-            messages.Add(Present(key, turn, draft));
+            messages.Add(Present(key, turn, draft, activeFileId));
             draft = null;
+            activeFileId = null;
         }
 
         messages.Reverse();
@@ -46,7 +48,7 @@ public sealed class ChatHistory(IChatHistory store, IDocumentFiles files)
         return result;
     }
 
-    private static ChatTurn Present(ChatKey key, HistoryTurn turn, ChatDraft? draft)
+    private static ChatTurn Present(ChatKey key, HistoryTurn turn, ChatDraft? draft, Guid? activeFileId)
     {
         return new ChatTurn(
             turn.Id,
@@ -56,9 +58,11 @@ public sealed class ChatHistory(IChatHistory store, IDocumentFiles files)
             turn.FileId,
             turn.Title,
             turn.Report,
-            turn.Confirmation,
+            turn.ReviewState,
+            turn.Confirmation && draft?.CanAnswerForm == true,
             draft?.RoutingQuestion.Length > 0,
             draft?.Options ?? [],
-            GroupSources.ReadSources(turn.Sources));
+            GroupSources.ReadSources(turn.Sources),
+            activeFileId);
     }
 }

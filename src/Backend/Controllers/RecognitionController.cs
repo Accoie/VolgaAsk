@@ -4,7 +4,6 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-using VolgaAsk.Infrastructure.Clients;
 using VolgaAsk.Infrastructure.Serialization;
 
 namespace VolgaAsk;
@@ -12,10 +11,9 @@ namespace VolgaAsk;
 [ApiController]
 [Route("api/recognition")]
 [Authorize(Roles = Auth.StaffRoles)]
-public sealed class RecognitionController(DocumentRecognitionClient recognizer, ConfirmRecognition confirmation) : ControllerBase
+public sealed class RecognitionController(IDocumentRecognition recognizer, ConfirmRecognition confirmation) : ControllerBase
 {
     internal const int FieldsLimit = 512 * 1024;
-    internal const int TranscriptLimit = 60000;
     private const string InvalidFile = "Выберите файл JPEG, PNG, DOCX, PDF или TXT до 12 МБ.";
     private const string Docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
@@ -32,25 +30,21 @@ public sealed class RecognitionController(DocumentRecognitionClient recognizer, 
             return BadRequest(InvalidFile);
         }
 
-        using StreamContent content = new StreamContent(Request.Body);
-        content.Headers.ContentType = contentType;
-        return await ForwardAsync("recognize", content, cancellationToken);
+        return await PresentAsync(recognizer.RecognizeAsync(Request.Body, contentType.ToString(), cancellationToken));
     }
 
     [HttpPost("extract")]
     [RequestSizeLimit(FieldsLimit)]
     public async Task<IActionResult> ExtractAsync(ExtractionInput input, CancellationToken cancellationToken)
     {
-        using JsonContent content = JsonContent.Create(input with { Text = input.Text ?? "" });
-        return await ForwardAsync("extract", content, cancellationToken);
+        return await PresentAsync(recognizer.ExtractAsync(input, cancellationToken));
     }
 
     [HttpPost("validate")]
     [RequestSizeLimit(FieldsLimit)]
     public async Task<IActionResult> ValidateAsync(RecognitionInput input, CancellationToken cancellationToken)
     {
-        using JsonContent content = JsonContent.Create(input, options: ServiceJson.Options);
-        return await ForwardAsync("validate", content, cancellationToken);
+        return await PresentAsync(recognizer.ValidateAsync(input, cancellationToken));
     }
 
     [HttpPut("{id:guid}/source")]
@@ -143,11 +137,11 @@ public sealed class RecognitionController(DocumentRecognitionClient recognizer, 
         }
     }
 
-    private async Task<IActionResult> ForwardAsync(string path, HttpContent content, CancellationToken cancellationToken)
+    private async Task<IActionResult> PresentAsync(Task<byte[]> recognition)
     {
         try
         {
-            byte[] result = await recognizer.ForwardAsync(path, content, cancellationToken);
+            byte[] result = await recognition;
             Response.Headers.CacheControl = "no-store";
             return File(result, "application/json");
         }

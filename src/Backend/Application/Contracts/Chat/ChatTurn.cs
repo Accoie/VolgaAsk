@@ -8,7 +8,9 @@ public record ChatTurn(
     Guid? FileId,
     string? DocumentTitle,
     string? Report,
+    ReviewState ReviewState,
     bool AwaitingConfirmation,
     bool AwaitingIntent,
     ChatOption[] Options,
-    ChatSource[] Sources);
+    ChatSource[] Sources,
+    Guid? ActiveFileId);

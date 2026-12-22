@@ -24,7 +24,7 @@ public sealed class DocumentSessionConverter : JsonConverter<DocumentSession>
     {
         Payload payload = new(value.State, value.TemplateId, value.Message, value.Options, value.Candidates)
         {
-            Form = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(value.Form) ?? [],
+            Form = value.Form == null ? [] : JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(value.Form) ?? [],
         };
         JsonSerializer.Serialize(writer, payload, options);
     }

@@ -13,25 +13,62 @@ public record Conversation(HistoryEntry[] Entries, long? ParentId)
         return this;
     }
 
-    public static Conversation GetLatestTopic(HistoryEntry[] history)
+    public static Conversation GetLatestTopic(List<HistoryEntry> newestFirst, int characterLimit)
     {
-        HistoryEntry[] relevant = history.Where(t => t.Kind is not (QuestionKind.SmallTalk or QuestionKind.SourceRequest)).ToArray();
-        HistoryEntry? parent = relevant.LastOrDefault();
+        HistoryEntry? parent = newestFirst.FirstOrDefault();
         if (parent == null || parent.Kind == QuestionKind.OutOfScope)
         {
             return new([], null);
         }
 
-        List<HistoryEntry> chain = new List<HistoryEntry> { parent };
-        foreach (HistoryEntry entry in relevant.Reverse())
+        long parentId = parent.Id;
+        long? expectedId = parentId;
+        List<HistoryEntry> chain = [];
+        foreach (HistoryEntry entry in newestFirst)
         {
-            if (entry.Id == parent.ParentTurnId && entry.Id < parent.Id)
+            if (entry.Kind == null || characterLimit <= 0)
             {
-                chain.Insert(0, entry);
-                parent = entry;
+                break;
+            }
+
+            if (entry.Id != expectedId)
+            {
+                continue;
+            }
+
+            HistoryEntry turn = FitToBudget(entry, characterLimit);
+            chain.Add(turn);
+            characterLimit -= turn.Question.Length + turn.Answer.Length;
+            expectedId = entry.ParentTurnId;
+            if (expectedId == null)
+            {
+                break;
             }
         }
 
-        return new Conversation(chain.ToArray(), chain[^1].Id);
+        chain.Reverse();
+        return new Conversation(chain.ToArray(), chain.Count == 0 ? null : parentId);
+    }
+
+    private static HistoryEntry FitToBudget(HistoryEntry entry, int remaining)
+    {
+        string question = Truncate(entry.Question, remaining);
+        string answer = Truncate(entry.Answer, remaining - question.Length);
+        return entry with { Question = question, Answer = answer };
+    }
+
+    private static string Truncate(string text, int limit)
+    {
+        if (text.Length <= limit)
+        {
+            return text;
+        }
+
+        if (limit > 0 && char.IsHighSurrogate(text[limit - 1]))
+        {
+            limit--;
+        }
+
+        return text[..limit];
     }
 }

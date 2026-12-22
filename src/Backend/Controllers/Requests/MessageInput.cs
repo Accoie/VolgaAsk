@@ -7,4 +7,5 @@ public record MessageInput(
     ChatMode Mode = ChatMode.Auto,
     Guid? ReviseFile = null,
     ChatChoice? Choice = null,
-    string? SelectedTemplateId = null);
+    string? SelectedTemplateId = null,
+    long? ExpectedTurnId = null);

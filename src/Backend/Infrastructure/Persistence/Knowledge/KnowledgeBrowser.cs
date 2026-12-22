@@ -7,9 +7,14 @@ public sealed class KnowledgeBrowser(KnowledgeDbContext db)
     internal async Task<KnowledgePage> ReadAsync(KnowledgeFilter filter, CancellationToken cancellationToken)
     {
         IQueryable<KnowledgeItem> matches = Search(filter.Search);
-        Dictionary<bool, int> counts = await matches.GroupBy(row => row.FromPortal)
-            .Select(group => new { Portal = group.Key, Count = group.Count() })
-            .ToDictionaryAsync(row => row.Portal, row => row.Count, cancellationToken);
+        var counts = await matches.GroupBy(row => row.FromPortal)
+            .Select(group => new
+            {
+                Portal = group.Key,
+                Count = group.Count(),
+                Pending = group.Any(row => row.Status != KnowledgeDocument.Ready && row.Status != KnowledgeDocument.Failed),
+            })
+            .ToDictionaryAsync(row => row.Portal, cancellationToken);
 
         if (filter.Section != KnowledgeSection.All)
         {
@@ -21,7 +26,9 @@ public sealed class KnowledgeBrowser(KnowledgeDbContext db)
             .ThenBy(item => item.Id).ThenBy(item => item.FromPortal)
             .Skip(filter.Offset).Take(filter.Limit).ToListAsync(cancellationToken);
         await LoadTargetTitlesAsync(items, cancellationToken);
-        return new KnowledgePage(items, counts.GetValueOrDefault(false), counts.GetValueOrDefault(true), null);
+        var library = counts.GetValueOrDefault(false);
+        int portalCount = counts.GetValueOrDefault(true)?.Count ?? 0;
+        return new KnowledgePage(items, library?.Count ?? 0, portalCount, null, library?.Pending ?? false);
     }
 
     private IQueryable<KnowledgeItem> Search(string? search)

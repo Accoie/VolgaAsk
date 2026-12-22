@@ -5,4 +5,5 @@ public sealed record DocumentRequest(
     DocumentSession? Session,
     DocumentMode Mode,
     Dictionary<string, FieldValue>? Profile = null,
-    string? SelectedTemplateId = null);
+    string? SelectedTemplateId = null,
+    bool PrepareOnly = false);

@@ -25,6 +25,8 @@ public sealed class Turn
 
     public string? DocumentTitle { get; private set; }
 
+    public ReviewState ReviewState { get; private set; }
+
     public string? Report { get; private set; }
 
     public bool AwaitingConfirmation { get; private set; }

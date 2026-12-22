@@ -2,8 +2,6 @@ namespace VolgaAsk.Infrastructure.Persistence.University;
 
 internal sealed class StudentEducationRow
 {
-    public const string ActiveStatus = "Обучается";
-
     public int StudentEducationId { get; set; }
 
     public int StudentId { get; set; }

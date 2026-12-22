@@ -7,4 +7,7 @@ namespace VolgaAsk;
 public sealed record ExtractionInput(
     [property: JsonPropertyName("template_id")][Required] string TemplateId,
     [Range(1, int.MaxValue)] int Revision,
-    [MaxLength(RecognitionController.TranscriptLimit)] string? Text);
+    [MaxLength(ExtractionInput.TranscriptLimit)] string? Text)
+{
+    public const int TranscriptLimit = 60000;
+}

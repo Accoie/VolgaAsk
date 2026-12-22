@@ -48,7 +48,7 @@ public sealed class ChatsController(ChatHistory history, SendMessage sendMessage
     public async Task<IActionResult> SendAsync(Guid id, MessageInput input, CancellationToken cancellationToken)
     {
         ChatKey key = new(User.GetAccountId(), id);
-        Ask message = new(input.Question, input.Mode, input.ReviseFile, input.Choice, input.SelectedTemplateId);
+        Ask message = new(input.Question, input.Mode, input.ReviseFile, input.Choice, input.SelectedTemplateId, input.ExpectedTurnId);
         ChatOutcome outcome = await sendMessage.ExecuteAsync(key, message, this, cancellationToken);
         return Present(outcome, new EmptyResult());
     }

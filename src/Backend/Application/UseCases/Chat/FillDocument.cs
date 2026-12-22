@@ -5,26 +5,23 @@ public sealed class FillDocument(IDocumentGenerator generator, IDocumentProfile 
     public async Task<ChatRoute> StartAsync(RoutingContext context, string question, CancellationToken cancellationToken)
     {
         ChatDraft draft = context.Draft with { RoutingQuestion = "" };
-        DocumentRequest request = new(question, null, DocumentMode.Start);
-        DocumentStep step = await ProcessMessageAsync(context.Chat.Owner, request, cancellationToken);
-        if (draft.TemplateId is not { } currentTemplateId)
+        DocumentRequest request = new(question, null, DocumentMode.Start, PrepareOnly: draft.TemplateId != null);
+        DocumentStep step = await generator.SendAsync(request, cancellationToken);
+        if (draft.TemplateId != null && step.Session.TemplateId == draft.TemplateId && step.RequestedKeys != null)
         {
-            return BuildDocumentRoute(step);
+            return Resume(draft, "");
         }
 
         ChatDraft selectedDraft = new ChatDraft(step.Session);
-        bool hasNoCandidates = step.State == DialogState.AwaitingDocument && selectedDraft.Options.Length == 0;
+        bool hasNoCandidates = step.State == DialogState.AwaitingDocument &&
+            selectedDraft.TemplateId == null && selectedDraft.Options.Length == 0;
         if (hasNoCandidates)
         {
             return new ChatRoute(draft, step.Answer);
         }
 
-        if (selectedDraft.TemplateId == currentTemplateId)
-        {
-            return Resume(draft, "");
-        }
-
-        return BuildDocumentRoute(step);
+        DocumentStep result = await CompleteProfileAsync(context.Chat.Owner, request, step, cancellationToken);
+        return BuildDocumentRoute(result);
     }
 
     public async Task<ChatRoute> ContinueAsync(RoutingContext context, CancellationToken cancellationToken)
@@ -40,11 +37,9 @@ public sealed class FillDocument(IDocumentGenerator generator, IDocumentProfile 
 
     public async Task<ChatRoute> ReviseAsync(RoutingContext context, CancellationToken cancellationToken)
     {
-        DocumentSession? revision = context.Draft.Document;
-        if (context.PreviousFileId is Guid fileId && context.Input.Mode != ChatMode.Revise)
-        {
-            revision = await chats.FindRevisionAsync(context.Chat.Id, fileId, cancellationToken);
-        }
+        Guid activeFileId = context.ActiveFileId ?? throw new DocumentConflictException("Документ больше не активен.");
+        DocumentSession revision = await chats.FindRevisionAsync(context.Chat.Id, activeFileId, cancellationToken)
+            ?? throw new DocumentConflictException("Документ недоступен для правки.");
 
         DocumentRequest request = new(context.Input.Question, revision, DocumentMode.Revise);
         DocumentStep step = await ProcessMessageAsync(context.Chat.Owner, request, cancellationToken);
@@ -72,6 +67,11 @@ public sealed class FillDocument(IDocumentGenerator generator, IDocumentProfile 
     private async Task<DocumentStep> ProcessMessageAsync(Guid owner, DocumentRequest request, CancellationToken cancellationToken)
     {
         DocumentStep step = await generator.SendAsync(request, cancellationToken);
+        return await CompleteProfileAsync(owner, request, step, cancellationToken);
+    }
+
+    private async Task<DocumentStep> CompleteProfileAsync(Guid owner, DocumentRequest request, DocumentStep step, CancellationToken cancellationToken)
+    {
         if (step.RequestedKeys is not { } keys)
         {
             return step;

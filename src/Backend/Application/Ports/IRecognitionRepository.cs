@@ -2,6 +2,11 @@ namespace VolgaAsk;
 
 public interface IRecognitionRepository
 {
+    Task<TemplateVersion[]> ListVersionsAsync(Guid owner, CancellationToken cancellationToken);
+
+    Task<(List<RecognitionSummary> Rows, int Total)> SearchAsync(
+        Guid owner, ArchivePage page, List<ArchiveTemplate> templates, CancellationToken cancellationToken);
+
     Task<int> CountAsync(Guid owner, CancellationToken cancellationToken);
 
     Task<Dictionary<Guid, string?>> ReadApplicantsAsync(Guid owner, Dictionary<Guid, string> keys, CancellationToken cancellationToken);

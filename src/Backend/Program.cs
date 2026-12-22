@@ -31,6 +31,9 @@ ConfigureDatabases(services, config);
 ConfigureAccess(services, config);
 ConfigureHttpClients(services, config);
 ConfigureMessaging(services, config);
+ChatSettings settings = config.GetSection("Chat").Get<ChatSettings>() ?? new ChatSettings();
+settings.Validate();
+services.AddSingleton(settings);
 ConfigureUseCases(services);
 services.AddControllers().AddJsonOptions(
     options =>
@@ -60,12 +63,14 @@ static void ConfigureUseCases(IServiceCollection services)
 static void ConfigureChat(IServiceCollection services)
 {
     services.AddScoped<ChatRepository>();
+    services.AddScoped<OrphanedDocumentCleanup>();
     services.AddScoped<IChatHistory>(provider => provider.GetRequiredService<ChatRepository>());
     services.AddScoped<IChatRepository>(provider => provider.GetRequiredService<ChatRepository>());
     services.AddScoped<IChatProcessing>(provider => provider.GetRequiredService<ChatRepository>());
     services.AddScoped<StreamAnswer>();
     services.AddScoped<IChatAttachments, ChatAttachmentRepository>();
-    services.AddSingleton<IDocumentFiles, GeneratedDocumentStorage>();
+    services.AddSingleton<GeneratedDocumentStorage>();
+    services.AddSingleton<IDocumentFiles>(provider => provider.GetRequiredService<GeneratedDocumentStorage>());
     services.AddScoped<IDocumentProfile, DocumentProfileReader>();
     services.AddScoped<IDocumentGenerator, DocumentGeneratorClient>();
     services.AddScoped<IIntentClassifier, IntentRouterClient>();
@@ -83,6 +88,8 @@ static void ConfigureRecognition(IServiceCollection services)
 {
     services.AddScoped<IRecognitionRepository, RecognitionRepository>();
     services.AddScoped<TemplateManagementClient>();
+    services.AddScoped<ITemplateEditor, TemplateEditorClient>();
+    services.AddScoped<IDocumentRecognition>(provider => provider.GetRequiredService<DocumentRecognitionClient>());
     services.AddScoped<IFieldCatalog>(provider => provider.GetRequiredService<TemplateManagementClient>());
     services.AddScoped<RecognitionArchive>();
     services.AddScoped<DocumentRecognitionClient>();
@@ -96,6 +103,7 @@ static void ConfigureKnowledgeBase(IServiceCollection services)
     services.AddScoped<IKnowledgeRepository>(provider => provider.GetRequiredService<KnowledgeRepository>());
     services.AddScoped<KnowledgeBrowser>();
     services.AddScoped<IKnowledgeQueries, KnowledgeQueries>();
+    services.AddScoped<IKnowledgeTopics, KnowledgeTopics>();
     services.AddSingleton<PdfFileStorage>();
     services.AddSingleton<IPortalDocuments, PortalPdfClient>();
     services.AddSingleton<IPdfFiles>(provider => provider.GetRequiredService<PdfFileStorage>());
@@ -104,23 +112,20 @@ static void ConfigureKnowledgeBase(IServiceCollection services)
 
 static void ConfigureDatabases(IServiceCollection services, IConfiguration config)
 {
-    string connection = config.GetConnectionString("App") ?? new NpgsqlConnectionStringBuilder
-    {
-        Host = "app-db",
-        Database = "volgaask",
-        Username = "volgaask",
-        Password = config["DB_PASSWORD"],
-    }.ConnectionString;
-
+    string connection = config.GetConnectionString("App") ?? BuildConnection(config, "App", "DB_PASSWORD");
+    string kbConnection = config["KB_CONNECTION"] ?? BuildConnection(config, "Knowledge", "KB_PASSWORD");
     services.AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connection));
-    string kbConnection = config["KB_CONNECTION"] ?? new NpgsqlConnectionStringBuilder
-    {
-        Host = "pgvector",
-        Database = "rag_service",
-        Username = "rag_service",
-        Password = config["KB_PASSWORD"] ?? throw new InvalidOperationException("Set KB_PASSWORD."),
-    }.ConnectionString;
     services.AddDbContext<KnowledgeDbContext>(options => options.UseNpgsql(kbConnection));
+}
+
+static string BuildConnection(IConfiguration config, string database, string passwordKey)
+{
+    string defaults = config[$"Databases:{database}"] ?? throw new InvalidOperationException($"Set Databases:{database}.");
+    NpgsqlConnectionStringBuilder connection = new(defaults)
+    {
+        Password = config[passwordKey] ?? throw new InvalidOperationException($"Set {passwordKey}."),
+    };
+    return connection.ConnectionString;
 }
 
 static void ConfigureAccess(IServiceCollection services, IConfiguration config)
@@ -162,18 +167,18 @@ static void ConfigureLoginLimit(IServiceCollection services, IConfiguration conf
 
 static void ConfigureHttpClients(IServiceCollection services, IConfiguration config)
 {
-    TimeSpan ragTimeout = TimeSpan.FromMinutes(12);
-    TimeSpan serviceTimeout = TimeSpan.FromMinutes(10);
+    TimeSpan ragTimeout = config.GetValue<TimeSpan>("Services:RagTimeout");
+    TimeSpan serviceTimeout = config.GetValue<TimeSpan>("Services:Timeout");
     services.AddHttpClient<IAnswerProvider, RagAnswerClient>(client =>
     {
-        client.BaseAddress = new Uri(config["RAG_URL"] ?? "http://rag:8000");
+        client.BaseAddress = new Uri(config["RAG_URL"] ?? config.GetRequiredSection("Services:RagUrl").Value!);
         client.Timeout = ragTimeout;
     });
-    foreach (string service in new[] { "intent-router", "generator", "template-management", "document-recognizer" })
+    foreach (IConfigurationSection service in config.GetRequiredSection("Services:Clients").GetChildren())
     {
-        services.AddHttpClient(service, client =>
+        services.AddHttpClient(service.Key, client =>
         {
-            client.BaseAddress = new Uri($"http://{service}:8000");
+            client.BaseAddress = new Uri(service.Value ?? throw new InvalidOperationException($"Set {service.Path}."));
             client.Timeout = serviceTimeout;
         });
     }

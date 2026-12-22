@@ -5,6 +5,7 @@ namespace VolgaAsk.Infrastructure.Persistence.Chats;
 public sealed class ChatRepository(
     ApplicationDbContext db,
     IDocumentFiles files,
+    ChatSettings settings,
     ILogger<ChatRepository> logger) : IChatHistory, IChatProcessing, IChatRepository
 {
     public Task<List<ChatInfo>> ListAsync(Guid owner, ListWindow window, CancellationToken cancellationToken)
@@ -32,6 +33,7 @@ public sealed class ChatRepository(
         IQueryable<Chat> owned = QueryOwnedChats(key.Owner).Where(chat => chat.Id == key.Id);
         return await owned.Select(chat => new HistoryPage(
             page.Before == null ? chat.Draft : null,
+            page.Before == null && chat.Draft == null ? chat.ActiveFileId : null,
             chat.Turns.Where(turn => page.Before == null || turn.Id < page.Before)
                 .OrderByDescending(turn => turn.Id).Take(page.Limit)
                 .Select(turn => new HistoryTurn(
@@ -41,6 +43,7 @@ public sealed class ChatRepository(
                     turn.FileId,
                     turn.DocumentTitle,
                     turn.Report,
+                    turn.ReviewState,
                     turn.AwaitingConfirmation,
                     turn.Sources)).ToList())).SingleOrDefaultAsync(cancellationToken);
     }
@@ -61,22 +64,20 @@ public sealed class ChatRepository(
         return await ResolveOutcomeAsync(key, acquired, cancellationToken);
     }
 
-    public Task<ChatSnapshot> LoadAsync(ChatProcessingLock processingLock, bool checkPreviousFile, CancellationToken cancellationToken)
+    public Task<ChatSnapshot> LoadAsync(ChatProcessingLock processingLock, CancellationToken cancellationToken)
     {
         return QueryLockedChat(processingLock)
             .Select(chat => new ChatSnapshot(
                 chat,
-                chat.Turns.OrderByDescending(turn => turn.Id).Take(Chat.HistoryLimit)
+                chat.Turns.Where(turn => turn.Kind != QuestionKind.SmallTalk && turn.Kind != QuestionKind.SourceRequest)
+                    .OrderByDescending(turn => turn.Id).Take(settings.HistoryLimit)
                     .Select(turn => new HistoryEntry(
                         turn.Id,
                         turn.Question,
                         turn.Answer,
                         turn.AwaitingConfirmation ? null : turn.Kind,
                         turn.ParentTurnId)).ToList(),
-                checkPreviousFile
-                    ? chat.Turns.Where(turn => turn.FileId != null && turn.Revision != null)
-                        .OrderByDescending(turn => turn.Id).Select(turn => turn.FileId).FirstOrDefault()
-                    : null))
+                chat.Turns.Max(turn => (long?)turn.Id)))
             .SingleAsync(cancellationToken);
     }
 
@@ -90,7 +91,8 @@ public sealed class ChatRepository(
 
     public Task<DocumentSession?> FindRevisionAsync(Guid chatId, Guid fileId, CancellationToken cancellationToken)
     {
-        return db.Turns.Where(turn => turn.ChatId == chatId && turn.FileId == fileId)
+        return db.Turns.Where(turn => turn.ChatId == chatId && turn.FileId == fileId &&
+            db.Chats.Any(chat => chat.Id == chatId && chat.ActiveFileId == turn.FileId))
             .Select(turn => turn.Revision).SingleOrDefaultAsync(cancellationToken);
     }
 

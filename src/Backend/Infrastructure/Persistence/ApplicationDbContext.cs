@@ -9,7 +9,7 @@ using VolgaAsk.Infrastructure.Serialization;
 namespace VolgaAsk.Infrastructure.Persistence;
 
 /// <summary>Конфигурация таблиц приложения.</summary>
-public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : DbContext(options)
+public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IConfiguration config) : DbContext(options)
 {
     public DbSet<Account> Accounts => Set<Account>();
 
@@ -20,6 +20,8 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<ReviewOutboxMessage> ReviewOutbox => Set<ReviewOutboxMessage>();
 
     public DbSet<RecognizedDocument> RecognizedDocuments => Set<RecognizedDocument>();
+
+    internal string ActiveStudentStatus { get; } = config["University:ActiveStatus"] ?? throw new InvalidOperationException("Set University:ActiveStatus.");
 
     protected override void OnModelCreating(ModelBuilder model)
     {

@@ -1,6 +1,6 @@
 namespace VolgaAsk;
 
-public sealed record RoutingContext(ChatKey Chat, Ask Input, ChatDraft Draft, Guid? PreviousFileId, HistoryEntry[] History)
+public sealed record RoutingContext(ChatKey Chat, Ask Input, ChatDraft Draft, Guid? ActiveFileId, HistoryEntry[] History)
 {
     public string BuildQuestionWithTopic(string topic)
     {

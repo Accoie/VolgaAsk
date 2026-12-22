@@ -114,13 +114,18 @@ public sealed class ReviewResultConsumer(
     {
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
         ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        ReviewState state = result.Status == "completed" ? ReviewState.Completed : ReviewState.Failed;
         await db.Turns.Where(
             turn => turn.Id == result.TurnId && turn.ChatId == result.ChatId &&
-                turn.FileId == result.FileId && turn.Report == string.Empty &&
+                turn.FileId == result.FileId && turn.ReviewState == ReviewState.Pending &&
                 db.ReviewOutbox.Any(
                     message => message.MessageId == result.RequestId && message.TurnId == turn.Id &&
                     message.ChatId == result.ChatId && message.FileId == result.FileId))
-            .ExecuteUpdateAsync(update => update.SetProperty(turn => turn.Report, result.Report), cancellationToken);
+            .ExecuteUpdateAsync(
+                update => update
+                    .SetProperty(turn => turn.ReviewState, state)
+                    .SetProperty(turn => turn.Report, result.Report),
+                cancellationToken);
     }
 
     private sealed record ReviewResult(

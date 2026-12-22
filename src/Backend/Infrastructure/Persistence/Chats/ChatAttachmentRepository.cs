@@ -19,27 +19,35 @@ public sealed class ChatAttachmentRepository(ApplicationDbContext db) : IChatAtt
     {
         IQueryable<Turn> document = QueryChatTurns(key.Owner, key.Id).Where(turn => turn.FileId == fileId);
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        int claimed = await document.Where(turn => turn.Report == null && turn.Revision != null)
-            .ExecuteUpdateAsync(update => update.SetProperty(turn => turn.Report, string.Empty), cancellationToken);
+        int claimed = await document.Where(turn => turn.Revision != null &&
+                (turn.ReviewState == ReviewState.NotRequested || turn.ReviewState == ReviewState.Failed))
+            .ExecuteUpdateAsync(
+                update => update
+                    .SetProperty(turn => turn.ReviewState, ReviewState.Pending)
+                    .SetProperty(turn => turn.Report, (string?)null),
+                cancellationToken);
         if (claimed == 0)
         {
             ReviewStatus? existing = await FindReviewAsync(key.Owner, key.Id, fileId, cancellationToken);
-            return existing?.Report is null ? null : existing;
+            return existing?.State == ReviewState.NotRequested ? null : existing;
         }
 
+        // Заменяем команду атомарно. Запоздалый результат старой попытки не совпадёт по MessageId.
+        await db.ReviewOutbox.Where(message => message.ChatId == key.Id && message.FileId == fileId)
+            .ExecuteDeleteAsync(cancellationToken);
         Turn turn = await document.SingleAsync(cancellationToken);
         turn.AuthorizeExternalReview();
         db.ReviewOutbox.Add(new ReviewOutboxMessage { Turn = turn, ChatId = key.Id, FileId = fileId });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new ReviewStatus(turn.Report);
+        return new ReviewStatus(turn.ReviewState, turn.Report);
     }
 
     public Task<ReviewStatus?> FindReviewAsync(Guid owner, Guid chatId, Guid fileId, CancellationToken cancellationToken)
     {
         return QueryChatTurns(owner, chatId)
             .Where(turn => turn.FileId == fileId)
-            .Select(turn => new ReviewStatus(turn.Report))
+            .Select(turn => new ReviewStatus(turn.ReviewState, turn.Report))
             .SingleOrDefaultAsync(cancellationToken);
     }
 

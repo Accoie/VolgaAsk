@@ -12,7 +12,7 @@ public sealed class RecognitionArchiveController(RecognitionArchive archive) : C
     [HttpGet]
     public async Task<List<RecognitionSummary>> ListAsync([FromQuery] ArchiveQuery query, CancellationToken cancellationToken)
     {
-        ArchivePage page = new(query.Offset, query.Limit);
+        ArchivePage page = new(query.Offset, query.Limit, query.Search?.Trim(), query.UtcOffsetMinutes);
         (List<RecognitionSummary> rows, int total) = await archive.ListAsync(User.GetAccountId(), page, cancellationToken);
         Response.Headers["X-Total-Count"] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return rows;

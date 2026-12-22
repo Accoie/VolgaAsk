@@ -11,6 +11,44 @@ namespace VolgaAsk.Infrastructure.Persistence.Recognition;
 /// <summary>Сохранение распознанных заявлений с проверкой повторных запросов.</summary>
 public sealed class RecognitionRepository(ApplicationDbContext db) : IRecognitionRepository
 {
+    public Task<TemplateVersion[]> ListVersionsAsync(Guid owner, CancellationToken cancellationToken)
+    {
+        return QueryOwnedDocuments(owner)
+            .Select(row => new TemplateVersion(row.TemplateId, row.Revision))
+            .Distinct()
+            .ToArrayAsync(cancellationToken);
+    }
+
+    public async Task<(List<RecognitionSummary> Rows, int Total)> SearchAsync(
+        Guid owner, ArchivePage page, List<ArchiveTemplate> templates, CancellationToken cancellationToken)
+    {
+        // Каталог хранится в другом сервисе. В запрос передаются только названия и ключи полей по версиям.
+        using JsonDocument titles = JsonSerializer.SerializeToDocument(templates.ToDictionary(VersionKey, template => template.Title));
+        using JsonDocument keys = JsonSerializer.SerializeToDocument(templates.ToDictionary(VersionKey, template => template.ApplicantKey));
+        string pattern = SearchPattern.Contains(page.Search!);
+        var matches = QueryOwnedDocuments(owner)
+            .Select(row => new
+            {
+                row.Id,
+                row.CreatedAt,
+                Title = ExtractMetadata(titles, row.TemplateId + "/" + row.Revision.ToString()) ?? row.TemplateId,
+                Applicant = ExtractField(row.Values, ExtractMetadata(keys, row.TemplateId + "/" + row.Revision.ToString())),
+                LocalDate = FormatDate(row.CreatedAt.AddMinutes(page.UtcOffsetMinutes).UtcDateTime, "DD.MM.YYYY"),
+            })
+            .Where(row => EF.Functions.ILike(row.Title, pattern, SearchPattern.Escape) ||
+                EF.Functions.ILike(row.Applicant!, pattern, SearchPattern.Escape) ||
+                EF.Functions.ILike(row.LocalDate, pattern, SearchPattern.Escape));
+        List<RecognitionSummary> rows = await matches.OrderByDescending(row => row.CreatedAt)
+            .ThenByDescending(row => row.Id)
+            .Skip(page.Offset)
+            .Take(page.Limit)
+            .Select(row => new RecognitionSummary(row.Id, row.Title, row.CreatedAt, row.Applicant))
+            .ToListAsync(cancellationToken);
+        bool lastPage = rows.Count < page.Limit && (page.Offset == 0 || rows.Count > 0);
+        int total = lastPage ? page.Offset + rows.Count : await matches.CountAsync(cancellationToken);
+        return (rows, total);
+    }
+
     public Task<int> CountAsync(Guid owner, CancellationToken cancellationToken)
     {
         return QueryOwnedDocuments(owner).CountAsync(cancellationToken);
@@ -105,7 +143,11 @@ public sealed class RecognitionRepository(ApplicationDbContext db) : IRecognitio
 
     internal static void Configure(ModelBuilder model)
     {
-        model.HasDbFunction(() => ExtractField("", "")).HasName("jsonb_extract_path_text").IsBuiltIn();
+        model.HasDbFunction(() => ExtractField("", "")).HasName("jsonb_extract_path_text").IsBuiltIn()
+            .HasParameter("values").HasStoreType("jsonb");
+        model.HasDbFunction(() => ExtractMetadata(null!, "")).HasName("jsonb_extract_path_text").IsBuiltIn();
+        model.HasDbFunction(() => FormatDate(default, "")).HasName("to_char").IsBuiltIn()
+            .HasParameter("date").HasStoreType("timestamp without time zone");
     }
 
     private static ArchiveEntry ToEntry(RecognizedDocument document)
@@ -140,7 +182,22 @@ public sealed class RecognitionRepository(ApplicationDbContext db) : IRecognitio
             cancellationToken);
     }
 
-    private static string? ExtractField(string values, string key)
+    private static string VersionKey(ArchiveTemplate template)
+    {
+        return FormattableString.Invariant($"{template.Version.TemplateId}/{template.Version.Revision}");
+    }
+
+    private static string FormatDate(DateTime date, string format)
+    {
+        throw new NotSupportedException("Форматирование даты выполняется в PostgreSQL.");
+    }
+
+    private static string? ExtractMetadata(JsonDocument metadata, string version)
+    {
+        throw new NotSupportedException("Поиск по версии шаблона выполняется в PostgreSQL.");
+    }
+
+    private static string? ExtractField(string values, string? key)
     {
         throw new NotSupportedException("Извлечение поля выполняется в PostgreSQL.");
     }

@@ -1,11 +1,11 @@
 namespace VolgaAsk;
 
 /// <summary>Ведёт один шаг диалога и сохраняет ответ вместе с готовым документом.</summary>
-public sealed class GenerateReply(IChatRepository store, RouteMessage routing, StreamAnswer answers, IDocumentFiles files)
+public sealed class GenerateReply(IChatRepository store, RouteMessage routing, StreamAnswer answers, IDocumentFiles files, ChatSettings settings)
 {
     public async Task GenerateAsync(MessageContext message, IChatOutput output, CancellationToken cancellationToken)
     {
-        Conversation topic = Conversation.GetLatestTopic(Chat.GetRecentHistory(message.Snapshot.Recent));
+        Conversation topic = Conversation.GetLatestTopic(message.Snapshot.Recent, settings.HistoryCharacters);
         RoutingContext request = PrepareRequest(message, topic);
         ChatRoute route = await routing.RouteAsync(request, cancellationToken);
         Conversation context = topic.SelectContextFor(route.Question?.Kind);
@@ -24,8 +24,8 @@ public sealed class GenerateReply(IChatRepository store, RouteMessage routing, S
         Ask input = message.Input with { Question = message.Input.Question.Trim() };
         Chat chat = message.Snapshot.Chat;
         ChatKey key = new(chat.OwnerId, chat.Id);
-        Guid? previous = message.Draft.RoutingQuestion.Length == 0 ? message.Snapshot.PreviousFileId : null;
-        return new RoutingContext(key, input, message.Draft, previous, topic.Entries);
+        Guid? activeFile = message.Draft.IsEmpty ? chat.ActiveFileId : null;
+        return new RoutingContext(key, input, message.Draft, activeFile, topic.Entries);
     }
 
     private async Task PersistAsync(ChatSnapshot snapshot, ChatRoute route, TurnContent content, CancellationToken cancellationToken)
@@ -42,7 +42,7 @@ public sealed class GenerateReply(IChatRepository store, RouteMessage routing, S
 
             ChatDraft? draft = route.Draft.IsEmpty ? null : route.Draft;
             RecordedDocument? document = Describe(route.Document, fileId);
-            chat.Complete(content, draft, document, snapshot.Recent.Count == 0);
+            chat.Complete(content, draft, document, snapshot.LastTurnId == null);
             await store.CommitAsync(cancellationToken);
         }
         catch

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Domain/**;Application/**;Infrastructure/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Domain/**;Application/**;Infrastructure/**;Tests/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="Infrastructure/VolgaAsk.Infrastructure.csproj" />
