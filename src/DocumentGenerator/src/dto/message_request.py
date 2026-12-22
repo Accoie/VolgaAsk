@@ -15,6 +15,7 @@ class MessageMode(StrEnum):
 
 class Message(BaseModel):
     question: str
+    prepare_only: bool = Field(default=False, alias="prepareOnly")
     selected_template_id: str | None = Field(default=None, alias="selectedTemplateId")
     session: DialogSession | None = None
     profile: dict[str, str | int] | None = None

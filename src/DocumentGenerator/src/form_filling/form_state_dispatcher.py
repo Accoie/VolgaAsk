@@ -50,7 +50,7 @@ class FormStateDispatcher:
         """Получает решение модели и передаёт его обработчику текущего состояния."""
         state_handler = self._state_handlers[session.state]
         decision = self._decide(session, template, message, confirm)
-        if decision.action == DialogAction.GENERATE and not confirm:
+        if decision.action == DialogAction.GENERATE and not confirm and session.state != DialogState.GENERATED:
             self._transitions.advance_form_state(session, template, None, [])
             session.ready_to_render = False
             return None

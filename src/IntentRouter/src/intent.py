@@ -46,12 +46,19 @@ ACTION_DESCRIPTIONS = {
 }
 
 INTENT_INSTRUCTION = """Определи намерение по последней реплике пользователя. Не отвечай на сам вопрос.
-«Как получить пропуск?» — question, «подготовьте мне пропуск» — document. Вежливая формулировка не меняет цель запроса.
-«Как мне это оформить?» — вопрос о порядке действий. «Мне нужно это оформить, давайте начнём» — просьба сделать документ.
-Само предложение ассистента оформить документ не означает согласия пользователя. Если о создании файла речи нет,
-выбирай question, даже если ты не знаешь ответа. «Разве там не три попытки?» — справочное уточнение.
+Сначала определи цель последней реплики. Она важнее прошлой темы, даже когда уже есть файл или черновик.
+document — пользователь хочет получить документ или совершить административное действие для себя.
+Достаточно назвать желаемый результат от первого лица. Не требуй слов «оформить», «заявление» или «документ».
+Если пользователь отвергает прошлый выбор и называет другую цель, начни новый документ. Не добавляй старую тему.
+revise — только конкретная правка содержимого готового файла, например просьба заменить значение на другое.
+Не путай изменение сведений в университете с редактированием текста в файле.
+question — просит объяснить порядок действий, задаёт вопрос или уточняет ответ, в том числе разговорно,
+с опечатками, вне тематики университета или когда ты не знаешь ответ. Категорию вопроса указывай только в kind.
+Если назван только вид документа без понятной цели, выбери clarify.
+Само предложение ассистента оформить документ не означает согласия пользователя.
 Для короткого ответа учти последний вопрос открытого черновика. Отказ начать означает cancel.
-Согласие начать, ответ на вопрос о поле и просьба изменить данные перед генерацией означают continue.
+Только для открытого черновика согласие продолжить, ответ на вопрос о поле и правка текущих данных означают continue.
+Если пользователь сменил цель, document имеет приоритет над continue и revise, даже если упомянуто поле формы.
 Если на этапе AWAITING_DOCUMENT генератор спросил, какой документ нужен, название документа в ответ означает continue.
 Если чат ждёт выбора сценария, интерпретируй ответ по сохранённой теме. «Получить ответ» означает question,
 «оформить» означает document, отказ от обоих — cancel.
@@ -78,9 +85,9 @@ def classify_intent(request: IntentRequest, predict: Predictor) -> IntentDecisio
     """Определяет намерение без поиска шаблонов и изменения состояния чата."""
     selected_mode = ChatMode(request.choice) if request.choice else request.mode
     explicit_action = resolve_explicit_action(request, selected_mode)
+    if explicit_action == IntentAction.QUESTION:
+        return question_decision(request)
     if explicit_action is not None:
-        if explicit_action == IntentAction.QUESTION:
-            return IntentDecision(action=explicit_action, search_query=clarified_question(request))
         return IntentDecision(action=explicit_action)
 
     question_only = selected_mode == ChatMode.QUESTION
@@ -88,10 +95,17 @@ def classify_intent(request: IntentRequest, predict: Predictor) -> IntentDecisio
     try:
         prediction = predict(*classification_prompt(request, actions))
         return validate_prediction(prediction, request, actions)
+    except VolgatechInvalidResponse:
+        return question_decision(request)
     except VolgatechError:
         if question_only:
-            return IntentDecision(action=IntentAction.QUESTION, search_query=clarified_question(request))
+            return question_decision(request)
         raise
+
+
+def question_decision(request: IntentRequest) -> IntentDecision:
+    """Направляет исходное обращение в справочный чат без операций над документом."""
+    return IntentDecision(action=IntentAction.QUESTION, search_query=clarified_question(request))
 
 
 def resolve_explicit_action(request: IntentRequest, mode: ChatMode) -> IntentAction | None:
@@ -101,14 +115,18 @@ def resolve_explicit_action(request: IntentRequest, mode: ChatMode) -> IntentAct
         return IntentAction.QUESTION
     if mode != ChatMode.DOCUMENT:
         return None
-    switching_from_paused_form = bool(request.routing_question) and request.paused
-    if request.document_state is None or switching_from_paused_form:
+    # При явном выборе сценария сначала определяем шаблон уточнённого запроса.
+    # Повторный выбор того же шаблона возобновляет текущий черновик в Backend.
+    if request.document_state is None or request.routing_question:
         return IntentAction.DOCUMENT
     return IntentAction.CONTINUE
 
 
 def validate_prediction(prediction: dict, request: IntentRequest, actions: list[IntentAction]) -> IntentDecision:
-    if prediction.get("action") not in actions:
+    action = prediction.get("action")
+    if action in tuple(QuestionKind):
+        prediction = dict(prediction, kind=action, action=IntentAction.QUESTION)
+    elif action not in actions:
         raise VolgatechInvalidResponse("Модель выбрала недоступное действие.")
     decision = parse_decision(prediction, request)
     needs_reply = decision.action in (
@@ -135,8 +153,8 @@ def classification_prompt(request: IntentRequest, actions: list[IntentAction]) -
     schema = {
         "type": "object",
         "properties": {
-            "action": {"enum": actions}, "topic": {"type": "string"},
-            "kind": {"enum": list(QuestionKind)},
+            "action": {"type": "string", "enum": actions}, "topic": {"type": "string"},
+            "kind": {"type": "string", "enum": list(QuestionKind)},
             "reply": {"type": "string"},
         },
         "required": ["action", "topic", "kind", "reply"],

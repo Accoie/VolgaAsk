@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, func, select, tuple_, update
 
-from .filestorage import read_file, save_file
+from .file_registry import save_template_file
+from .filestorage import read_file
 from .models import Binding, Component, Form, FormVersion, sessions
 from template_contracts.errors import DocumentError
 from template_contracts.template_models import DocumentTemplate, TemplateChoice
@@ -14,11 +15,23 @@ from .component_repository import field_definition
 VERSIONED_TEMPLATE_ID = re.compile(r"([a-z][a-z0-9_]*?)__v(\d+)")
 
 
+def published_forms():
+    return and_(Form.revision > 0, Form.deleted_at.is_(None))
+
+
 class TemplateRepository:
+    def list_published_titles(self, limit: int) -> list[str]:
+        title = func.trim(Form.title)
+        query = select(func.min(title)).where(published_forms(), title != "").group_by(
+            func.lower(title)
+        ).order_by(func.min(title)).limit(limit)
+        with sessions().begin() as db:
+            return list(db.scalars(query))
+
     def list_templates(self) -> list[TemplateChoice]:
         """Перечисляет версии, доступные для новых диалогов."""
         query = select(Form.id, Form.revision, Form.title, Form.description, Form.aliases).where(
-            Form.revision > 0, Form.deleted_at.is_(None)
+            published_forms()
         ).order_by(Form.title)
         with sessions().begin() as db:
             return [TemplateChoice(id=key if revision == 1 else f"{key}__v{revision}",
@@ -61,7 +74,7 @@ def save_version(db: Session, publication: Publication) -> None:
     template_id = publication.template_id
     revision = publication.revision
     title = publication.title
-    db.add(FormVersion(template_id=template_id, revision=revision, title=title, file_key=save_file(publication.content)))
+    db.add(FormVersion(template_id=template_id, revision=revision, title=title, file_key=save_template_file(db, publication.content)))
     db.flush()
     for position, (key, overrides) in enumerate(publication.fields):
         db.add(Binding(template_id=template_id, revision=revision, component_key=key,
@@ -123,7 +136,7 @@ def find_form(db: Session, key: str, lock: bool = False) -> dict | None:
 def list_published_forms():
     """Перечисляет доступные для распознавания версии."""
     query = select(Form.id, Form.revision, Form.title).where(
-        Form.deleted_at.is_(None), Form.revision > 0
+        published_forms()
     ).order_by(Form.title, Form.id)
     with sessions()() as db:
         return db.execute(query).mappings().all()

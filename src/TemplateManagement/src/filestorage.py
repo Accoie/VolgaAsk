@@ -1,8 +1,12 @@
 import os
 import re
+from collections.abc import Iterator
 from hashlib import sha256
 from pathlib import Path
+from stat import S_ISREG
 from tempfile import NamedTemporaryFile
+
+FILE_KEY = re.compile(r"[a-f0-9]{64}")
 
 
 def save_file(content: bytes) -> str:
@@ -34,6 +38,27 @@ def read_file(key: str) -> bytes:
 
 def file_path(key: str) -> Path:
     """Принимает только ключи файлов из общего хранилища."""
-    if not re.fullmatch(r"[a-f0-9]{64}", key):
+    if not FILE_KEY.fullmatch(key):
         raise ValueError("Некорректный ключ файла шаблона.")
-    return Path(os.getenv("TEMPLATE_STORAGE_ROOT", "/storage/templates")) / key
+    return storage_root() / key
+
+
+def storage_root() -> Path:
+    return Path(os.getenv("TEMPLATE_STORAGE_ROOT", "/storage/templates"))
+
+
+def old_file_keys(cutoff: float) -> Iterator[str]:
+    root = storage_root()
+    if not root.is_dir() or root.is_symlink():
+        return
+    for path in root.iterdir():
+        if FILE_KEY.fullmatch(path.name) and is_old_file(path, cutoff):
+            yield path.name
+
+
+def is_old_file(path: Path, cutoff: float) -> bool:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return S_ISREG(info.st_mode) and info.st_mtime < cutoff

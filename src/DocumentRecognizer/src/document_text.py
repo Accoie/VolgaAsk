@@ -5,14 +5,12 @@ from zlib import error as CompressionError
 
 import pypdfium2 as pdfium
 from pypdfium2.raw import FPDF_PAGEOBJ_IMAGE
-from template_contracts.docx_parts import read_parts
+from template_contracts.docx_parts import read_parts, visible_paragraphs
 
 from .ocr.line_recognition import recognize_image
 from .schemas import MAX_TEXT_LENGTH, TextBlock
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-WORD = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-WORD_BREAKS = {WORD + "tab": "\t", WORD + "br": "\n", WORD + "cr": "\n"}
 MAX_PDF_PAGES = 20
 MAX_PAGE_SIDE_PX = 2400
 PDF_SCALE = 2.5
@@ -59,14 +57,7 @@ def _read_docx(content: bytes) -> str:
         parts = read_parts(content)
     except (RuntimeError, CompressionError, EOFError) as error:
         raise ValueError("Не удалось открыть DOCX. Проверьте файл и снимите защиту.") from error
-    lines = []
-    for root in parts.values():
-        for paragraph in root.iter(WORD + "p"):
-            lines.append("".join(
-                (node.text or "") if node.tag == WORD + "t" else WORD_BREAKS.get(node.tag, "")
-                for node in paragraph.iter()
-            ))
-    return "\n".join(lines)
+    return "\n".join(line for root in parts.values() for line in visible_paragraphs(root))
 
 
 def _read_pdf(content: bytes) -> str:

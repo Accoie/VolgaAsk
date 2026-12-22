@@ -29,7 +29,7 @@ class FormReplyWriter:
     ) -> str:
         """Использует готовую реплику только для подтверждённого шага."""
         if errors:
-            return self._request_feedback(field, errors)
+            return self.request_feedback(field, errors)
         reply = ""
         if decision and decision.action != DialogAction.GENERATE:
             reply = get_state_reply(decision, session.state)
@@ -37,9 +37,9 @@ class FormReplyWriter:
             return build_summary_reply(reply, template, session)
         if reply and decision and decision.question_key == field.key:
             return reply
-        return self._request_feedback(field, [])
+        return self.request_feedback(field, [])
 
-    def _request_feedback(self, field: TemplateField | None, errors: list[str]) -> str:
+    def request_feedback(self, field: TemplateField | None, errors: list[str]) -> str:
         """Запрашивает формулировку без передачи заполненных значений."""
         context: dict[str, object] = {"errors": errors}
         if field:

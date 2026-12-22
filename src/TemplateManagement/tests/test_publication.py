@@ -11,7 +11,7 @@ from sqlalchemy import create_engine, inspect
 from sqlalchemy.engine import make_url
 
 from llm.embeddings import EMBEDDING_DIMENSIONS, Embedder
-from template_management import api, models
+from template_management import api, file_registry, filestorage, models
 from template_management.template_search import TemplateSearch
 from template_management.template_search.indexer import TemplateTitleEmbedding
 
@@ -123,3 +123,48 @@ def test_search_ranks_current_titles_and_excludes_stale_embeddings(catalog, monk
     matches = TemplateSearch().search("Анкета", limit=1)
 
     assert [(match.id, match.revision) for match in matches] == [("target", 3)]
+
+
+def test_cleanup_after_rollback_protects_versions_and_uncommitted_reuse(catalog, tmp_path):
+    with models.sessions().begin() as db:
+        original = file_registry.save_template_file(db, b"source")
+        version = file_registry.save_template_file(db, b"published")
+        db.add(models.Form(id="first", file_key=original, title="First", filename="first.docx", description=""))
+        db.flush()
+        db.add(models.FormVersion(template_id="first", revision=1, title="First", file_key=version))
+    with models.sessions()() as db:
+        abandoned = file_registry.save_template_file(db, b"rolled back")
+        db.rollback()
+    for key in (original, version, abandoned):
+        os.utime(filestorage.file_path(key), (0, 0))
+    recent = filestorage.save_file(b"recent")
+    unrelated = tmp_path / "notes.txt"
+    unrelated.write_text("test")
+    os.utime(unrelated, (0, 0))
+
+    with models.sessions()() as pending:
+        file_registry.save_template_file(pending, b"rolled back")
+        file_registry.remove_orphans()
+        assert filestorage.read_file(abandoned) == b"rolled back"
+        pending.rollback()
+    file_registry.remove_orphans()
+
+    assert not filestorage.file_path(abandoned).exists()
+    assert filestorage.read_file(original) == b"source"
+    assert filestorage.read_file(version) == b"published"
+    assert filestorage.read_file(recent) == b"recent"
+    assert unrelated.exists()
+
+
+def test_editor_returns_shared_definition_separately_from_field_override(catalog, draft):
+    form, key = draft
+    change = {"key": key, "label": "Получатель", "profile_key": None}
+    body = {"title": "Анкета", "revision": 0, "edits": [], "fields": [change]}
+    assert catalog.post(f"/templates/{form}/publish", json=body).status_code == 200
+
+    editor = catalog.get(f"/templates/{form}/editor").json()
+    local = next(field for field in editor["components"] if field["key"] == key)
+    shared = next(field for field in editor["library_components"] if field["key"] == key)
+    assert local["label"] == "Получатель"
+    assert shared["label"] == "ФИО"
+    assert shared["profile_key"] == "full_name"

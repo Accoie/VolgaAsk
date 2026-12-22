@@ -24,9 +24,19 @@ class FormTransitions:
             case DialogAction.RESTORE:
                 RestoreHandler.restore_fields(session, template, decision.restore_fields)
 
+        unchanged = previous_values == session.values
+        if session.state == DialogState.GENERATED and unchanged:
+            self._explain_unchanged_document(session, errors)
+            return
         self.advance_form_state(session, template, decision, errors)
-        if previous_values == session.values:
+        if unchanged:
             session.ready_to_render = False
+
+    def _explain_unchanged_document(self, session: DialogSession, errors: list[str]) -> None:
+        """Сохраняет готовый файл без повторной сводки и предложения создать его ещё раз."""
+        session.ready_to_render = False
+        reasons = errors or ["Нет подтверждённых изменений. Для правки нужны поле и новое значение."]
+        session.message = self._writer.request_feedback(None, reasons)
 
     def advance_form_state(
         self, session: DialogSession, template: DocumentTemplate, decision: DialogDecision | None, errors: list[str]

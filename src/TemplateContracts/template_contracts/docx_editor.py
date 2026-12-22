@@ -3,38 +3,21 @@ from io import BytesIO
 from zipfile import ZipFile
 
 from lxml import etree
-from .docx_parts import read_parts
+from .docx_parts import COMPONENT_LABEL, COMPONENT_NS, WORD as W, paragraph_tokens, read_parts
 
 from .template_models import Edit
 
 PARAGRAPH_CHANGED = "Абзац изменился. Откройте шаблон заново."
 
-W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 MARKER = re.compile(r"\{\{\s*([a-z][a-z0-9_]*)\s*\}\}")
 RUN_TEXT_SEPARATOR = re.compile(r"([\t\n])")
-SPECIAL = {W + "tab": "\t", W + "br": "\n", W + "cr": "\n"}
-COMPONENT_NS = "urn:volgaask:component:v1"
 COMPATIBILITY_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
-
-
-def tokens(paragraph):
-    """Читает текстовые узлы абзаца в порядке документа."""
-    for node in paragraph.iter():
-        if node.tag not in SPECIAL and node.tag != W + "t":
-            continue
-        # В w:tabs элемент w:tab задаёт позицию табуляции, символом он является только в w:r.
-        if node.tag == W + "tab" and node.getparent().tag != W + "r":
-            continue
-        if node.tag == W + "br" and node.get(W + "type") not in (None, "textWrapping"):
-            continue
-        if next(node.iterancestors(W + "p")) is paragraph:
-            yield node, SPECIAL.get(node.tag, node.text or "")
 
 
 def replace_range(paragraph, start, end, value, component_label=None):
     """Заменяет диапазон с сохранением оформления соседних фрагментов."""
-    nodes = list(tokens(paragraph))
+    nodes = list(paragraph_tokens(paragraph))
     paragraph_text_length = sum(len(text) for _, text in nodes)
     if not 0 <= start <= end <= paragraph_text_length:
         raise ValueError("Выделите текст внутри одного абзаца.")
@@ -114,7 +97,7 @@ def write_text(node, value, label=None):
             node = sibling
         if node.tag == W + "t":
             if label and part:
-                node.set(f"{{{COMPONENT_NS}}}label", label)
+                node.set(COMPONENT_LABEL, label)
             node.text = part
             node.set(SPACE, "preserve")
     return node
@@ -132,7 +115,7 @@ class DocxEditor:
         result = []
         for paragraph in self.paragraphs:
             alignment = paragraph.find(f"{W}pPr/{W}jc")
-            result.append({"text": "".join(text for _, text in tokens(paragraph)),
+            result.append({"text": "".join(text for _, text in paragraph_tokens(paragraph)),
                            "align": alignment.get(W + "val") if alignment is not None else None})
         return result
 
@@ -185,7 +168,7 @@ class DocxEditor:
     def keys(self):
         """Возвращает уникальные поля в порядке заполнения."""
         return list(dict.fromkeys(key for paragraph in self.attached() for key in MARKER.findall(
-            "".join(value for _, value in tokens(paragraph)))))
+            "".join(value for _, value in paragraph_tokens(paragraph)))))
 
     def attached(self):
         """Возвращает абзацы, которые входят в текущий документ."""
@@ -194,7 +177,7 @@ class DocxEditor:
     def fill(self, values, labels=None):
         """Подставляет данные в маркеры как обычный текст Word."""
         for paragraph in self.attached():
-            text = "".join(value for _, value in tokens(paragraph))
+            text = "".join(value for _, value in paragraph_tokens(paragraph))
             for match in reversed(list(MARKER.finditer(text))):
                 key = match[1]
                 replace_range(paragraph, match.start(), match.end(), values[key], labels.get(key) if labels else None)

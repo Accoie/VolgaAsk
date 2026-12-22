@@ -80,8 +80,9 @@ def test_generate_action_without_revision_does_not_duplicate_file(generator, ren
 
     # Assert
     assert document is None
-    assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
-    assert "Тестов Иван" in session.message
+    assert session.state == DialogState.GENERATED
+    assert "Тестов Иван" not in session.message
+    assert session.message and not session.ready_to_render
     renderer.render.assert_not_called()
     request_json.assert_called_once()
 
@@ -256,3 +257,27 @@ def test_cancel_action_clears_draft_and_history(session):
     assert session.message == "Оформление отменено."
     assert session.values == {}
     assert session.recent_messages == session.changes == []
+
+
+@pytest.mark.parametrize("response", [
+    decision("update", updates={"person": "Вася"}),
+    decision("reply", reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
+])
+def test_unchanged_revision_never_exposes_summary_or_reopens_generation(
+    generator, renderer, request_json, feedback, session, response
+):
+    session.state = DialogState.GENERATED
+    session.values = {"person": "Иван", "code": "123"}
+    session.profile_keys = ["person"]
+    request_json.return_value = response
+    feedback.side_effect = None
+    feedback.return_value = {"reply": "Изменения не внесены."}
+
+    document = generator.process_message(session, "Имя поменяй на Вася", revise=True)
+
+    assert document is None and not session.ready_to_render
+    assert session.state == DialogState.GENERATED
+    assert session.values == {"person": "Иван", "code": "123"}
+    assert session.message == "Изменения не внесены."
+    assert "Иван" not in feedback.call_args.args[1]
+    renderer.render.assert_not_called()

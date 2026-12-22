@@ -27,6 +27,8 @@ class UpdateHandler:
             missing = missing_required_fields(session, template)
             if not missing or requested != {missing[0].key}:
                 return ["Допустимо заполнить только текущее поле.", *errors]
+        if errors:
+            return errors
         values_before_update = {
             key: session.values.get(key)
             for key, value in validated_values.items()
@@ -36,7 +38,7 @@ class UpdateHandler:
             retained_changes = session.changes[-(MAX_CHANGE_HISTORY - 1):]
             session.changes = [*retained_changes, values_before_update]
         session.values.update(validated_values)
-        return errors
+        return []
 
     @classmethod
     def validate_requested_updates(

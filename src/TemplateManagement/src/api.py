@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import PurePosixPath
 from fastapi import FastAPI, APIRouter, HTTPException, Query, Request, Response
@@ -6,6 +7,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import source_repository, source_service
 from .catalog_errors import EditConflict, InvalidEdit, MissingRecord, PortalUnavailable
+from .file_registry import maintain_storage
 from .filestorage import read_file
 from .models import initialize_catalog
 from .published import router as published_router
@@ -14,6 +16,11 @@ from .template_routes import DOCX, router as management_router
 
 
 router = APIRouter(prefix="/templates")
+
+
+@router.get("/published/titles")
+def published_titles(limit: int = Query(ge=1, le=100)) -> list[str]:
+    return TemplateRepository().list_published_titles(limit)
 
 
 @router.get("/published")
@@ -72,7 +79,13 @@ def source_file(key: str):
 async def lifespan(app):
     """Подготавливает каталог в PostgreSQL до приёма запросов."""
     await run_in_threadpool(initialize_catalog)
-    yield
+    stop = asyncio.Event()
+    cleanup = asyncio.create_task(maintain_storage(stop))
+    try:
+        yield
+    finally:
+        stop.set()
+        await cleanup
 
 
 ERROR_STATUS = {MissingRecord: 404, InvalidEdit: 422, EditConflict: 409, PortalUnavailable: 502}

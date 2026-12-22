@@ -257,3 +257,26 @@ async def test_signature_cannot_reuse_surname_from_removed_component(service, ap
         await service.review(applicant_docx, allow_external=True)
 
     service.gateway.generate_async.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("private", "duplicate"), [
+    (["1234", "567890"], "Паспорт: 1234 567890"),
+    (["567890"], "1234 567890 01.02.2000"),
+    (["+7 (000) 111-22-33"], "2. +7 000 111 22 33"),
+    (["1234567890"], "Реквизиты: 1234\u00a0567890"),
+])
+async def test_adjacent_numeric_fields_cannot_hide_a_duplicate(service, applicant_docx, private, duplicate):
+    document = Document()
+    paragraph = document.add_paragraph()
+    for value in private:
+        paragraph.add_run(value)._r[0].set("{urn:volgaask:component:v1}label", "Поле")
+        paragraph.add_run(" ")
+    document.add_paragraph(duplicate)
+    document.save(applicant_docx)
+    service.model.request_json_async.return_value = {"items": []}
+
+    with pytest.raises(AnonymizationError):
+        await service.review(applicant_docx, allow_external=True)
+
+    service.gateway.generate_async.assert_not_awaited()

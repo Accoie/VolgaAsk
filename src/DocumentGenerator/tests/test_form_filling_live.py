@@ -1,4 +1,5 @@
 import os
+from unittest.mock import Mock
 
 import pytest
 from dotenv import load_dotenv
@@ -8,7 +9,8 @@ from document_generator.form_filling.context import build_form_context
 from document_generator.form_filling.form_message_interpreter import FormMessageInterpreter
 from document_generator.form_filling.form_state_dispatcher import FormStateDispatcher
 from document_generator.form_filling.models import DialogSession, DialogState
-from template_contracts.template_models import DocumentTemplate
+from document_generator.form_filling.template_selector import TemplateSelector
+from template_contracts.template_models import DocumentTemplate, TemplateChoice
 
 pytestmark = pytest.mark.skipif(os.getenv("RUN_GENERATOR_LIVE") != "1", reason="Ручная проверка API Волгатеха")
 
@@ -63,3 +65,17 @@ def test_volgatech_normalizes_values_before_rendering():
     assert session.values == {"count": 2, "accepted": "да"}
     assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
     assert session.ready_to_render
+
+
+def test_corrected_goal_excludes_rejected_template():
+    load_dotenv(".env")
+    catalog = Mock()
+    selector = TemplateSelector(catalog, VolgatechProvider())
+    previous = [
+        TemplateChoice(id="aid", title="Заявление на материальную помощь", description="Помощь", aliases=[]),
+        TemplateChoice(id="name", title="Заявление об изменении ФИО", description="Смена ФИО", aliases=[]),
+    ]
+
+    selection = selector.select_template("Я хотел ФИО сменить, а не помощь материальную оформить", previous)
+
+    assert selection.template_id == "name"

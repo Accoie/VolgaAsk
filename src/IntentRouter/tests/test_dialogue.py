@@ -35,23 +35,25 @@ def test_classifies_available_actions_in_one_request(action, state, paused, has_
 def test_unavailable_action_cannot_change_the_draft(unavailable_action):
     request = IntentRequest(question="Что дальше?")
     predict = Mock(return_value={"action": unavailable_action, "topic": ""})
-    with pytest.raises(VolgatechInvalidResponse):
-        classify_intent(request, predict)
+    result = classify_intent(request, predict)
+    assert result.action == "question"
+    assert result.search_query == request.question
 
 
 def test_invalid_model_response_is_not_a_valid_clarification():
     request = IntentRequest(question="Порядок перевода")
     predict = Mock(side_effect=VolgatechInvalidResponse("Некорректный ответ"))
-    with pytest.raises(VolgatechInvalidResponse):
-        classify_intent(request, predict)
+    result = classify_intent(request, predict)
+    assert result.action == "question"
+    assert result.search_query == request.question
 
 
 @pytest.mark.parametrize(("mode", "choice", "paused", "expected"), [
     (ChatMode.QUESTION, None, False, "question"),
-    (ChatMode.DOCUMENT, None, False, "continue"),
+    (ChatMode.DOCUMENT, None, False, "document"),
     (ChatMode.REVISE, None, False, "revise"),
     (ChatMode.AUTO, ChatChoice.QUESTION, False, "question"),
-    (ChatMode.AUTO, ChatChoice.DOCUMENT, False, "continue"),
+    (ChatMode.AUTO, ChatChoice.DOCUMENT, False, "document"),
     (ChatMode.AUTO, ChatChoice.DOCUMENT, True, "document"),
 ])
 def test_explicit_intent_bypasses_model(mode, choice, paused, expected):
@@ -140,3 +142,18 @@ def test_followup_retains_root_topic_and_latest_constraint(kind):
 def test_clarification_button_searches_original_question():
     request = IntentRequest(question="Получить ответ", choice="question", routing_question="Справка об обучении")
     assert classify_intent(request, Mock()).search_query == request.routing_question
+
+
+@pytest.mark.parametrize("kind", ["out_of_scope", "follow_up", "new_question"])
+def test_question_category_in_action_is_recovered_without_changing_document(kind):
+    request = IntentRequest(question="А сколько ещё нужно?", has_previous_document=True)
+    decision = classify_intent(request, Mock(return_value={"action": kind}))
+
+    assert decision.action == "question"
+    assert decision.kind == kind
+
+
+def test_document_mode_answers_current_form_without_an_intent_prompt():
+    request = IntentRequest(question="Ответ на вопрос", mode=ChatMode.DOCUMENT,
+                            document_state=DocumentState.COLLECTING_DATA)
+    assert classify_intent(request, Mock()).action == "continue"

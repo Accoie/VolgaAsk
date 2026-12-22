@@ -30,7 +30,10 @@ def load_editor(key: str) -> dict:
         fields = available_fields(db, key, row["revision"], library)
         sources = component_repository.list_profile_sources(db)
     form = DocxEditor(row.pop("content"))
-    return dict(row, blocks=form.blocks(), components=list(fields.values()), profile_sources=sources)
+    return dict(
+        row, blocks=form.blocks(), components=list(fields.values()), profile_sources=sources,
+        library_components=list(library.values()),
+    )
 
 
 def available_fields(db: Session, key: str, revision: int, library: dict[str, dict]) -> dict[str, dict]:

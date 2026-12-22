@@ -1,7 +1,11 @@
+from datetime import datetime
 from unittest.mock import MagicMock, Mock
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from template_management import api, template_repository
 
@@ -41,3 +45,22 @@ def test_version_metadata_does_not_read_docx(monkeypatch):
     assert response.json()["fields"][0]["profile_key"] == "phone_number"
     assert "content" not in response.json()
     read_file.assert_not_called()
+
+
+def test_published_titles_exclude_drafts_and_duplicates_before_limiting(monkeypatch):
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    table = Table(template_repository.Form.__tablename__, MetaData(), Column("title", String),
+                  Column("revision", Integer), Column("deleted_at", DateTime))
+    table.create(engine)
+    factory = sessionmaker(engine)
+    with factory.begin() as session:
+        for title, revision, deleted in [
+            ("Draft", 0, None), ("Archived", 1, datetime.now()), (" ", 1, None),
+            (" A ", 1, None), ("a", 2, None), ("B", 2, None), ("C", 1, None),
+        ]:
+            session.execute(table.insert().values(title=title, revision=revision, deleted_at=deleted))
+    monkeypatch.setattr(template_repository, "sessions", lambda: factory)
+
+    client = TestClient(api.app)
+    assert client.get("/templates/published/titles", params={"limit": 2}).json() == ["A", "B"]
+    assert client.get("/templates/published/titles", params={"limit": 0}).status_code == 422

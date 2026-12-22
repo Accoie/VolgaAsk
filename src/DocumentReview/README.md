@@ -30,7 +30,7 @@ docker compose logs --tail 80 reviewer
 Выполните из корня проекта в отдельном окружении Python 3.11+.
 
 ```powershell
-python -m pip install -e ./src/llm -e "./src/DocumentReview[test]"
+python -m pip install -e ./src/llm -e ./src/TemplateContracts -e "./src/DocumentReview[test]"
 python -m pytest -q src/DocumentReview/tests
 ```
 

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from llm.volgatech import VolgatechError, VolgatechInvalidResponse
+from llm.volgatech import VolgatechError
 
 from .intent import IntentDecision, Predictor, classify_intent
 from .state import IntentRequest
@@ -15,8 +15,6 @@ def create_api(predict: Predictor) -> APIRouter:
             raise HTTPException(409, "Уточнение уже завершено.")
         try:
             return classify_intent(request, predict)
-        except VolgatechInvalidResponse as error:
-            raise HTTPException(502, "Некорректный ответ модели.") from error
         except VolgatechError as error:
             raise HTTPException(503, "Модель временно недоступна.") from error
 

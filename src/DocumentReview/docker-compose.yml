@@ -4,6 +4,7 @@ services:
       context: .
       additional_contexts:
         llm: ../llm
+        template_contracts: ../TemplateContracts
     env_file:
       - path: ./.env
         required: false

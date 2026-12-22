@@ -4,5 +4,6 @@ COPY pyproject.toml .
 COPY src src
 COPY certs certs
 COPY --from=llm /src /app/llm
-RUN pip install --no-cache-dir .
+COPY --from=template_contracts / /tmp/template_contracts
+RUN pip install --no-cache-dir /tmp/template_contracts .
 CMD ["python", "-m", "document_review.main"]

@@ -38,3 +38,20 @@ def test_refusing_an_offer(live_predictor):
         document_message=offer,
     )
     assert classify_intent(request, live_predictor).action == "cancel"
+
+
+@pytest.mark.parametrize(("question", "expected"), [
+    ("Хочу сменить ФИО", "document"),
+    ("Я хотел ФИО сменить, а не помощь материальную оформить", "document"),
+    ("Имя поменяй на Вася", "revise"),
+    ("Как мне на 4 сдать, как можно баллов добрать?", "question"),
+])
+def test_new_goal_after_completed_file(question, expected, live_predictor):
+    request = IntentRequest(question=question, has_previous_document=True)
+    assert classify_intent(request, live_predictor).action == expected
+
+
+def test_unrelated_question_skips_university_search(live_predictor):
+    result = classify_intent(IntentRequest(question="Сколько у осла ног?"), live_predictor)
+    assert result.action == "question"
+    assert result.kind == "out_of_scope"

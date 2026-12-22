@@ -4,6 +4,7 @@ from zipfile import ZipFile
 
 import pytest
 from PIL import Image
+from template_contracts.docx_parts import WORD
 from reportlab.pdfgen.canvas import Canvas
 
 from document_recognizer import document_text
@@ -21,7 +22,7 @@ def test_docx_joins_runs_and_reads_table_cells():
     file = BytesIO()
     with ZipFile(file, "w") as archive:
         archive.writestr("word/document.xml", f"""
-            <w:document xmlns:w="{document_text.WORD[1:-1]}"><w:body>
+            <w:document xmlns:w="{WORD[1:-1]}"><w:body>
               <w:p><w:r><w:t>Заяв</w:t></w:r><w:r><w:t>ление</w:t></w:r></w:p>
               <w:tbl><w:tr><w:tc><w:p><w:r><w:t>ИВТ-21</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
             </w:body></w:document>""")
@@ -84,3 +85,20 @@ def test_pdf_uses_ocr_for_scan_but_not_small_logo(monkeypatch, label, width, exp
 
     assert [block.text for block in blocks] == expected
     assert ocr.call_count == len(expected) - 1
+
+
+def test_nested_word_text_is_read_once_and_deleted_revisions_are_skipped():
+    file = BytesIO()
+    with ZipFile(file, "w") as archive:
+        archive.writestr("word/document.xml", f"""
+            <w:document xmlns:w="{WORD[1:-1]}"><w:body>
+              <w:p><w:r><w:t>Заявление</w:t><w:drawing><w:txbxContent>
+                <w:p><w:r><w:t>Группа</w:t><w:tab/><w:t>ПС-43</w:t></w:r></w:p>
+              </w:txbxContent></w:drawing></w:r>
+              <w:del><w:r><w:t>Старое значение</w:t></w:r></w:del></w:p>
+              <w:moveFrom><w:p><w:r><w:t>Прежняя группа</w:t></w:r></w:p></w:moveFrom>
+            </w:body></w:document>""")
+
+    blocks = read_document(file.getvalue(), DOCX)
+
+    assert [block.text for block in blocks] == ["Заявление", "Группа\tПС-43"]

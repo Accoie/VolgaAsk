@@ -216,3 +216,32 @@ def test_generator_checks_normalized_date_before_rendering(client, catalog, requ
     else:
         assert result["file"] is None
         assert result["session"]["values"] == {}
+
+
+def test_prepare_only_does_not_render_a_template_without_profile_keys(client, catalog):
+    publish(catalog, TemplateField(key="reason", type=FieldType.STRING, question="Причина?"))
+
+    first = send(client, "Справка", mode="start", prepareOnly=True)
+
+    assert first["requestedKeys"] == []
+    assert first["file"] is None
+    catalog.get.assert_not_called()
+    pending = send(client, "Справка", session=first["session"], profile={})
+    assert pending["session"]["template_id"] == first["session"]["template_id"]
+    assert pending["file"] is None
+
+
+def test_failed_revision_keeps_both_original_values_and_the_generated_file(client, catalog, request_json):
+    publish(catalog, TemplateField(key="person", type=FieldType.STRING, default="Петров"),
+            TemplateField(key="code", type=FieldType.STRING, default="123", constraints={"pattern": "[0-9]{3}"}))
+    original = send(client, "Справка", mode="start")
+    request_json.return_value = dict(action="update", updates={"person": "Иванов", "code": "5"},
+                                     replacements=[], restore_fields=[], reply="", reply_state="GENERATED")
+
+    result = send(client, "Фамилия Иванов, код 5", mode="revise", session=original["session"])
+
+    assert result["state"] == "GENERATED"
+    assert result["file"] is None
+    assert result["session"]["values"] == {"person": "Петров", "code": "123"}
+    assert result["session"]["changes"] == []
+    assert "code" in result["answer"]

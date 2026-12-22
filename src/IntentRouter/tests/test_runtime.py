@@ -53,7 +53,9 @@ def test_missing_reply_cannot_cancel_document():
 
     response = TestClient(app).post("/intent", json={"question": "Отмена", "document_state": "COLLECTING_DATA"})
 
-    assert response.status_code == 502
+    assert response.status_code == 200
+    assert response.json()["action"] == "question"
+    assert response.json()["search_query"] == "Отмена"
 
 
 def test_provider_failure_has_service_status():

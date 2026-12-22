@@ -33,7 +33,7 @@ def message(request: Message):
         session.template_id = request.selected_template_id
     needs_profile_keys = session.state == DialogState.AWAITING_DOCUMENT and request.profile is None
     if needs_profile_keys:
-        return prepare_form(session, request.question)
+        return prepare_form(session, request.question, request.prepare_only)
     document = generator.process_message(
         session, request.question, revise=request.mode == MessageMode.REVISE,
         confirm=request.mode == MessageMode.CONFIRM, profile=request.profile,
@@ -56,14 +56,14 @@ def validate_action(request: Message, session: DialogSession) -> None:
         raise HTTPException(409, "Сводка ещё не готова.")
 
 
-def prepare_form(session: DialogSession, question: str):
+def prepare_form(session: DialogSession, question: str, prepare_only: bool = False):
     """Запрашивает у Backend только ключи полей выбранного бланка."""
     try:
         template = generator.select_document(session, question)
         if template is None:
             return serialize_response(session)
         keys = sorted({field.profile_key for field in template.fields if field.profile_key})
-        if keys:
+        if keys or prepare_only:
             return serialize_response(session) | {"requestedKeys": keys}
         generator.start_selected_form(session, template, {})
         generator.record_message_exchange(session, question)

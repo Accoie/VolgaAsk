@@ -13,6 +13,7 @@ class FormFillingContext(BaseModel):
     today: date
     fields: list[TemplateField]
     values: dict[str, FieldValue]
+    read_only: list[str]
     missing: list[str]
     current_question: str
     recent_messages: list[str]
@@ -35,6 +36,7 @@ def build_form_context(template: DocumentTemplate, session: DialogSession, messa
         today=date.today(),
         fields=template.fields,
         values={key: value for key, value in session.values.items() if key not in session.profile_keys},
+        read_only=session.profile_keys,
         missing=[field.key for field in missing_required_fields(session, template)],
         current_question=session.message if session.state == DialogState.COLLECTING_DATA or not session.profile_keys else "",
         recent_messages=session.recent_messages,

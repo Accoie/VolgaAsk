@@ -1,5 +1,7 @@
 import re
 
+from collections.abc import Iterator
+
 from llm.volgatech import VolgatechInvalidResponse, VolgatechProvider
 
 from ..docx_input.text_extraction import ReviewText
@@ -9,7 +11,8 @@ from .replacements import replace_text, validate_replacements
 
 
 WORD = re.compile(r"[^\W\d_]+")
-NUMERIC_SEQUENCE = re.compile(r"\d+(?:[ ()+./-]*\d+)*")
+NUMERIC_SEQUENCE = re.compile(r"\d+(?:[\s()+./-]+\d+)*")
+DIGIT_GROUP = re.compile(r"\d+")
 MIN_NAME_PART_LENGTH = 2
 MAX_DOCUMENT_CHARS = 10_000
 MAX_REPLACEMENT_ATTEMPTS = 2
@@ -74,20 +77,44 @@ def contains_originals(paragraphs: list[str], originals: set[str], personal_data
     """Сравнивает слова целиком, не склеивая цифры из разных реквизитов."""
     text = " ".join(" ".join(paragraphs).casefold().split())
     words = set(WORD.findall(text))
-    numbers = {decimal_digits(match.group()) for line in paragraphs for match in NUMERIC_SEQUENCE.finditer(line)}
+    protected_numbers = {decimal_digits(value) for value in originals if not any(char.isalpha() for char in value)}
+    if contains_protected_number(paragraphs, protected_numbers - {""}):
+        return True
     for original in originals:
         value = " ".join(original.casefold().split())
-        if not value:
-            continue
         if not any(char.isalpha() for char in value):
-            if decimal_digits(value) in numbers:
-                return True
             continue
         if re.search(r"(?<!\w)" + re.escape(value) + r"(?!\w)", text):
             return True
         if has_repeated_name_part(original, words, identified=original in personal_data):
             return True
     return False
+
+
+def contains_protected_number(paragraphs: list[str], protected: set[str]) -> bool:
+    """Сравнивает реквизиты с целыми группами цифр, в том числе внутри составного номера."""
+    if not protected:
+        return False
+    lengths = {len(value) for value in protected}
+    for line in paragraphs:
+        for sequence in NUMERIC_SEQUENCE.finditer(line):
+            if any(value in protected for value in number_fragments(sequence.group(), lengths)):
+                return True
+    return False
+
+
+def number_fragments(sequence: str, lengths: set[int]) -> Iterator[str]:
+    """Границы групп не позволяют найти, например, курс 2 внутри числа 12."""
+    digits = decimal_digits(sequence)
+    boundaries = {0}
+    end = 0
+    for group in DIGIT_GROUP.finditer(sequence):
+        end += len(group[0])
+        for length in lengths:
+            start = end - length
+            if start in boundaries:
+                yield digits[start:end]
+        boundaries.add(end)
 
 
 def decimal_digits(text: str) -> str:

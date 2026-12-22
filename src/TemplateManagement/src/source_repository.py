@@ -4,7 +4,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from .filestorage import save_file
+from .file_registry import save_template_file
 from .models import Form, FormVersion, sessions
 
 
@@ -47,7 +47,7 @@ def save_source(db: Session, item: dict, content: bytes, draft: bytes | None) ->
         id=template_id,
         source_url=source_url,
         filename=item["filename"],
-        file_key=save_file(content),
+        file_key=save_template_file(db, content),
         title=title,
         description=title,
     )
@@ -57,6 +57,6 @@ def save_source(db: Session, item: dict, content: bytes, draft: bytes | None) ->
         existing_form = select(Form.id).where(Form.source_url == source_url)
         return {"id": db.scalar(existing_form)}
     if draft:
-        draft_version = FormVersion(template_id=saved_id, revision=0, title=title, file_key=save_file(draft))
+        draft_version = FormVersion(template_id=saved_id, revision=0, title=title, file_key=save_template_file(db, draft))
         db.add(draft_version)
     return {"id": saved_id}
