@@ -1,0 +1,27 @@
+import type { ChatOption, IntentChoice } from './chatTypes'
+import { intentLabel } from './suggestions'
+
+export type ComposerMode = 'auto' | 'question' | 'document'
+export const confirmLabel = 'Создать документ'
+export type ChatCommand =
+  | { kind: 'message'; text: string; mode: ComposerMode; reviseFile?: string }
+  | { kind: 'confirm' }
+  | { kind: 'select'; option: ChatOption }
+  | { kind: 'intent'; choice: IntentChoice }
+
+export type SendMessage = (command: ChatCommand) => Promise<void>
+
+export function messageInput(command: ChatCommand) {
+  switch (command.kind) {
+    case 'message':
+      return { question: command.text.trim(), mode: command.mode, reviseFile: command.reviseFile }
+    case 'confirm':
+      return { question: confirmLabel, mode: 'confirm' as const }
+    case 'select':
+      return { question: command.option.label, mode: 'select' as const, selectedTemplateId: command.option.templateId }
+    case 'intent':
+      return { question: intentLabel(command.choice), mode: 'auto' as const, choice: command.choice }
+  }
+}
+
+export type MessageInput = ReturnType<typeof messageInput> & { expectedTurnId?: number }

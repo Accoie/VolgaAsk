@@ -1,0 +1,33 @@
+export const characterCount = (text: string) => Array.from(text).length
+
+export function wordText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent || ''
+  if (node.nodeType === Node.ELEMENT_NODE) {
+    const element = node as HTMLElement
+    if (element.dataset.marker) return element.dataset.marker
+    if (element.classList.contains('docx-tab-stop')) return '\t'
+    if (element.tagName === 'BR') return '\n'
+    if (element.tagName === 'P') return ''
+  }
+  return Array.from(node.childNodes, wordText).join('')
+}
+
+export function rowText(row: HTMLElement) {
+  const nodes = Array.from(row.childNodes)
+  if (row.isContentEditable && row.lastChild?.nodeName === 'BR') nodes.pop()
+  return nodes.map(wordText).join('')
+}
+
+export function difference(original: string, updated: string) {
+  const before = Array.from(original)
+  const after = Array.from(updated)
+  let start = 0
+  while (start < before.length && start < after.length && before[start] === after[start]) start++
+  let end = before.length
+  let tail = after.length
+  while (end > start && tail > start && before[end - 1] === after[tail - 1]) {
+    end--
+    tail--
+  }
+  return { start, end, text: after.slice(start, tail).join('') }
+}

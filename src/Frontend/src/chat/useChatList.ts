@@ -1,8 +1,8 @@
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react'
 import { searchDelayMs } from '../shared/useResource'
-import { api, errorMessage, type Chat } from '../shared/api'
-
-const pageSize = 30
+import { fetchChats, chatPageSize } from './chatApi'
+import { errorMessage } from '../shared/http/errors'
+import { type Chat } from './chatTypes'
 
 export type ChatList = ReturnType<typeof useChatList>
 
@@ -12,12 +12,12 @@ export function useChatList() {
   const currentQuery = useRef('')
   const search = query.trim()
 
-  const { request, loading, setLoading, more, setMore, error, load } = useChatPages(search, setRows)
+  const { request, loading, setLoading, hasNextPage, setHasNextPage, error, load } = useChatPages(search, setRows)
 
   useEffect(() => {
     currentQuery.current = search
     setRows([])
-    setMore(false)
+    setHasNextPage(false)
     setLoading(true)
     const timer = window.setTimeout(() => void load(0), search ? searchDelayMs : 0)
     return () => {
@@ -28,22 +28,22 @@ export function useChatList() {
   }, [search])
 
   function promote(chat: Chat) {
-    setRows(previous => {
-      const rest = previous.filter(item => item.id !== chat.id)
+    setRows((previous) => {
+      const rest = previous.filter((item) => item.id !== chat.id)
       if (!chat.title.toLocaleLowerCase().includes(currentQuery.current.toLocaleLowerCase())) return rest
       return [chat, ...rest]
     })
   }
 
   function remove(id: string) {
-    setRows(previous => previous.filter(chat => chat.id !== id))
+    setRows((previous) => previous.filter((chat) => chat.id !== id))
   }
 
-  return { rows, query, setQuery, loading, error, more, promote, remove, next: () => load(rows.length) }
+  return { rows, query, setQuery, loading, error, hasNextPage, promote, remove, next: () => load(rows.length) }
 }
 
 function useChatPages(search: string, setRows: Dispatch<SetStateAction<Chat[]>>) {
-  const [more, setMore] = useState(false)
+  const [hasNextPage, setHasNextPage] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const request = useRef<AbortController | null>(null)
@@ -51,17 +51,17 @@ function useChatPages(search: string, setRows: Dispatch<SetStateAction<Chat[]>>)
     if (request.current) return
     const controller = new AbortController()
     request.current = controller
-    const params = new URLSearchParams({ offset: String(offset), limit: String(pageSize), search })
+
     setLoading(true)
     setError('')
     try {
-      const page = await api<Chat[]>('chats?' + params, { signal: controller.signal })
+      const page = await fetchChats(search, offset, controller.signal)
       if (controller.signal.aborted) return
-      setRows(previous => {
-        const known = new Set(previous.map(chat => chat.id))
-        return [...previous, ...page.filter(chat => !known.has(chat.id))]
+      setRows((previous) => {
+        const known = new Set(previous.map((chat) => chat.id))
+        return [...previous, ...page.filter((chat) => !known.has(chat.id))]
       })
-      setMore(page.length === pageSize)
+      setHasNextPage(page.length === chatPageSize)
     } catch (error) {
       if (!controller.signal.aborted) setError(errorMessage(error))
     } finally {
@@ -72,5 +72,5 @@ function useChatPages(search: string, setRows: Dispatch<SetStateAction<Chat[]>>)
     }
   }
 
-  return { request, loading, setLoading, more, setMore, error, load }
+  return { request, loading, setLoading, hasNextPage, setHasNextPage, error, load }
 }

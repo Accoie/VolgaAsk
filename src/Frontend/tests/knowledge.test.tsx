@@ -1,0 +1,54 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { expect, test, vi } from 'vitest'
+import { KnowledgeBase } from '../src/documents/KnowledgeBase'
+import { deferred, json } from './support'
+
+const page = {
+  libraryCount: 1,
+  portalCount: 0,
+  hasPending: false,
+  items: [
+    {
+      id: 'old',
+      fromPortal: false,
+      status: 'ready',
+      title: 'Старый документ',
+      filename: 'file.pdf',
+      targetTitles: [],
+    },
+  ],
+}
+
+test('при ошибке новой вкладки документы старой вкладки не возвращаются, повтор обновляет только выбранную вкладку', async () => {
+  vi.useFakeTimers()
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  )
+  const pending = deferred<Response>()
+  const fetch = vi.fn().mockResolvedValueOnce(json(page)).mockReturnValueOnce(pending.promise)
+  vi.stubGlobal('fetch', fetch)
+  render(<KnowledgeBase storageKey="user" />)
+  await act(async () => {
+    await vi.runAllTimersAsync()
+  })
+  expect(screen.getAllByText('Старый документ').length).toBeGreaterThan(0)
+  fireEvent.click(screen.getByRole('button', { name: /С портала/ }))
+  await act(async () => {
+    await vi.runAllTimersAsync()
+  })
+  expect(screen.queryByText('Старый документ')).toBeNull()
+  await act(async () => pending.resolve(new Response('Недостаточно прав', { status: 403 })))
+  expect(screen.queryByText('Старый документ')).toBeNull()
+  expect(fetch).toHaveBeenCalledTimes(2)
+  fetch.mockResolvedValueOnce(json({ ...page, items: [] }))
+  fireEvent.click(screen.getByText('Повторить'))
+  await act(async () => {
+    await vi.runAllTimersAsync()
+  })
+  expect(screen.getByText('Нет новых документов с портала.')).toBeTruthy()
+  expect(fetch.mock.lastCall?.[0]).toContain('section=portal')
+})

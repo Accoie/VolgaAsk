@@ -1,31 +1,48 @@
-import { post, request, type Chat, type IntentChoice } from '../shared/api'
+import { post, request } from '../shared/http/client'
+import { type Chat } from './chatTypes'
 
-export type ComposerMode = 'auto' | 'question' | 'document'
-export type MessageMode = ComposerMode | 'confirm' | 'select'
-export type SendMessage = (question: string, choice?: IntentChoice, mode?: MessageMode, selectedTemplateId?: string) => Promise<void>
-type MessageInput = { question: string; mode: MessageMode; reviseFile?: string; choice?: IntentChoice; selectedTemplateId?: string }
-type Progress = { answer: string; status: string }
+import type { MessageInput } from './chatCommands'
+export type Progress = { answer: string; status: string }
 type StreamEvent = { type: 'token' | 'status' | 'error'; text: string } | { type: 'done'; chat: Chat }
 const interrupted = 'Соединение прервано до завершения ответа.'
 
 function parseEvent(line: string): StreamEvent | undefined {
   if (!line.startsWith('data:')) return
-  const event: unknown = JSON.parse(line.slice(5))
+  let event: unknown
+  try {
+    event = JSON.parse(line.slice('data:'.length))
+  } catch {
+    throw new Error(interrupted)
+  }
   if (!event || typeof event !== 'object' || !('type' in event)) throw new Error(interrupted)
-  if (event.type === 'done' && 'chat' in event) {
+  if (event.type === 'done') {
+    if (!('chat' in event)) throw new Error(interrupted)
     const chat = event.chat
-    if (chat && typeof chat === 'object' && 'id' in chat && typeof chat.id === 'string'
-      && 'title' in chat && typeof chat.title === 'string' && 'updatedAt' in chat && typeof chat.updatedAt === 'string') {
+    if (
+      chat &&
+      typeof chat === 'object' &&
+      'id' in chat &&
+      typeof chat.id === 'string' &&
+      'title' in chat &&
+      typeof chat.title === 'string' &&
+      'updatedAt' in chat &&
+      typeof chat.updatedAt === 'string'
+    ) {
       return { type: 'done', chat: { id: chat.id, title: chat.title, updatedAt: chat.updatedAt } }
     }
+    throw new Error(interrupted)
   }
   if (event.type !== 'token' && event.type !== 'status' && event.type !== 'error') return
   if (!('text' in event) || typeof event.text !== 'string') throw new Error(interrupted)
   return { type: event.type, text: event.text }
 }
 
-export async function streamReply(chatId: string, input: MessageInput, signal: AbortSignal,
-  onProgress: (progress: Progress) => void): Promise<Chat> {
+export async function streamReply(
+  chatId: string,
+  input: MessageInput,
+  signal: AbortSignal,
+  onProgress: (progress: Progress) => void
+): Promise<Chat> {
   const response = await request(`chats/${chatId}/messages`, { ...post(input), signal })
   if (!response.body) throw new Error(interrupted)
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()

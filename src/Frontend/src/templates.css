@@ -81,25 +81,12 @@
   .component-list { max-height: 240px }
 }
 
-.library-tabs, .template-row, .bound-fields button, .template-library .primary {
+.template-row, .bound-fields button, .template-library .primary {
   display: flex; align-items: center; gap: 10px;
 }
 .template-upload h2, .template-details h2 { margin: 0 }
 .template-library .primary { justify-content: center; font-size: 14px; min-height: 44px }
 .library-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(292px, 1fr); gap: clamp(20px,3vw,44px); align-items: start }
-.library-tabs { border-bottom: 1px solid var(--line); gap: 18px; flex-wrap: wrap }
-.library-tabs button {
-  display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 0 8px; border: 0;
-  background: transparent; border-radius: 0; font-size: 14px; font-weight: 500; color: var(--muted);
-}
-.library-tabs button span {
-  font-size: 12px; font-variant-numeric: tabular-nums; min-width: calc(2ch + 12px);
-  padding: 2px 6px; background: var(--blue-soft); border-radius: 6px;
-}
-.library-tabs button span:empty { visibility: hidden }
-.library-tabs button:hover:enabled { color: var(--blue); background: transparent; box-shadow: none }
-.library-tabs button[aria-pressed=true],
-.library-tabs button[aria-pressed=true]:hover { color: var(--blue); box-shadow: inset 0 -3px }
 .template-row {
   margin-bottom: 3px; width: 100%; text-align: left; background: transparent; border: none;
   padding: 14px 12px; line-height: 1.4; font-size: 15px; font-weight: 520; overflow-wrap: anywhere;
@@ -144,7 +131,7 @@
 @media (max-width: 760px) {
   .library-layout, .editor-layout { grid-template-columns: minmax(0, 1fr) }
   .template-details { position: static; max-height: none }
-  .library-tabs { gap: 10px }
-  .library-tabs button { font-size: 13px }
+
+
   .template-row { padding: 10px 6px }
 }

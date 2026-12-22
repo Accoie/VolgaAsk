@@ -1,0 +1,147 @@
+import { historyLimit } from '../src/chat/chatApi'
+import { messageInput } from '../src/chat/chatCommands'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { expect, test, vi } from 'vitest'
+import { useChatSession } from '../src/chat/useChatSession'
+import { ChatPage } from '../src/chat/ChatPage'
+import { streamReply } from '../src/chat/chatStream'
+import { DocumentCard } from '../src/chat/DocumentCard'
+import { maxPollingFailures } from '../src/shared/usePolling'
+import { deferred, json } from './support'
+
+function Chat({ onRender }: { onRender: () => void }) {
+  const session = useChatSession(undefined, () => {})
+  onRender()
+  return (
+    <>
+      <button onClick={() => session.open('other')}>Другой чат</button>
+      <ChatPage name="Анна" session={session} />
+    </>
+  )
+}
+
+function beginReply() {
+  const response = deferred<Response>()
+  const started = vi.fn()
+  vi.stubGlobal('fetch', async (path: string, options: RequestInit) => {
+    if (path === '/api/chats') return json({ id: 'first', title: 'Первый' })
+    if (path.endsWith('/messages') && options.method === 'POST') {
+      started()
+      return response.promise
+    }
+    if (path.includes('/other/messages')) return json([{ id: 2, question: 'Вопрос', answer: 'Ответ другого чата' }])
+    if (path.endsWith('suggestions')) return json({ templates: [], documents: [] })
+    return json([])
+  })
+  const onRender = vi.fn()
+  render(<Chat onRender={onRender} />)
+  const input = screen.getByRole('textbox')
+  fireEvent.change(input, { target: { value: 'Первое сообщение' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
+  return { input, started, response, onRender }
+}
+
+test.each(['', 'Следующий вопрос'])('при обрыве потока сохраняется черновик «%s»', async (draft) => {
+  const { started, response, input } = beginReply()
+  await waitFor(() => expect(started).toHaveBeenCalledOnce())
+  if (draft) fireEvent.change(input, { target: { value: draft } })
+  response.reject(new Error('Связь прервана'))
+  expect((await screen.findByRole('alert')).textContent).toContain('Связь прервана')
+  expect((input as HTMLTextAreaElement).value).toBe(draft || 'Первое сообщение')
+})
+
+test('завершение старого запроса не заменяет открытый чат', async () => {
+  const { started, response } = beginReply()
+  await waitFor(() => expect(started).toHaveBeenCalledOnce())
+  fireEvent.click(screen.getByText('Другой чат'))
+  await screen.findByText('Ответ другого чата')
+  await act(async () =>
+    response.resolve(new Response('data: {"type":"done","chat":{"id":"first","title":"Первый","updatedAt":"now"}}\n\n'))
+  )
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('Ответ другого чата')).toBeTruthy()
+})
+
+test('ввод и токены не требуют повторного рендера родительского компонента', async () => {
+  const { started, response, input, onRender } = beginReply()
+  await waitFor(() => expect(started).toHaveBeenCalledOnce())
+  await screen.findByText('Думаю…')
+  let stream!: ReadableStreamDefaultController<Uint8Array>
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      stream = controller
+    },
+  })
+  response.resolve(new Response(body))
+  onRender.mockClear()
+  fireEvent.change(input, { target: { value: 'Новое сообщение' } })
+  stream.enqueue(new TextEncoder().encode('data: {"type":"token","text":"Часть ответа"}\n\n'))
+  await screen.findByText('Часть ответа')
+  expect(onRender).not.toHaveBeenCalled()
+  await act(async () => stream.close())
+})
+
+test.each(['data: {', 'data: {"type":"done"}', 'data: {"type":"token","text":1}', 'data: {"type":"token","text":"часть"}'])(
+  'незавершённый или некорректный поток не считается успешным %s',
+  async (line) => {
+    vi.stubGlobal('fetch', async () => new Response(line + '\n\n'))
+    await expect(
+      streamReply(
+        'first',
+        messageInput({ kind: 'message', text: 'Вопрос', mode: 'auto' }),
+        new AbortController().signal,
+        vi.fn()
+      )
+    ).rejects.toThrow('Соединение прервано')
+  }
+)
+
+test('при постоянных ошибках статуса опрос останавливается и доступна ручная проверка', async () => {
+  vi.useFakeTimers()
+  const fetch = vi.fn(async () => new Response('', { status: 503 }))
+  vi.stubGlobal('fetch', fetch)
+  render(
+    <DocumentCard
+      chatId="chat"
+      turn={{ fileId: 'doc', question: '', answer: '', reviewState: 'Pending' }}
+      busy={false}
+      canRevise={false}
+      revise={vi.fn()}
+    />
+  )
+  await act(async () => {
+    await vi.runAllTimersAsync()
+  })
+  expect(fetch).toHaveBeenCalledTimes(maxPollingFailures)
+  expect(screen.queryByRole('status')).toBeNull()
+  fetch.mockResolvedValueOnce(json({ state: 'Completed', report: 'Готовый отчёт' }))
+  fireEvent.click(screen.getByText('Повторить запрос статуса'))
+  await act(async () => {
+    await vi.runAllTimersAsync()
+  })
+  expect(screen.getByText('Готовый отчёт')).toBeTruthy()
+})
+
+test('история запрашивает сообщения до первого загруженного и скрывает кнопку на последней странице', async () => {
+  const turns = Array.from({ length: historyLimit }, (_, index) => ({
+    id: index + 2,
+    question: `Вопрос ${index + 2}`,
+    answer: '',
+  }))
+  const before: string[] = []
+  vi.stubGlobal('fetch', async (path: string) => {
+    if (!path.includes('/other/messages')) return json([])
+    const params = new URL(path, location.href).searchParams
+    const cursor = params.get('before')
+    if (!cursor) return json(turns)
+    before.push(cursor)
+    return json([{ id: 1, question: 'Первое сообщение', answer: '' }])
+  })
+  render(<Chat onRender={() => {}} />)
+  fireEvent.click(screen.getByText('Другой чат'))
+  fireEvent.click(await screen.findByText('Предыдущие сообщения'))
+  await screen.findByText('Первое сообщение')
+  expect(before).toEqual(['2'])
+  expect(screen.getAllByText('Вопрос 2')).toHaveLength(1)
+  expect(screen.queryByText('Предыдущие сообщения')).toBeNull()
+})

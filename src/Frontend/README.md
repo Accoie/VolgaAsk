@@ -20,6 +20,10 @@ npm run dev
 > [!NOTE]
 > У Vite нет настроенного прокси для API. Для проверки входа, чата и работы с файлами используйте запущенный проект через `WEB_PORT`. После изменения клиента выполните из корня `docker compose up -d --build --no-deps web` при работающем Backend.
 
+## Проверка изменений
+
+В каталоге `src/Frontend` запустите `npm run typecheck` и `npm test`. Для проверки редактора DOCX в браузере выполните `npx playwright install chromium` один раз, затем `npm run test:browser`. Если Chrome уже установлен, можно вместо установки Chromium задать `$env:PLAYWRIGHT_CHANNEL = 'chrome'` в PowerShell. Браузерные тесты запускают Vite и подменяют ответы API.
+
 ## Карта интерфейса
 
 | Каталог | Что искать |

@@ -1,21 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, errorMessage, type Turn } from '../shared/api'
-
-const historyLimit = 40
-
-function readMessages(id: string, signal: AbortSignal, before?: number) {
-  const params = new URLSearchParams({ limit: String(historyLimit) })
-  if (before) params.set('before', String(before))
-  return api<Turn[]>(`chats/${id}/messages?${params}`, { signal })
-}
+import { fetchMessages, historyLimit } from './chatApi'
+import { errorMessage } from '../shared/http/errors'
+import { type Turn } from './chatTypes'
 
 function mergeHistory(current: Turn[], latest: Turn[]) {
   const first = latest[0]?.id
   if (!first) return latest
-  return [...current.filter(turn => turn.id !== undefined && turn.id < first), ...latest]
+  return [...current.filter((turn) => turn.id !== undefined && turn.id < first), ...latest]
 }
 
-export function useConversationScroll(turns: Turn[], pending: Turn | undefined) {
+export function useConversationScroll(turns: Turn[], pending: string | undefined) {
   const conversation = useRef<HTMLElement>(null)
   const previousHeight = useRef<number | null>(null)
   useEffect(() => {
@@ -32,51 +26,64 @@ export function useConversationScroll(turns: Turn[], pending: Turn | undefined) 
   return { conversation, preservePosition }
 }
 
+type HistoryPage = { turns: Turn[]; hasEarlier: boolean }
+type LoadAction = 'open' | 'earlier' | 'refresh'
+const emptyHistory: HistoryPage = { turns: [], hasEarlier: false }
+
+function applyPage(current: HistoryPage, rows: Turn[], action: LoadAction): HistoryPage {
+  const fullPage = rows.length === historyLimit
+  if (action === 'open') return { turns: rows, hasEarlier: fullPage }
+  if (action === 'earlier') return { turns: [...rows, ...current.turns], hasEarlier: fullPage }
+  const hasEarlier = current.turns.length >= historyLimit ? current.hasEarlier : fullPage
+  return { turns: mergeHistory(current.turns, rows), hasEarlier }
+}
+
 export function useChatHistory(onError: (message: string) => void) {
   const [id, setId] = useState('')
-  const [turns, setTurns] = useState<Turn[]>([])
-  const [loading, setLoading] = useState(false)
-  const [hasEarlier, setHasEarlier] = useState(false)
-  const [loadingEarlier, setLoadingEarlier] = useState(false)
+  const [page, setPage] = useState(emptyHistory)
+  const [loading, setLoading] = useState<LoadAction>()
   const selected = useRef('')
   const request = useRef<AbortController | null>(null)
   useEffect(() => () => request.current?.abort(), [])
-
   function select(chatId: string) {
     request.current?.abort()
     selected.current = chatId
     setId(chatId)
-    setTurns([])
-    setHasEarlier(false)
-    setLoadingEarlier(false)
-    setLoading(false)
+    setPage(emptyHistory)
+    setLoading(undefined)
   }
-
-  async function load(chatId: string, preservePosition?: () => void, replace = false) {
+  async function load(chatId: string, action: LoadAction, preservePosition?: () => void) {
     if (!chatId || selected.current !== chatId) return
-    const before = preservePosition ? turns[0]?.id : undefined
+    const before = action === 'earlier' ? page.turns[0]?.id : undefined
+    if (action === 'earlier' && !before) return
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
-    setLoadingEarlier(!!before)
-    setLoading(!before)
+    setLoading(action)
     try {
-      const rows = await readMessages(chatId, controller.signal, before)
+      const rows = await fetchMessages(chatId, controller.signal, before)
       if (controller.signal.aborted) return
-      if (replace || before || turns.length < historyLimit || chatId !== id) setHasEarlier(rows.length === historyLimit)
-      if (before && rows.length) preservePosition?.()
-      if (replace) setTurns(rows)
-      else if (before) setTurns(current => [...rows, ...current])
-      else setTurns(current => mergeHistory(current, rows))
+      if (rows.length) preservePosition?.()
+      setPage((current) => applyPage(current, rows, action))
     } catch (error) {
       if (!controller.signal.aborted) onError(errorMessage(error))
     } finally {
-      if (!controller.signal.aborted) {
-        setLoading(false)
-        setLoadingEarlier(false)
-      }
+      if (!controller.signal.aborted) setLoading(undefined)
     }
   }
-
-  return { id, selected, select, load, turns, loading, hasEarlier, loadingEarlier }
+  function openHistory(chatId: string) {
+    select(chatId)
+    return load(chatId, 'open')
+  }
+  return {
+    id,
+    selected,
+    select,
+    openHistory,
+    ...page,
+    refreshHistory: (chatId: string) => load(chatId, 'refresh'),
+    loadEarlierMessages: (preserve: () => void) => load(id, 'earlier', preserve),
+    loading: loading === 'open' || loading === 'refresh',
+    loadingEarlier: loading === 'earlier',
+  }
 }

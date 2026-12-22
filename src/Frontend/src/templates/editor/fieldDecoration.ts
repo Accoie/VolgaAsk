@@ -1,0 +1,45 @@
+import { fieldMarker } from '../fieldMarker'
+import { rowText } from './wordText'
+
+export function decorateFields(row: HTMLElement, labels: Map<string, string>) {
+  const doc = row.ownerDocument
+  const walker = doc.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+  const visible = rowText(row)
+  const nodes: { node: Node; start: number; end: number }[] = []
+  let offset = 0
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement?.closest('p') !== row) continue
+    const text = node.textContent || ''
+    const start = visible.indexOf(text, offset)
+    if (start < 0) continue
+    offset = start + text.length
+    nodes.push({ node, start, end: offset })
+  }
+  for (const match of Array.from(visible.matchAll(fieldMarker)).reverse()) {
+    const start = match.index
+    const end = start + match[0].length
+    const key = match[1]
+    if (!key) continue
+    const first = nodes.find((part) => part.start <= start && part.end > start)
+    const last = nodes.find((part) => part.start < end && part.end >= end)
+    if (!first || !last) continue
+    const range = doc.createRange()
+    range.setStart(first.node, start - first.start)
+    range.setEnd(last.node, end - last.start)
+    const chip = doc.createElement('span')
+    chip.className = 'word-component'
+    chip.contentEditable = 'false'
+    chip.dataset.marker = match[0]
+    chip.dataset.key = key
+    chip.title = 'Настроить поле'
+    chip.textContent = labels.get(key) || key
+    range.deleteContents()
+    range.insertNode(chip)
+  }
+}
+
+export function highlightField(body: HTMLElement, key: string) {
+  for (const chip of body.querySelectorAll<HTMLElement>('.word-component')) {
+    chip.classList.toggle('active', chip.dataset.key === key)
+  }
+}

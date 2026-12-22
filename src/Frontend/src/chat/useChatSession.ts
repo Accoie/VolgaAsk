@@ -1,34 +1,42 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, errorMessage, post, type Chat, type Turn } from '../shared/api'
-import { streamReply, type SendMessage } from './chatStream'
+import { createChat, deleteChat } from './chatApi'
+import { createObservable } from '../shared/observable'
+import { errorMessage } from '../shared/http/errors'
+import { type Chat } from './chatTypes'
+import { streamReply, type Progress } from './chatStream'
+import { messageInput, type SendMessage } from './chatCommands'
 import { useComposer } from './ChatComposer'
 import type { Example } from './ChatWelcome'
 import { useChatList } from './useChatList'
 import { useChatHistory } from './useChatHistory'
 
-type Reply = { turn: Turn; status: string }
+export type Reply = { question: string; progress: ReturnType<typeof createObservable<Progress>> }
 
 function useReplies() {
   const [streams, setStreams] = useState<Record<string, Reply>>({})
   const active = useRef(new Map<string, AbortController>())
   useEffect(() => {
     const requests = active.current
-    return () => { for (const controller of requests.values()) controller.abort() }
+    return () => {
+      for (const controller of requests.values()) controller.abort()
+    }
   }, [])
 
   function finish(id: string) {
     active.current.delete(id)
-    setStreams(current => {
+    setStreams((current) => {
       const next = { ...current }
       delete next[id]
       return next
     })
   }
 
-  function update(id: string, question: string, answer = '', status = '') {
-    setStreams(current => ({ ...current, [id]: { turn: { question, answer }, status } }))
+  function start(id: string, question: string) {
+    const progress = createObservable<Progress>({ answer: '', status: '' })
+    setStreams((current) => ({ ...current, [id]: { question, progress } }))
+    return progress.set
   }
-  return { active: active.current, streams, update, finish }
+  return { active: active.current, streams, start, finish }
 }
 
 export function useChatSession(example: Example | undefined, showChat: () => void) {
@@ -47,8 +55,7 @@ export function useChatSession(example: Example | undefined, showChat: () => voi
     setError('')
     showChat()
     composer.reset()
-    history.select(chatId)
-    void history.load(chatId, undefined, true)
+    void history.openHistory(chatId)
   }
 
   async function removeChat(chat: Chat) {
@@ -56,7 +63,7 @@ export function useChatSession(example: Example | undefined, showChat: () => voi
     setChanging(true)
     setError('')
     try {
-      await api(`chats/${chat.id}`, { method: 'DELETE' })
+      await deleteChat(chat.id)
       chatList.remove(chat.id)
       if (selected.current === chat.id) open('')
     } catch (error) {
@@ -68,8 +75,19 @@ export function useChatSession(example: Example | undefined, showChat: () => voi
   }
 
   const send = createMessageSender({ history, composer, replies, chatList, setChanging, setError, busy })
-  return { history, composer, chatList, loading, busy, pending, error, send, open, removeChat,
-    streaming: (chatId: string) => !!replies.streams[chatId] }
+  return {
+    history,
+    composer,
+    chatList,
+    loading,
+    busy,
+    pending,
+    error,
+    send,
+    open,
+    removeChat,
+    streaming: (chatId: string) => !!replies.streams[chatId],
+  }
 }
 
 type SendContext = {
@@ -86,7 +104,7 @@ async function startChat({ history, replies, chatList, setChanging }: SendContex
   setChanging(true)
   replies.active.set('', controller)
   try {
-    const chat = await api<Chat>('chats', { ...post(), signal: controller.signal })
+    const chat = await createChat(controller.signal)
     chatList.promote(chat)
     history.select(chat.id)
     return chat.id
@@ -98,32 +116,36 @@ async function startChat({ history, replies, chatList, setChanging }: SendContex
 
 function createMessageSender(context: SendContext): SendMessage {
   const { busy, history, composer, replies, chatList, setError } = context
-  return async (question, choice, mode = composer.mode, selectedTemplateId) => {
+  return async (command) => {
+    const input = messageInput(command)
+    const { question } = input
     let chatId = history.id
     if (!question || busy || replies.active.has(chatId)) return
     const controller = new AbortController()
     setError('')
-    if (!choice) composer.setDraft('')
+    if (command.kind === 'message') composer.draft.set('')
     try {
       if (!chatId) chatId = await startChat(context, controller)
       if (controller.signal.aborted) return
       replies.active.set(chatId, controller)
-      replies.update(chatId, question)
-      const input = choice ? { question, mode: 'auto' as const, choice } : { question, mode, selectedTemplateId, reviseFile: composer.revision?.fileId }
-      const updated = await streamReply(chatId, input, controller.signal, ({ answer, status }) => {
-        replies.update(chatId, question, answer, status)
-      })
+      const onProgress = replies.start(chatId, question)
+      const expectedTurnId = history.turns.at(-1)?.id
+      const updated = await streamReply(chatId, { ...input, expectedTurnId }, controller.signal, onProgress)
       chatList.promote(updated)
       if (history.selected.current !== chatId) return
-      await history.load(chatId)
+      await history.refreshHistory(chatId)
       if (history.selected.current === chatId) {
         composer.setRevision(null)
         composer.setMode('auto')
       }
     } catch (error) {
       if (controller.signal.aborted || history.selected.current !== chatId) return
-      if (choice || mode === 'confirm' || mode === 'select') await history.load(chatId)
-      else composer.setDraft(question)
+      if (command.kind === 'message' && !composer.draft.get()) composer.draft.set(command.text)
+      if (composer.revision) {
+        composer.setRevision(null)
+        composer.setMode('auto')
+      }
+      if (chatId) await history.refreshHistory(chatId)
       if (history.selected.current === chatId) setError(errorMessage(error))
     } finally {
       replies.finish(chatId)

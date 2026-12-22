@@ -14,11 +14,21 @@ export function SettingsButton({ children }: { children: ReactNode }) {
     menu.style.setProperty('--button-top', bounds.top + 'px')
   }
 
-  return <>
-    <button type="button" className="settings-button" aria-label="Настройки" title="Настройки"
-      popoverTarget={popoverId} onClick={event => positionMenu(event.currentTarget)}><Icon name="settings" /></button>
-    <section ref={popover} className="settings-popover" id={popoverId} popover="auto" aria-label="Настройки">
-      {children}
-    </section>
-  </>
+  return (
+    <>
+      <button
+        type="button"
+        className="settings-button"
+        aria-label="Настройки"
+        title="Настройки"
+        popoverTarget={popoverId}
+        onClick={(event) => positionMenu(event.currentTarget)}
+      >
+        <Icon name="settings" />
+      </button>
+      <section ref={popover} className="settings-popover" id={popoverId} popover="auto" aria-label="Настройки">
+        {children}
+      </section>
+    </>
+  )
 }

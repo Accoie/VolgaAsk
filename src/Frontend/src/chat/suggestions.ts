@@ -1,10 +1,17 @@
 export type Example = { mode: 'document' | 'question'; text: string }
 export type SuggestionTopics = { templates: string[]; documents: string[] }
 
-export const intentActions = [
-  { mode: 'document', label: 'Оформить документ' },
-  { mode: 'question', label: 'Получить справочный ответ' },
-] as const
+const intentLabels = {
+  document: 'Оформить документ',
+  question: 'Получить справочный ответ',
+}
+export const intentActions = (Object.keys(intentLabels) as Example['mode'][]).map((mode) => ({
+  mode,
+  label: intentLabels[mode],
+}))
+export function intentLabel(mode: Example['mode']) {
+  return intentLabels[mode]
+}
 
 export function buildSuggestions({ templates, documents }: SuggestionTopics): Example[] {
   const examples: Example[] = []
