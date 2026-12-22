@@ -7,6 +7,7 @@ import pytest
 
 from evaluate_rag import evaluate_generation, evaluate_retrieval, summarize
 from database.models import Chunk
+from database.search import Source
 from processing.generator import Generator
 from processing.retriever import Retriever
 from search_fixture import AMENDMENT, DATASET, STATUTE, FixtureSearch, build_retriever, load_gold
@@ -41,7 +42,7 @@ def test_passages_embeds_question_once_when_searching_amendments():
     amendment = Chunk(id=2, document_id=AMENDMENT, text="Поправка")
     store.nearest.side_effect = [[statute], [amendment], []]
     store.amendments.return_value = {STATUTE: [AMENDMENT]}
-    store.sources.return_value = {}
+    store.sources.return_value = {key: Source(key, "v1", key) for key in (STATUTE, AMENDMENT)}
     store.recent_excerpts.return_value = []
     with patch("processing.retriever.load_cross_encoder") as load_encoder:
         load_encoder.return_value.predict.return_value = [1.0]
@@ -86,3 +87,17 @@ def test_generation_evaluation_uses_both_contexts():
     summary = summarize([result], with_generation=True)
     assert summary["retrieved"]["answer_accuracy"] == 1
     assert summary["oracle"]["faithfulness"] == 1
+
+
+def test_context_excludes_deleted_documents_in_both_ranked_and_recent_results():
+    store = Mock()
+    obsolete = Chunk(id=1, document_id="removed", text="Устаревший текст")
+    current = Chunk(id=2, document_id="current", text="Актуальный текст")
+    store.recent_excerpts.return_value = [Chunk(id=3, document_id="removed", text="Устаревшая выдержка")]
+    store.sources.return_value = {"current": Source("Положение", "v2", "Положение")}
+    with patch("processing.retriever.load_cross_encoder"):
+        retriever = Retriever(store, "test")
+
+    contexts = retriever.format_contexts([obsolete, current], question="Условия", excerpt_limit=1)
+
+    assert contexts == ["Положение\nАктуальный текст"]

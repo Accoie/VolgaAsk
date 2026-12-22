@@ -22,6 +22,8 @@ docker compose up -d rabbitmq document-indexer
 docker compose logs --tail 80 kb-init document-indexer
 ```
 
+При временном сбое обработчик делает до трёх попыток. Некорректные команды и необработанные задания попадают в очередь `document_processing_failed`. Если БД недоступна при записи статуса, сверяйте эту очередь с журналом обработчика.
+
 Если обработка остановилась на `queued`, проверьте доступность RabbitMQ и успешное завершение `kb-init`. Для ошибок OCR проверьте файлы языков `rus`, `eng` и `osd` в каталоге Tesseract.
 
 ## Проверка

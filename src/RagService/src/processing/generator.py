@@ -4,7 +4,7 @@ from typing import AsyncGenerator
 from pathlib import Path
 from llm.volgatech import VolgatechProvider
 
-from .instructions import DIALOGUE_RULES
+from .instructions import DIALOGUE_RULES, PLAIN_LANGUAGE
 
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
@@ -31,7 +31,7 @@ class Generator:
         else:
             instruction = self.system_prompt_template
         return [
-            {"role": "system", "content": f"{instruction}\nСегодня {date.today().isoformat()}."},
+            {"role": "system", "content": f"{instruction}\n{PLAIN_LANGUAGE}\nСегодня {date.today().isoformat()}."},
             {"role": "user", "content": f"{conversation}КОНТЕКСТ ИЗ ДОКУМЕНТОВ:\n{context}\n\nТЕКУЩИЙ ВОПРОС:\n{question}"},
         ]
 

@@ -16,7 +16,6 @@ QUESTION_WORD = re.compile(r"[^\W_]+")
 RUSSIAN_SEARCH_CONFIG = literal_column("'russian'", type_=REGCONFIG())
 EXCERPT_OPTIONS = 'MaxFragments=2, MaxWords=24, MinWords=12, StartSel=" ", StopSel=" "'
 READY_DOCUMENT_STATUS = "ready"
-DELETING_DOCUMENT_STATUS = "deleting"
 
 
 @dataclass(frozen=True)
@@ -63,8 +62,10 @@ class PostgresSearch:
         statement = (
             select(KnowledgeDocument, amended_title_list)
             .outerjoin(DocumentAmendment, DocumentAmendment.document_id == KnowledgeDocument.id)
-            .outerjoin(amended_document, amended_document.id == DocumentAmendment.target_document_id)
-            .where(cast(KnowledgeDocument.id, String).in_(document_ids))
+            .outerjoin(amended_document, (amended_document.id == DocumentAmendment.target_document_id)
+                       & (amended_document.status == READY_DOCUMENT_STATUS))
+            .where(KnowledgeDocument.status == READY_DOCUMENT_STATUS,
+                   cast(KnowledgeDocument.id, String).in_(document_ids))
             .group_by(KnowledgeDocument.id)
         )
         with Session(self.engine) as session:
@@ -131,9 +132,8 @@ def select_recent_excerpts(words: list[str], limit: int) -> Select:
 
 
 def chunk_is_visible():
-    """Скрывает документы с запросом на удаление, включая ещё не очищенные чанки."""
-    deleting_document = exists().where(
+    """В поиске участвуют только фрагменты опубликованных документов."""
+    return exists().where(
         cast(KnowledgeDocument.id, String) == Chunk.document_id,
-        KnowledgeDocument.status == DELETING_DOCUMENT_STATUS,
+        KnowledgeDocument.status == READY_DOCUMENT_STATUS,
     )
-    return ~deleting_document

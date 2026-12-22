@@ -23,6 +23,7 @@ class DocumentError(StrEnum):
     CHECKER_TIMEOUT = "checker_timeout"
     CHECKER_UNAVAILABLE = "checker_unavailable"
     INDEX_FAILED = "index_failed"
+    DELETE_FAILED = "delete_failed"
 
 
 class DocumentFailure(Exception):
@@ -31,6 +32,10 @@ class DocumentFailure(Exception):
     def __init__(self, code: DocumentError) -> None:
         super().__init__(code)
         self.code = code
+
+    @property
+    def retryable(self) -> bool:
+        return self.code in {DocumentError.CHECKER_TIMEOUT, DocumentError.CHECKER_UNAVAILABLE}
 
 
 def process_pdf(path: Path) -> tuple[list[dict], bool]:

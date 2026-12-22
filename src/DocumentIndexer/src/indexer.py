@@ -24,11 +24,13 @@ class DocumentIndexer:
             path = resolve_pdf_path(document_id, file_path)
             chunks, ocr_applied = process_pdf(path)
         except DocumentFailure as error:
-            self._mark_failed(document_id, error.code)
+            if error.retryable:
+                raise
+            self.mark_failed(document_id, error.code)
             return
-        except Exception:
-            logger.exception("Не удалось обработать PDF документа %s", document_id)
-            self._mark_failed(document_id, DocumentError.INDEX_FAILED)
+        except ValueError:
+            logger.exception("Некорректные данные PDF документа %s", document_id)
+            self.mark_failed(document_id, DocumentError.INDEX_FAILED)
             return
 
         self._save_index(document_id, chunks, ocr_applied)
@@ -85,10 +87,12 @@ class DocumentIndexer:
             for chunk in chunks
         ])
 
-    def _mark_failed(self, document_id: UUID, error_code: DocumentError) -> None:
+    def mark_failed(self, document_id: UUID, error_code: DocumentError) -> None:
+        """Поздняя ошибка не должна менять уже опубликованный или удаляемый документ."""
+        expected = {"deleting"} if error_code == DocumentError.DELETE_FAILED else INDEXABLE_STATUSES
         with self.sessions.begin() as db:
             document = db.get(Document, document_id, with_for_update=True)
-            if document is None or document.status not in INDEXABLE_STATUSES:
+            if document is None or document.status not in expected:
                 return
             document.status = "failed"
             document.error_code = error_code.value

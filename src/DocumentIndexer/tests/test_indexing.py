@@ -136,7 +136,7 @@ def test_indexing_cannot_restore_document_marked_for_deletion_during_processing(
 def test_pipeline_error_is_persisted_and_duplicate_delivery_does_not_retry_it(indexer, monkeypatch):
     # Arrange
     document_id, file_path = register_pdf(indexer)
-    pipeline = Mock(side_effect=DocumentFailure(DocumentError.CHECKER_UNAVAILABLE))
+    pipeline = Mock(side_effect=DocumentFailure(DocumentError.UNREADABLE_TEXT))
     monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
 
     # Act
@@ -147,7 +147,7 @@ def test_pipeline_error_is_persisted_and_duplicate_delivery_does_not_retry_it(in
     pipeline.assert_called_once_with(original_path(document_id))
     with indexer.sessions() as session:
         document = session.get(Document, document_id)
-        assert (document.status, document.error_code) == ("failed", "checker_unavailable")
+        assert (document.status, document.error_code) == ("failed", "unreadable_text")
     assert original_path(document_id).read_bytes() == PDF
 
 
@@ -178,3 +178,27 @@ def register_pdf(indexer: indexer_module.DocumentIndexer) -> tuple[UUID, str]:
 
 def fixture_chunk():
     return {"text": "Сведения о документе", "chunk_index": 0, "headings": [], "embedding": [1.0] * 768}
+
+
+def test_temporary_checker_failure_can_recover_before_final_attempt(indexer, monkeypatch):
+    document_id, file_path = register_pdf(indexer)
+    pipeline = Mock(side_effect=[DocumentFailure(DocumentError.CHECKER_TIMEOUT), ([fixture_chunk()], False)])
+    monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
+
+    with pytest.raises(DocumentFailure):
+        indexer.index_document(document_id, file_path)
+    indexer.index_document(document_id, file_path)
+    indexer.mark_failed(document_id, DocumentError.INDEX_FAILED)
+
+    with indexer.sessions() as session:
+        assert session.get(Document, document_id).status == "ready"
+        assert session.scalar(select(Chunk.id)) is not None
+
+
+def test_permanent_storage_failure_marks_unfinished_document_as_failed(indexer):
+    document_id, _ = register_pdf(indexer)
+    indexer.mark_failed(document_id, DocumentError.INDEX_FAILED)
+    with indexer.sessions() as session:
+        document = session.get(Document, document_id)
+        assert (document.status, document.error_code) == ("failed", "index_failed")
+    assert original_path(document_id).is_file()

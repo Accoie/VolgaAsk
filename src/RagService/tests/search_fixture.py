@@ -48,7 +48,7 @@ class FixtureSearch:
 
     def sources(self, ids):
         label = "Приказ № 528 от 2022-06-02. Изменяет устав ПГТУ."
-        return {AMENDMENT: Source("Приказ № 528", "fixture", label)} if AMENDMENT in ids else {}
+        return {key: Source(key, "fixture", label if key == AMENDMENT else key) for key in ids}
 
     def recent_excerpts(self, question, found, limit):
         return []

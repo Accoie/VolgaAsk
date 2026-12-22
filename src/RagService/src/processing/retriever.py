@@ -77,9 +77,12 @@ class Retriever:
         passages = []
         for chunk in chunks:
             source = sources.get(chunk.document_id)
-            text = f"{source.label}\n{chunk.text}" if source else self._dated(chunk.text, chunk.document_date)
+            if source is None:
+                # После ранжирования документ уже могли снять с публикации.
+                continue
+            text = f"{source.label}\n{chunk.text}"
             passages.append(Passage(text, chunk.document_id, chunk.id, chunk.page_numbers or [],
-                                    source.title if source else "", source.version if source else None))
+                                    source.title, source.version))
         return passages
 
     def _linked_chunks(
@@ -118,11 +121,6 @@ class Retriever:
             previous = ranked.get(candidate.id)
             if previous is None or score > previous[0]:
                 ranked[candidate.id] = (score, candidate)
-
-    @staticmethod
-    def _dated(passage: str, date: str | None) -> str:
-        """Указывает дату источника для проверки актуальности."""
-        return f"Документ от {date}\n{passage}" if date else passage
 
     def _rerank(self, candidates: list[Chunk], question: str) -> list[Chunk]:
         pairs = [(question, chunk.text) for chunk in candidates]
