@@ -4,6 +4,8 @@ using System.Text.Json;
 
 using Microsoft.EntityFrameworkCore;
 
+using VolgaAsk.Domain.ValueObjects;
+
 namespace VolgaAsk.Infrastructure.Persistence.Profiles;
 
 internal static class ProfileFieldProjection
@@ -26,7 +28,7 @@ internal static class ProfileFieldProjection
             return [];
         }
 
-        NewArrayExpression values = Expression.NewArrayInit(typeof(object), selected.Select(key => Box(fields[key])));
+        NewArrayExpression values = Expression.NewArrayInit(typeof(object), selected.Select(key => ConvertToObject(fields[key])));
         Expression<Func<T, object?[]>> projection = Expression.Lambda<Func<T, object?[]>>(values, row);
         object?[] selectedValues = await rows.Select(projection).SingleAsync(cancellationToken);
         Dictionary<string, FieldValue> result = [];
@@ -34,14 +36,14 @@ internal static class ProfileFieldProjection
         {
             if (selectedValues[index] is { } value)
             {
-                result.Add(selected[index], ToField(value));
+                result.Add(selected[index], ConvertToFieldValue(value));
             }
         }
 
         return result;
     }
 
-    private static FieldValue ToField(object value)
+    private static FieldValue ConvertToFieldValue(object value)
     {
         return value switch
         {
@@ -75,7 +77,7 @@ internal static class ProfileFieldProjection
         return fields;
     }
 
-    private static Expression Box(Expression field)
+    private static Expression ConvertToObject(Expression field)
     {
         // LEFT JOIN может вернуть NULL даже для обязательных полей учебной группы.
         if (field.Type.IsValueType && Nullable.GetUnderlyingType(field.Type) == null)

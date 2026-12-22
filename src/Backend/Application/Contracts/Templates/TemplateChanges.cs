@@ -1,8 +1,7 @@
 using System.ComponentModel.DataAnnotations;
-
 using System.Text.Json.Serialization;
 
-namespace VolgaAsk;
+namespace VolgaAsk.Application.Contracts.Templates;
 
 public sealed record TemplateChanges(
     [Required, MaxLength(500)] string Title,

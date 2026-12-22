@@ -1,7 +1,7 @@
-namespace VolgaAsk;
+namespace VolgaAsk.Application.Contracts.Accounts;
 
 public sealed record AccountPage(
-    IReadOnlyList<AccountInfo> Items,
+    IReadOnlyList<AccountSummary> Items,
     int Total,
     int Page,
     int PageCount,

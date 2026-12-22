@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using VolgaAsk.Domain.Enums;
+
 namespace VolgaAsk.Infrastructure.Serialization;
 
 /// <summary>Читает прежнее обозначение сводки в сохранённых сессиях генератора.</summary>

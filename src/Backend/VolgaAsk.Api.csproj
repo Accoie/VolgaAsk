@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
-  <PropertyGroup>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Domain/**;Application/**;Infrastructure/**;Tests/**</DefaultItemExcludes>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="Infrastructure/VolgaAsk.Infrastructure.csproj" />
-    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
-  </ItemGroup>
-</Project>

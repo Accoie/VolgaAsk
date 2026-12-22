@@ -1,6 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using VolgaAsk.Domain.Enums;
+using VolgaAsk.Domain.ValueObjects.Documents;
+
 namespace VolgaAsk.Infrastructure.Serialization;
 
 /// <summary>Сохраняет неизвестные поля генератора при чтении и повторной отправке формы.</summary>

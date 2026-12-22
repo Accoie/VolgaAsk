@@ -1,4 +1,4 @@
-namespace VolgaAsk;
+namespace VolgaAsk.Application.Contracts.Recognition;
 
 public sealed record RecognitionDetails(
     Guid Id,

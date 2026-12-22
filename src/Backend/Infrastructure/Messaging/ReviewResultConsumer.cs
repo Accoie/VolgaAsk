@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
+using VolgaAsk.Domain.Enums;
 using VolgaAsk.Infrastructure.Persistence;
 
 namespace VolgaAsk.Infrastructure.Messaging;
@@ -17,7 +18,7 @@ public sealed class ReviewResultConsumer(
 {
     private const string QueueName = "document_review_results";
     private const int DeliveryTimeoutMilliseconds = 30 * 60 * 1000;
-    private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan s_reconnectDelay = TimeSpan.FromSeconds(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -25,32 +26,32 @@ public sealed class ReviewResultConsumer(
         {
             try
             {
-                await ConsumeAsync(stoppingToken);
+                await ConsumeReviewResultsAsync(stoppingToken);
             }
             catch (Exception error) when (!stoppingToken.IsCancellationRequested)
             {
                 logger.LogWarning(error, "Соединение с очередью результатов проверки прервано");
             }
 
-            await Task.Delay(ReconnectDelay, stoppingToken);
+            await Task.Delay(s_reconnectDelay, stoppingToken);
         }
     }
 
-    private async Task ConsumeAsync(CancellationToken cancellationToken)
+    private async Task ConsumeReviewResultsAsync(CancellationToken cancellationToken)
     {
         using CancellationTokenSource deliveryLifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await using IConnection connection = await broker.CreateConnectionAsync(cancellationToken);
         await using IChannel channel = await connection.CreateChannelAsync(cancellationToken: cancellationToken);
         TaskCompletionSource disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        channel.ChannelShutdownAsync += (_, _) => EndConsumption();
-        await PrepareQueueAsync(channel, cancellationToken);
+        channel.ChannelShutdownAsync += (_, _) => StopConsumingResults();
+        await PrepareReviewResultQueueAsync(channel, cancellationToken);
         AsyncEventingBasicConsumer consumer = new AsyncEventingBasicConsumer(channel);
-        consumer.UnregisteredAsync += (_, _) => EndConsumption();
-        consumer.ReceivedAsync += (_, delivery) => ReceiveAsync(channel, delivery, deliveryLifetime.Token, EndConsumption);
+        consumer.UnregisteredAsync += (_, _) => StopConsumingResults();
+        consumer.ReceivedAsync += (_, delivery) => ReceiveReviewResultAsync(channel, delivery, deliveryLifetime.Token, StopConsumingResults);
         await channel.BasicConsumeAsync(QueueName, autoAck: false, consumer, cancellationToken);
         await disconnected.Task.WaitAsync(cancellationToken);
 
-        Task EndConsumption()
+        Task StopConsumingResults()
         {
             deliveryLifetime.Cancel();
             disconnected.TrySetResult();
@@ -58,7 +59,7 @@ public sealed class ReviewResultConsumer(
         }
     }
 
-    private static async Task PrepareQueueAsync(IChannel channel, CancellationToken cancellationToken)
+    private static async Task PrepareReviewResultQueueAsync(IChannel channel, CancellationToken cancellationToken)
     {
         await channel.QueueDeclareAsync(
             QueueName,
@@ -74,7 +75,7 @@ public sealed class ReviewResultConsumer(
         await channel.BasicQosAsync(prefetchSize: 0, prefetchCount: 1, global: false, cancellationToken);
     }
 
-    private async Task ReceiveAsync(IChannel channel, BasicDeliverEventArgs delivery, CancellationToken cancellationToken, Func<Task> disconnect)
+    private async Task ReceiveReviewResultAsync(IChannel channel, BasicDeliverEventArgs delivery, CancellationToken cancellationToken, Func<Task> disconnect)
     {
         try
         {

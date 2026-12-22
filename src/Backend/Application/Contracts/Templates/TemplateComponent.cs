@@ -1,8 +1,7 @@
 using System.ComponentModel.DataAnnotations;
-
 using System.Text.Json.Serialization;
 
-namespace VolgaAsk;
+namespace VolgaAsk.Application.Contracts.Templates;
 
 public sealed record TemplateComponent(
     [Required, MaxLength(160)] string Label,

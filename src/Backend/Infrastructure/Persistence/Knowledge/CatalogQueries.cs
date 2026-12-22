@@ -1,3 +1,5 @@
+using VolgaAsk.Domain.ValueObjects.Knowledge;
+
 namespace VolgaAsk.Infrastructure.Persistence.Knowledge;
 
 internal static class CatalogQueries

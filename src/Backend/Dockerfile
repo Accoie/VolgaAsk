@@ -1,12 +1,13 @@
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /code
-COPY Directory.Build.props *.csproj ./
+COPY Directory.Build.props ./
+COPY Api/*.csproj Api/
 COPY Domain/*.csproj Domain/
 COPY Application/*.csproj Application/
 COPY Infrastructure/*.csproj Infrastructure/
-RUN dotnet restore
+RUN dotnet restore Api/VolgaAsk.Api.csproj
 COPY . .
-RUN dotnet publish -c Release --no-restore -o /out
+RUN dotnet publish Api/VolgaAsk.Api.csproj -c Release --no-restore -o /out
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0
 WORKDIR /app

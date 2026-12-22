@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
+using VolgaAsk.Domain.Entities;
+using VolgaAsk.Domain.ValueObjects.Chats;
 using VolgaAsk.Infrastructure.Persistence.Outbox;
 using VolgaAsk.Infrastructure.Persistence.Recognition;
 using VolgaAsk.Infrastructure.Persistence.University;
@@ -9,7 +11,7 @@ using VolgaAsk.Infrastructure.Serialization;
 namespace VolgaAsk.Infrastructure.Persistence;
 
 /// <summary>Конфигурация таблиц приложения.</summary>
-public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IConfiguration config) : DbContext(options)
+public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IConfiguration configuration) : DbContext(options)
 {
     public DbSet<Account> Accounts => Set<Account>();
 
@@ -21,33 +23,33 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 
     public DbSet<RecognizedDocument> RecognizedDocuments => Set<RecognizedDocument>();
 
-    internal string ActiveStudentStatus { get; } = config["University:ActiveStatus"] ?? throw new InvalidOperationException("Set University:ActiveStatus.");
+    internal string ActiveStudentStatus { get; } = configuration["University:ActiveStatus"] ?? throw new InvalidOperationException("Set University:ActiveStatus.");
 
     protected override void OnModelCreating(ModelBuilder model)
     {
         PostgresTransactionLock.Configure(model);
         UniversityModelConfiguration.Configure(model);
-        model.Entity<Account>().HasIndex(x => x.Login).IsUnique();
-        model.Entity<Account>().Property(x => x.Type).HasColumnName("RoleId").HasConversion<short>();
+        model.Entity<Account>().HasIndex(account => account.Login).IsUnique();
+        model.Entity<Account>().Property(account => account.Type).HasColumnName("RoleId").HasConversion<short>();
         ConfigureChat(model);
         ConfigureRecognition(model);
-        RecognitionRepository.Configure(model);
+        RecognitionReadRepository.ConfigureSearchFunctions(model);
         ConfigureReviewQueue(model);
     }
 
     private static void ConfigureChat(ModelBuilder model)
     {
-        model.Entity<Chat>().HasOne<Account>().WithMany().HasForeignKey(x => x.OwnerId);
-        model.Entity<Chat>().HasMany(x => x.Turns).WithOne().HasForeignKey(x => x.ChatId);
-        model.Entity<Chat>().HasIndex(x => new { x.OwnerId, x.UpdatedAt });
-        model.Entity<Chat>().Property(x => x.ProcessingToken).IsConcurrencyToken();
-        model.Entity<Chat>().Property(x => x.Draft).HasConversion(
+        model.Entity<Chat>().HasOne<Account>().WithMany().HasForeignKey(chat => chat.OwnerId);
+        model.Entity<Chat>().HasMany(chat => chat.Turns).WithOne().HasForeignKey(turn => turn.ChatId);
+        model.Entity<Chat>().HasIndex(chat => new { chat.OwnerId, chat.UpdatedAt });
+        model.Entity<Chat>().Property(chat => chat.ProcessingToken).IsConcurrencyToken();
+        model.Entity<Chat>().Property(chat => chat.Draft).HasConversion(
             draft => draft == null ? null : ChatStateSerializer.SerializeDraft(draft),
             saved => saved == null ? null : ChatStateSerializer.DeserializeDraft(saved));
-        model.Entity<Turn>().Property(x => x.Revision).HasConversion(
+        model.Entity<Turn>().Property(turn => turn.Revision).HasConversion(
             revision => revision == null ? null : ChatStateSerializer.SerializeRevision(revision),
             saved => saved == null ? null : ChatStateSerializer.DeserializeRevision(saved));
-        model.Entity<Turn>().Property(x => x.Sources).HasColumnType("jsonb").HasConversion(
+        model.Entity<Turn>().Property(turn => turn.Sources).HasColumnType("jsonb").HasConversion(
             sources => sources == null ? null : ChatStateSerializer.SerializeSources(sources),
             saved => saved == null ? null : ChatStateSerializer.DeserializeSources(saved),
             new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<AnswerSource[]>(
@@ -58,11 +60,11 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 
     private static void ConfigureRecognition(ModelBuilder model)
     {
-        model.Entity<RecognizedDocument>().Property(x => x.Values).HasColumnType("jsonb");
+        model.Entity<RecognizedDocument>().Property(document => document.Values).HasColumnType("jsonb");
         model.Entity<OriginalFile>().ToTable("ApplicationSources");
-        model.Entity<RecognizedDocument>().HasOne(x => x.Source).WithOne()
-            .HasForeignKey<OriginalFile>(x => x.Id).OnDelete(DeleteBehavior.Cascade);
-        model.Entity<RecognizedDocument>().HasOne<Account>().WithMany().HasForeignKey(x => x.CreatedBy)
+        model.Entity<RecognizedDocument>().HasOne(document => document.Source).WithOne()
+            .HasForeignKey<OriginalFile>(file => file.Id).OnDelete(DeleteBehavior.Cascade);
+        model.Entity<RecognizedDocument>().HasOne<Account>().WithMany().HasForeignKey(document => document.CreatedBy)
             .OnDelete(DeleteBehavior.Restrict);
     }
 

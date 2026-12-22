@@ -1,3 +1,5 @@
-namespace VolgaAsk;
+using VolgaAsk.Domain.ValueObjects.Chats;
 
-public record ChatRoute(ChatDraft Draft, string? Answer = null, QuestionPlan? Question = null, DocumentStep? Document = null);
+namespace VolgaAsk.Application.Contracts.Chat;
+
+public record ChatRoute(ChatDraft Draft, string? Answer = null, QuestionAnswerPlan? Question = null, DocumentGenerationStep? Document = null);

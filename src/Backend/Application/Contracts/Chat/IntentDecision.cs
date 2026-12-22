@@ -1,4 +1,6 @@
-namespace VolgaAsk;
+using VolgaAsk.Domain.Enums;
+
+namespace VolgaAsk.Application.Contracts.Chat;
 
 public record IntentDecision(
     IntentAction Action,

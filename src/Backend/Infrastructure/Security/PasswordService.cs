@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Identity;
 
+using VolgaAsk.Domain.Entities;
+using VolgaAsk.Domain.Services;
+
 namespace VolgaAsk.Infrastructure.Security;
 
 public sealed class PasswordService(PasswordHasher<Account> hasher) : IPasswordService
@@ -9,12 +12,12 @@ public sealed class PasswordService(PasswordHasher<Account> hasher) : IPasswordS
         return hasher.HashPassword(account, password);
     }
 
-    public bool Verify(Account account, string password)
+    public bool VerifyPassword(Account account, string password)
     {
         PasswordVerificationResult result = hasher.VerifyHashedPassword(account, account.PasswordHash, password);
         if (result == PasswordVerificationResult.SuccessRehashNeeded)
         {
-            account.Rehash(password, this);
+            account.UpdatePasswordHash(password, this);
         }
 
         return result != PasswordVerificationResult.Failed;

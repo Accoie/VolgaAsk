@@ -3,83 +3,53 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 using Npgsql;
 
+using VolgaAsk.Application.Ports.Knowledge;
+using VolgaAsk.Domain.Repositories;
+using VolgaAsk.Domain.ValueObjects.Knowledge;
 using VolgaAsk.Infrastructure.Persistence.Outbox;
 using VolgaAsk.Infrastructure.Storage;
 
 namespace VolgaAsk.Infrastructure.Persistence.Knowledge;
 
-public sealed class KnowledgeRepository(KnowledgeDbContext db, PdfFileStorage files, ILogger<KnowledgeRepository> logger) : IKnowledgeRepository
+public sealed class KnowledgeRepository(KnowledgeDbContext db, IPdfFileStorage pdfStorage) : IKnowledgeRepository
 {
-    public async Task<int> DeleteAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<int> EnqueueDeletionAsync(Guid documentId, CancellationToken cancellationToken)
     {
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        int changed = await db.Documents.Where(row => row.Id == id && row.Status != KnowledgeDocument.Deleting)
+        int markedDocumentCount = await db.Documents.Where(row => row.Id == documentId && row.Status != KnowledgeDocument.Deleting)
             .ExecuteUpdateAsync(
                 update => update.SetProperty(row => row.Status, KnowledgeDocument.Deleting)
                     .SetProperty(row => row.Checksum, row => row.Status == KnowledgeDocument.Failed ? row.Id.ToString() : row.Checksum),
                 cancellationToken);
-        if (changed > 0)
+        if (markedDocumentCount > 0)
         {
-            await EnqueueAsync(id, IndexingOutboxMessage.DeleteDocument, cancellationToken);
+            await SaveWithOutboxMessageAsync(documentId, IndexingOutboxMessage.DeleteDocument, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
 
-        return changed;
+        return markedDocumentCount;
     }
 
-    public async Task<bool> RegisterAsync(PdfRegistration pdf, CancellationToken cancellationToken)
+    public async Task<bool> TryRegisterAndEnqueueIndexingAsync(
+        KnowledgeDocumentRegistration pdf,
+        CancellationToken cancellationToken)
     {
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await PostgresTransactionLock.AcquireAsync(db, pdf.Id, cancellationToken);
-        if (!File.Exists(files.GetOriginalPath(pdf.Id)))
+        await PostgresTransactionLock.AcquireTransactionLockAsync(db, pdf.Id, cancellationToken);
+        if (pdfStorage.FindFilePath(pdf.Id) is null)
         {
             throw new FileNotFoundException("Сохранённый PDF недоступен для регистрации.");
         }
 
-        if (!await IsCatalogEntryAvailableAsync(pdf.Catalog, cancellationToken) || !await LinkTargetsAsync(pdf, cancellationToken))
+        if (!await IsCatalogEntryAvailableAsync(pdf.Catalog, cancellationToken) || !await TryLinkAmendmentTargetsAsync(pdf, cancellationToken))
         {
             return false;
         }
 
-        return await InsertAsync(pdf, transaction, cancellationToken);
+        return await TryInsertAndEnqueueIndexingAsync(pdf, transaction, cancellationToken);
     }
 
-    public async Task CleanupFailedRegistrationAsync(Guid id)
-    {
-        try
-        {
-            await RemoveUnregisteredFileAsync(id, CancellationToken.None);
-        }
-        catch (Exception error)
-        {
-            logger.LogWarning(error, "Проверка оставшегося PDF {DocumentId} отложена", id);
-        }
-    }
-
-    internal async Task RemoveUnregisteredFilesAsync(Guid[] candidates, CancellationToken cancellationToken)
-    {
-        List<Guid> registered = await db.Documents.Where(row => candidates.Contains(row.Id))
-            .Select(row => row.Id).ToListAsync(cancellationToken);
-        foreach (Guid id in candidates.Except(registered))
-        {
-            // Повторная проверка под блокировкой защищает параллельную регистрацию.
-            await RemoveUnregisteredFileAsync(id, cancellationToken);
-        }
-    }
-
-    private async Task RemoveUnregisteredFileAsync(Guid id, CancellationToken cancellationToken)
-    {
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await PostgresTransactionLock.AcquireAsync(db, id, cancellationToken);
-        if (!await db.Documents.AnyAsync(row => row.Id == id, cancellationToken))
-        {
-            files.Delete(id);
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-    }
-
-    private static KnowledgeDocument CreateKnowledgeDocument(PdfRegistration pdf)
+    private static KnowledgeDocument CreateKnowledgeDocument(KnowledgeDocumentRegistration pdf)
     {
         return new KnowledgeDocument
         {
@@ -96,12 +66,15 @@ public sealed class KnowledgeRepository(KnowledgeDbContext db, PdfFileStorage fi
         };
     }
 
-    private async Task<bool> InsertAsync(PdfRegistration pdf, IDbContextTransaction transaction, CancellationToken cancellationToken)
+    private async Task<bool> TryInsertAndEnqueueIndexingAsync(
+        KnowledgeDocumentRegistration pdf,
+        IDbContextTransaction transaction,
+        CancellationToken cancellationToken)
     {
         db.Documents.Add(CreateKnowledgeDocument(pdf));
         try
         {
-            await EnqueueAsync(pdf.Id, IndexingOutboxMessage.IndexDocument, cancellationToken);
+            await SaveWithOutboxMessageAsync(pdf.Id, IndexingOutboxMessage.IndexDocument, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return true;
         }
@@ -121,29 +94,31 @@ public sealed class KnowledgeRepository(KnowledgeDbContext db, PdfFileStorage fi
         return await db.Catalog.AnyAsync(row => row.Id == catalog.Id && row.Available && row.Url == catalog.Url, cancellationToken);
     }
 
-    private async Task<bool> LinkTargetsAsync(PdfRegistration pdf, CancellationToken cancellationToken)
+    private async Task<bool> TryLinkAmendmentTargetsAsync(
+        KnowledgeDocumentRegistration pdf,
+        CancellationToken cancellationToken)
     {
-        Guid[] ids = pdf.TargetIds?.Distinct().ToArray() ?? [];
-        if (ids.Length == 0)
+        Guid[] targetIds = pdf.TargetIds?.Distinct().ToArray() ?? [];
+        if (targetIds.Length == 0)
         {
             return true;
         }
 
         // Блокировка до фиксации связи исключает удаление документа между проверкой и вставкой.
-        int locked = await db.Documents.Where(row => ids.Contains(row.Id) && row.Status == KnowledgeDocument.Ready)
+        int lockedTargetCount = await db.Documents.Where(row => targetIds.Contains(row.Id) && row.Status == KnowledgeDocument.Ready)
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, row => row.Status), cancellationToken);
-        if (locked != ids.Length)
+        if (lockedTargetCount != targetIds.Length)
         {
             return false;
         }
 
-        db.Links.AddRange(ids.Select(id => new DocumentLink { DocumentId = pdf.Id, TargetDocumentId = id }));
+        db.Links.AddRange(targetIds.Select(targetId => new DocumentLink { DocumentId = pdf.Id, TargetDocumentId = targetId }));
         return true;
     }
 
-    private Task EnqueueAsync(Guid id, string type, CancellationToken cancellationToken)
+    private Task SaveWithOutboxMessageAsync(Guid documentId, string type, CancellationToken cancellationToken)
     {
-        db.Outbox.Add(new IndexingOutboxMessage { MessageType = type, DocumentId = id });
+        db.Outbox.Add(new IndexingOutboxMessage { MessageType = type, DocumentId = documentId });
         return db.SaveChangesAsync(cancellationToken);
     }
 }

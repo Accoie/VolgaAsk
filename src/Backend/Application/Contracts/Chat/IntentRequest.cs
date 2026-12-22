@@ -1,9 +1,11 @@
-namespace VolgaAsk;
+using VolgaAsk.Domain.Enums;
+
+namespace VolgaAsk.Application.Contracts.Chat;
 
 public sealed record IntentRequest(
     string Question,
     ChatMode Mode,
-    HistoryEntry[] History,
+    ConversationTurn[] History,
     ChatChoice? Choice,
     DialogState? DocumentState,
     string DocumentMessage,

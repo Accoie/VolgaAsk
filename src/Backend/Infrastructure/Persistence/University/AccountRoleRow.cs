@@ -1,3 +1,5 @@
+using VolgaAsk.Domain.Enums;
+
 namespace VolgaAsk.Infrastructure.Persistence.University;
 
 internal sealed class AccountRoleRow

@@ -22,7 +22,7 @@ public sealed class KnowledgeDbContext(DbContextOptions<KnowledgeDbContext> opti
         model.Entity<DocumentLink>().ToTable("kb_document_relations").HasKey(link => new { link.DocumentId, link.TargetDocumentId });
         model.Entity<DocumentLink>().HasOne<KnowledgeDocument>().WithMany().HasForeignKey(link => link.DocumentId);
         model.Entity<IndexingOutboxMessage>().ToTable("kb_outbox").HasKey(message => message.MessageId);
-        ColumnNamingConvention.Apply(model, null);
+        ColumnNamingConvention.ApplySnakeCaseColumnNames(model, null);
         PostgresTransactionLock.Configure(model);
     }
 }

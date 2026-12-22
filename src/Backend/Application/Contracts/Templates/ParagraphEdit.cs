@@ -1,4 +1,4 @@
-namespace VolgaAsk;
+namespace VolgaAsk.Application.Contracts.Templates;
 
 public sealed record ParagraphEdit(
     int Paragraph,

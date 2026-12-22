@@ -11,7 +11,7 @@ internal static class PostgresTransactionLock
         model.HasDbFunction(() => TryAcquire(default)).HasName("pg_try_advisory_xact_lock").IsBuiltIn();
     }
 
-    internal static async Task AcquireAsync(DbContext db, Guid resource, CancellationToken cancellationToken)
+    internal static async Task AcquireTransactionLockAsync(DbContext db, Guid resource, CancellationToken cancellationToken)
     {
         long key = BitConverter.ToInt64(resource.ToByteArray());
         if (db.Database.CurrentTransaction == null)

@@ -1,3 +1,5 @@
+using VolgaAsk.Domain.Entities;
+
 namespace VolgaAsk.Infrastructure.Persistence.Recognition;
 
 public sealed class RecognizedDocument

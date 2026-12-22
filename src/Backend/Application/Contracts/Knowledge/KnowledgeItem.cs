@@ -1,4 +1,4 @@
-namespace VolgaAsk;
+namespace VolgaAsk.Application.Contracts.Knowledge;
 
 public sealed record KnowledgeItem
 {

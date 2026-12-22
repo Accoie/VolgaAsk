@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using VolgaAsk.Domain.ValueObjects;
+
 namespace VolgaAsk.Infrastructure.Serialization;
 
 public sealed class FieldValueConverter : JsonConverter<FieldValue>

@@ -1,4 +1,4 @@
-namespace VolgaAsk;
+namespace VolgaAsk.Application.Contracts.Chat;
 
 public enum IntentAction
 {

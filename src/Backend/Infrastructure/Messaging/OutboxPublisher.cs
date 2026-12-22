@@ -20,12 +20,12 @@ public sealed class OutboxPublisher(
     private const string QueueName = "document_processing";
     private const int BatchSize = 32;
     private const int DeliveryTimeoutMilliseconds = 2 * 60 * 60 * 1000;
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
-    private static readonly TimeSpan BrokerTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan s_pollInterval = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan s_brokerTimeout = TimeSpan.FromSeconds(15);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using PeriodicTimer timer = new(PollInterval);
+        using PeriodicTimer timer = new(s_pollInterval);
         do
         {
             await PublishPendingAsync(stoppingToken);
@@ -48,15 +48,15 @@ public sealed class OutboxPublisher(
     private async Task PublishIndexingBatchAsync(CancellationToken cancellationToken)
     {
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
-        KnowledgeDbContext store = scope.ServiceProvider.GetRequiredService<KnowledgeDbContext>();
-        if (!await store.Outbox.AnyAsync(message => message.PublishedAt == null, cancellationToken))
+        KnowledgeDbContext knowledgeDb = scope.ServiceProvider.GetRequiredService<KnowledgeDbContext>();
+        if (!await knowledgeDb.Outbox.AnyAsync(message => message.PublishedAt == null, cancellationToken))
         {
             return;
         }
 
         await PublishBatchAsync(
             DeclareIndexingQueueAsync,
-            (channel, token) => PublishNextIndexingCommandAsync(store, channel, token),
+            (channel, token) => PublishNextIndexingCommandAsync(knowledgeDb, channel, token),
             cancellationToken);
     }
 
@@ -75,12 +75,12 @@ public sealed class OutboxPublisher(
             cancellationToken: cancellationToken);
     }
 
-    private static async Task<bool> PublishNextIndexingCommandAsync(KnowledgeDbContext store, IChannel channel, CancellationToken cancellationToken)
+    private static async Task<bool> PublishNextIndexingCommandAsync(KnowledgeDbContext knowledgeDb, IChannel channel, CancellationToken cancellationToken)
     {
-        await using IDbContextTransaction transaction = await store.Database.BeginTransactionAsync(cancellationToken);
-        IndexingOutboxMessage? message = await store.Outbox.AsNoTracking()
+        await using IDbContextTransaction transaction = await knowledgeDb.Database.BeginTransactionAsync(cancellationToken);
+        IndexingOutboxMessage? message = await knowledgeDb.Outbox.AsNoTracking()
             .Where(row => row.PublishedAt == null).OrderBy(row => row.CreatedAt).ThenBy(row => row.MessageId).FirstOrDefaultAsync(cancellationToken);
-        if (message == null || !await ClaimAsync(store.Outbox, message.MessageId, cancellationToken))
+        if (message == null || !await TryClaimOutboxMessageAsync(knowledgeDb.Outbox, message.MessageId, cancellationToken))
         {
             return false;
         }
@@ -119,7 +119,7 @@ public sealed class OutboxPublisher(
         CancellationToken cancellationToken)
     {
         using CancellationTokenSource connect = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        connect.CancelAfter(BrokerTimeout);
+        connect.CancelAfter(s_brokerTimeout);
         await using IConnection connection = await broker.CreateConnectionAsync(connect.Token);
         await using IChannel channel = await connection.CreateChannelAsync(
             new CreateChannelOptions(
@@ -143,7 +143,7 @@ public sealed class OutboxPublisher(
         var pending = await db.ReviewOutbox.AsNoTracking()
             .Where(row => row.PublishedAt == null).OrderBy(row => row.CreatedAt).ThenBy(row => row.TurnId)
             .Select(row => new { Message = row, row.Turn.Revision }).FirstOrDefaultAsync(cancellationToken);
-        if (pending == null || !await ClaimAsync(db.ReviewOutbox, pending.Message.MessageId, cancellationToken))
+        if (pending == null || !await TryClaimOutboxMessageAsync(db.ReviewOutbox, pending.Message.MessageId, cancellationToken))
         {
             return false;
         }
@@ -163,12 +163,12 @@ public sealed class OutboxPublisher(
     }
 
     // Отметка видна другим экземплярам только после подтверждения брокера и фиксации транзакции.
-    private static async Task<bool> ClaimAsync<T>(DbSet<T> queue, Guid id, CancellationToken cancellationToken)
+    private static async Task<bool> TryClaimOutboxMessageAsync<T>(DbSet<T> queue, Guid id, CancellationToken cancellationToken)
         where T : class, IOutboxEntry
     {
-        int claimed = await queue.Where(row => row.MessageId == id && row.PublishedAt == null)
+        int claimedMessageCount = await queue.Where(row => row.MessageId == id && row.PublishedAt == null)
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.PublishedAt, DateTime.UtcNow), cancellationToken);
-        return claimed == 1;
+        return claimedMessageCount == 1;
     }
 
     private static async Task PublishConfirmedAsync(IChannel channel, Delivery delivery, CancellationToken cancellationToken)
@@ -180,7 +180,7 @@ public sealed class OutboxPublisher(
             MessageId = delivery.MessageId.ToString("D"),
         };
         using CancellationTokenSource confirmation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        confirmation.CancelAfter(BrokerTimeout);
+        confirmation.CancelAfter(s_brokerTimeout);
         await channel.BasicPublishAsync("", delivery.Queue, mandatory: true, properties, delivery.Body, confirmation.Token);
     }
 

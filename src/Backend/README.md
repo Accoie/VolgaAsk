@@ -21,16 +21,20 @@ API на ASP.NET Core 8 связывает браузер с сервисами 
 
 ### Как проходит сообщение
 
-1. `POST /api/chats/{id}/messages` принимает сообщение. Backend проверяет владельца чата и выбирает сценарий через [IntentRouter](../Core/IntentRouter/README.md).
-2. Справочный запрос получает [RagService](../Core/RagService/README.md). При оформлении документа Backend запрашивает нужные значения из профиля текущего пользователя и вызывает [генератор](../Core/DocumentGenerator/README.md).
-3. Клиент читает поток SSE. Историю можно восстановить через `GET` по тому же пути.
+1. [ChatsController](Api/Controllers/ChatsController.cs) принимает `POST /api/chats/{id}/messages` и передаёт команду в [SendMessageUseCase](Application/UseCases/Chats/SendMessageUseCase.cs). [ChatWriteLockRepository](Infrastructure/Persistence/Chats/ChatWriteLockRepository.cs) проверяет владельца и блокирует параллельную обработку в этом чате. [ChatSnapshotRepository](Infrastructure/Persistence/Chats/ChatSnapshotRepository.cs) по токену блокировки загружает чат и последние реплики для ответа.
+2. [GenerateReplyUseCase](Application/UseCases/Chats/GenerateReplyUseCase.cs) собирает контекст и вызывает [RouteMessageUseCase](Application/UseCases/Chats/RouteMessageUseCase.cs). Для свободного текста сценарий определяет [IntentRouter](../Core/IntentRouter/README.md).
+3. [StreamAnswerUseCase](Application/UseCases/Chats/StreamAnswerUseCase.cs) передаёт ответ [RagService](../Core/RagService/README.md) клиенту по SSE. При оформлении документа [DocumentFormFiller](Application/Services/Documents/DocumentFormFiller.cs) запрашивает из профиля только поля, которые нужны [генератору](../Core/DocumentGenerator/README.md). [ChatTurnWriter](Application/Services/Chats/ChatTurnWriter.cs) сохраняет ответ через [ChatRepository](Infrastructure/Persistence/Chats/ChatRepository.cs). При запросе истории по тому же пути методом `GET` сообщения читает [ChatHistoryRepository](Infrastructure/Persistence/Chats/ChatHistoryRepository.cs).
 4. Готовый DOCX доступен по `GET /api/chats/{chatId}/files/{fileId}`. Суффикс `/review` запускает проверку через `POST` и возвращает состояние через `GET`. Для страницы источника используется `GET /api/chats/{chatId}/files/sources/{turnId}/{documentId}`.
 
 ## Где менять код
 
-- [Controllers](Controllers/) — маршруты и преобразование HTTP-запросов.
-- [Application](Application/) — сценарии использования и интерфейсы зависимостей.
-- [Domain](Domain/) — бизнес-правила и типы предметной области.
+- [Api/Program.cs](Api/Program.cs) — запуск приложения и инициализация БД.
+- [Api/Bindings](Api/Bindings/) — регистрация зависимостей и настройка сервисов.
+- [Api/Middleware](Api/Middleware/) — порядок обработки HTTP-запросов и формат ошибок.
+- [Api/Controllers](Api/Controllers/) — маршруты и преобразование HTTP-запросов.
+- [Application/UseCases](Application/UseCases/) — отдельные действия с точкой входа `ExecuteAsync`. Например, [CreateChatUseCase](Application/UseCases/Chats/CreateChatUseCase.cs) создаёт чат, а [GetChatHistoryUseCase](Application/UseCases/Chats/GetChatHistoryUseCase.cs) загружает его историю.
+- [Application/Ports](Application/Ports/) — репозитории прикладных моделей и контракты сервисов, сгруппированные по предметным областям. Репозитории, которые возвращают только проекции для чтения, используют суффикс `ReadRepository` при наличии одноимённого доменного репозитория.
+- [Domain](Domain/) — [сущности](Domain/Entities/), [объекты-значения](Domain/ValueObjects/), правила и [интерфейсы репозиториев](Domain/Repositories/).
 - [Infrastructure](Infrastructure/) — EF Core, клиенты сервисов и очереди.
 
 ## Сборка
@@ -38,8 +42,11 @@ API на ASP.NET Core 8 связывает браузер с сервисами 
 Из корня проекта с .NET SDK 8 выполните сборку. Настройки анализаторов находятся в [Directory.Build.props](Directory.Build.props).
 
 ```powershell
-dotnet build src/Backend/VolgaAsk.Api.csproj
+dotnet build src/Backend/VolgaAsk.Backend.sln
+dotnet test src/Backend/VolgaAsk.Backend.sln --no-build
 ```
+
+Для интеграционных тестов чата и поиска по архиву задайте `TEST_ARCHIVE_DATABASE` со строкой подключения к отдельной тестовой PostgreSQL. Без неё эти тесты пропускаются.
 
 > [!IMPORTANT]
 > При первом запуске Backend создаёт схему в пустой БД. `EnsureCreatedAsync` не обновляет существующую схему при изменении моделей.

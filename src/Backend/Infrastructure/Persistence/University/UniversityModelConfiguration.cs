@@ -1,6 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
+using VolgaAsk.Domain.Entities;
+using VolgaAsk.Domain.Enums;
+
 namespace VolgaAsk.Infrastructure.Persistence.University;
 
 internal static class UniversityModelConfiguration
@@ -20,10 +23,10 @@ internal static class UniversityModelConfiguration
         ConfigureStudyGroup(model);
         ConfigureStudentEducation(model);
         ConfigureWorkplanSubjectItem(model);
-        ConfigureDictMark(model);
+        ConfigureGrade(model);
         ConfigureStudentSessionMark(model);
         model.Entity<Account>().HasOne<AccountRoleRow>().WithMany().HasForeignKey(account => account.Type);
-        ColumnNamingConvention.Apply(model, "university");
+        ColumnNamingConvention.ApplySnakeCaseColumnNames(model, "university");
     }
 
     private static void ConfigureAccountRole(ModelBuilder model)
@@ -161,7 +164,7 @@ internal static class UniversityModelConfiguration
         table.Property(row => row.WorkplanSubjectItemId).ValueGeneratedNever();
     }
 
-    private static void ConfigureDictMark(ModelBuilder model)
+    private static void ConfigureGrade(ModelBuilder model)
     {
         EntityTypeBuilder<GradeRow> table = model.Entity<GradeRow>();
         table.ToTable("dict_mark", "university");

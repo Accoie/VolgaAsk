@@ -1,6 +1,6 @@
-namespace VolgaAsk;
+namespace VolgaAsk.Application.Contracts.Knowledge;
 
-public sealed class KnowledgeFilter : ListWindow
+public sealed class KnowledgeFilter : PaginationOptions
 {
     public KnowledgeSection Section { get; init; }
 }

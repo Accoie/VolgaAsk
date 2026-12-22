@@ -1,3 +1,3 @@
-namespace VolgaAsk;
+namespace VolgaAsk.Application.Contracts.Accounts;
 
-public sealed record AccountSession(AccountInfo Info, int Version);
+public sealed record AccountSession(AccountSummary Account, int Version);

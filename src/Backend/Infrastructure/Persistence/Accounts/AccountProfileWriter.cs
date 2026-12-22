@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 
+using VolgaAsk.Domain.Entities;
+using VolgaAsk.Domain.Enums;
+using VolgaAsk.Domain.Rules;
 using VolgaAsk.Infrastructure.Persistence.University;
 
 namespace VolgaAsk.Infrastructure.Persistence.Accounts;
@@ -7,25 +10,25 @@ namespace VolgaAsk.Infrastructure.Persistence.Accounts;
 /// <summary>Изменяет полномочия без удаления ранее заполненных профилей.</summary>
 public sealed class AccountProfileWriter(ApplicationDbContext db)
 {
-    internal async Task CreateAsync(Account account, Role role, string name, CancellationToken cancellationToken)
+    internal async Task CreateProfileAsync(Account account, Role role, string name, CancellationToken cancellationToken)
     {
         if (role == Role.Student)
         {
-            AddStudent(account, null, name);
+            AddStudentProfile(account, null, name);
         }
         else
         {
-            await AddEmployeeAsync(account.Id, null, new EmployeeRegistration(name, role), cancellationToken);
+            await AddEmployeeProfileAsync(account.Id, null, new EmployeeRegistration(name, role), cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    internal async Task AssignAsync(Account account, Role role, CancellationToken cancellationToken)
+    internal async Task AssignProfileForRoleAsync(Account account, Role role, CancellationToken cancellationToken)
     {
         if (role == Role.Student)
         {
-            await RestoreStudentAsync(account, cancellationToken);
+            await RestoreStudentProfileAsync(account, cancellationToken);
             return;
         }
 
@@ -33,15 +36,15 @@ public sealed class AccountProfileWriter(ApplicationDbContext db)
             .Select(row => (int?)row.EmployeeId).SingleOrDefaultAsync(cancellationToken);
         if (employeeId.HasValue)
         {
-            await SetAdministratorAsync(employeeId.Value, role == Role.Admin, cancellationToken);
+            await SetAdministratorAccessAsync(employeeId.Value, role == Role.Admin, cancellationToken);
             return;
         }
 
         StudentRow student = await db.Set<StudentRow>().AsNoTracking().SingleAsync(row => row.AccountId == account.Id, cancellationToken);
-        await AddEmployeeAsync(account.Id, student, new EmployeeRegistration(student.FirstName, role), cancellationToken);
+        await AddEmployeeProfileAsync(account.Id, student, new EmployeeRegistration(student.FirstName, role), cancellationToken);
     }
 
-    private async Task RestoreStudentAsync(Account account, CancellationToken cancellationToken)
+    private async Task RestoreStudentProfileAsync(Account account, CancellationToken cancellationToken)
     {
         EmployeeRow? employee = await db.Set<EmployeeRow>().AsNoTracking()
             .SingleOrDefaultAsync(row => row.AccountId == account.Id, cancellationToken);
@@ -50,14 +53,14 @@ public sealed class AccountProfileWriter(ApplicationDbContext db)
             return;
         }
 
-        await SetAdministratorAsync(employee.EmployeeId, false, cancellationToken);
+        await SetAdministratorAccessAsync(employee.EmployeeId, false, cancellationToken);
         if (!await db.Set<StudentRow>().AnyAsync(row => row.AccountId == account.Id, cancellationToken))
         {
-            AddStudent(account, employee, employee.FirstName ?? string.Empty);
+            AddStudentProfile(account, employee, employee.FirstName ?? string.Empty);
         }
     }
 
-    private void AddStudent(Account account, EmployeeRow? employee, string name)
+    private void AddStudentProfile(Account account, EmployeeRow? employee, string name)
     {
         db.Add(new StudentRow
         {
@@ -74,7 +77,7 @@ public sealed class AccountProfileWriter(ApplicationDbContext db)
         });
     }
 
-    private async Task AddEmployeeAsync(Guid id, StudentRow? student, EmployeeRegistration registration, CancellationToken cancellationToken)
+    private async Task AddEmployeeProfileAsync(Guid id, StudentRow? student, EmployeeRegistration registration, CancellationToken cancellationToken)
     {
         EmployeeRow employee = new()
         {
@@ -92,23 +95,23 @@ public sealed class AccountProfileWriter(ApplicationDbContext db)
         if (registration.Role == Role.Admin)
         {
             await db.SaveChangesAsync(cancellationToken);
-            GrantAdministrator(employee.EmployeeId);
+            GrantAdministratorAccess(employee.EmployeeId);
         }
     }
 
-    private void GrantAdministrator(int employeeId)
+    private void GrantAdministratorAccess(int employeeId)
     {
         db.Add(new AdministratorRow { EmployeeId = employeeId, GrantedAt = DateTime.UtcNow });
     }
 
-    private async Task SetAdministratorAsync(int employeeId, bool enabled, CancellationToken cancellationToken)
+    private async Task SetAdministratorAccessAsync(int employeeId, bool isAdministrator, CancellationToken cancellationToken)
     {
         AdministratorRow? grant = await db.Set<AdministratorRow>().FindAsync([employeeId], cancellationToken);
-        if (enabled && grant == null)
+        if (isAdministrator && grant == null)
         {
-            GrantAdministrator(employeeId);
+            GrantAdministratorAccess(employeeId);
         }
-        else if (!enabled && grant != null)
+        else if (!isAdministrator && grant != null)
         {
             db.Remove(grant);
         }

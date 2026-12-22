@@ -1,4 +1,4 @@
-namespace VolgaAsk;
+namespace VolgaAsk.Application.Contracts.Accounts;
 
 public sealed record UserProfile
 {

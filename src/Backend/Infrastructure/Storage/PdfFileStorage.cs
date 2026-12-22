@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 
+using VolgaAsk.Application.Ports.Knowledge;
+
 namespace VolgaAsk.Infrastructure.Storage;
 
-public sealed class PdfFileStorage(IConfiguration configuration) : IPdfFiles
+public sealed class PdfFileStorage(IConfiguration configuration) : IPdfFileStorage
 {
     private string Root => configuration["KB_ROOT"] ?? "/storage/kb";
 
@@ -16,36 +18,36 @@ public sealed class PdfFileStorage(IConfiguration configuration) : IPdfFiles
         return Path.Combine(Root, GetRelativePath(id));
     }
 
-    public string? Find(Guid id)
+    public string? FindFilePath(Guid id)
     {
         return File.Exists(GetOriginalPath(id)) ? GetOriginalPath(id) : null;
     }
 
-    public string GetMetadataFilename(string filename)
+    public string GetMetadataFileName(string filename)
     {
-        return PdfFilename.SanitizeForMetadata(filename);
+        return PdfFileNameSanitizer.SanitizeForMetadata(filename);
     }
 
-    public void Delete(Guid id)
+    public void DeletePdf(Guid id)
     {
         File.Delete(GetOriginalPath(id));
     }
 
-    public Stream Open(Guid id)
+    public Stream OpenPdf(Guid id)
     {
         return new FileStream(GetOriginalPath(id), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
     }
 
-    public string GetDownloadName(string filename)
+    public string GetDownloadFileName(string filename)
     {
-        return PdfFilename.SanitizeForDownload(filename);
+        return PdfFileNameSanitizer.SanitizeForDownload(filename);
     }
 
-    public async Task<string> SaveAsync(Guid id, Stream pdf, CancellationToken cancellationToken)
+    public async Task<string> SavePdfAndComputeChecksumAsync(Guid id, Stream pdf, CancellationToken cancellationToken)
     {
         string path = GetOriginalPath(id);
         Directory.CreateDirectory(Path.Combine(Root, "raw"));
-        bool created = false;
+        bool wasFileCreated = false;
         try
         {
             await using FileStream file = new(
@@ -53,16 +55,16 @@ public sealed class PdfFileStorage(IConfiguration configuration) : IPdfFiles
                 FileMode.CreateNew,
                 FileAccess.Write,
                 FileShare.None,
-                PdfStream.CopyBufferBytes,
+                PdfStreamCopier.CopyBufferSizeBytes,
                 FileOptions.Asynchronous);
-            created = true;
+            wasFileCreated = true;
             using IncrementalHash checksum = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            await PdfStream.CopyAsync(pdf, file, cancellationToken, checksum);
+            await PdfStreamCopier.CopyWithSizeLimitAsync(pdf, file, cancellationToken, checksum);
             return Convert.ToHexString(checksum.GetHashAndReset()).ToLowerInvariant();
         }
         catch
         {
-            if (created)
+            if (wasFileCreated)
             {
                 File.Delete(path);
             }
@@ -71,7 +73,7 @@ public sealed class PdfFileStorage(IConfiguration configuration) : IPdfFiles
         }
     }
 
-    public IEnumerable<Guid> EnumerateOldOriginals(DateTime cutoff)
+    public IEnumerable<Guid> EnumerateOriginalsOlderThan(DateTime cutoff)
     {
         DirectoryInfo directory = new DirectoryInfo(Path.Combine(Root, "raw"));
         if (!directory.Exists)

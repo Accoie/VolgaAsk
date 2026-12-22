@@ -1,59 +1,55 @@
 using Microsoft.EntityFrameworkCore;
 
+using VolgaAsk.Application.Ports.Documents;
+using VolgaAsk.Application.Ports.Knowledge;
+using VolgaAsk.Domain.Enums;
 using VolgaAsk.Infrastructure.Persistence;
-using VolgaAsk.Infrastructure.Persistence.Chats;
 using VolgaAsk.Infrastructure.Persistence.Knowledge;
-using VolgaAsk.Infrastructure.Storage;
 
 namespace VolgaAsk.Infrastructure.Messaging;
 
 public sealed class OutboxCleanupWorker(
     IServiceScopeFactory scopes,
-    PdfFileStorage files,
     ILogger<OutboxCleanupWorker> logger) : BackgroundService
 {
     private const int FileBatchSize = 500;
-    private static readonly TimeSpan CleanupInterval = TimeSpan.FromHours(1);
-    private static readonly TimeSpan PublishedRetention = TimeSpan.FromDays(7);
+    private static readonly TimeSpan s_cleanupInterval = TimeSpan.FromHours(1);
+    private static readonly TimeSpan s_publishedRetention = TimeSpan.FromDays(7);
 
-    private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan s_retryInterval = TimeSpan.FromSeconds(3);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            TimeSpan delay = CleanupInterval;
+            TimeSpan delay = s_cleanupInterval;
             try
             {
-                await CleanupAsync(stoppingToken);
+                await RemoveExpiredMessagesAndFilesAsync(stoppingToken);
             }
             catch (Exception error) when (!stoppingToken.IsCancellationRequested)
             {
                 logger.LogWarning(error, "Не удалось очистить опубликованные команды и временные файлы");
-                delay = RetryInterval;
+                delay = s_retryInterval;
             }
 
             await Task.Delay(delay, stoppingToken);
         }
     }
 
-    private async Task CleanupAsync(CancellationToken cancellationToken)
+    private async Task RemoveExpiredMessagesAndFilesAsync(CancellationToken cancellationToken)
     {
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
-        KnowledgeDbContext store = scope.ServiceProvider.GetRequiredService<KnowledgeDbContext>();
-        DateTime cutoff = DateTime.UtcNow - PublishedRetention;
+        KnowledgeDbContext knowledgeDb = scope.ServiceProvider.GetRequiredService<KnowledgeDbContext>();
+        DateTime cutoff = DateTime.UtcNow - s_publishedRetention;
         ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await db.ReviewOutbox.Where(message => message.PublishedAt < cutoff && message.Turn.ReviewState != ReviewState.Pending)
             .ExecuteDeleteAsync(cancellationToken);
-        OrphanedDocumentCleanup documents = scope.ServiceProvider.GetRequiredService<OrphanedDocumentCleanup>();
-        await documents.RunAsync(FileBatchSize, cancellationToken);
-        await store.Outbox.Where(message => message.PublishedAt < cutoff).ExecuteDeleteAsync(cancellationToken);
+        IOrphanedDocumentCleanup documentCleanup = scope.ServiceProvider.GetRequiredService<IOrphanedDocumentCleanup>();
+        await documentCleanup.RemoveExpiredOrphansAsync(FileBatchSize, cancellationToken);
+        await knowledgeDb.Outbox.Where(message => message.PublishedAt < cutoff).ExecuteDeleteAsync(cancellationToken);
 
-        KnowledgeRepository repository = scope.ServiceProvider.GetRequiredService<KnowledgeRepository>();
-        IEnumerable<Guid> originals = files.EnumerateOldOriginals(DateTime.UtcNow - CleanupInterval);
-        foreach (Guid[] batch in originals.Chunk(FileBatchSize))
-        {
-            await repository.RemoveUnregisteredFilesAsync(batch, cancellationToken);
-        }
+        IOrphanedPdfCleanup pdfCleanup = scope.ServiceProvider.GetRequiredService<IOrphanedPdfCleanup>();
+        await pdfCleanup.RemoveExpiredOrphansAsync(DateTime.UtcNow - s_cleanupInterval, FileBatchSize, cancellationToken);
     }
 }

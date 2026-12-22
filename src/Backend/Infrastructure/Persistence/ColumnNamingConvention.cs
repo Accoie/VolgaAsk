@@ -7,7 +7,7 @@ namespace VolgaAsk.Infrastructure.Persistence;
 
 internal static class ColumnNamingConvention
 {
-    internal static void Apply(ModelBuilder model, string? schema)
+    internal static void ApplySnakeCaseColumnNames(ModelBuilder model, string? schema)
     {
         foreach (IMutableEntityType entity in model.Model.GetEntityTypes().Where(entity => entity.GetSchema() == schema))
         {

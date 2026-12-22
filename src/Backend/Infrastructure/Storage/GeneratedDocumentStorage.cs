@@ -1,20 +1,22 @@
+using VolgaAsk.Application.Ports.Documents;
+
 namespace VolgaAsk.Infrastructure.Storage;
 
-public sealed class GeneratedDocumentStorage(IConfiguration config, ILogger<GeneratedDocumentStorage> logger) : IDocumentFiles
+public sealed class GeneratedDocumentStorage(IConfiguration configuration, ILogger<GeneratedDocumentStorage> logger) : IGeneratedDocumentStorage
 {
-    private readonly string root = config["Storage:DocumentsRoot"] ?? throw new InvalidOperationException("Set Storage:DocumentsRoot.");
+    private readonly string _documentsRoot = configuration["Storage:DocumentsRoot"] ?? throw new InvalidOperationException("Set Storage:DocumentsRoot.");
 
-    public async Task SaveAsync(Guid chatId, Guid fileId, byte[] content, CancellationToken cancellationToken)
+    public async Task SaveDocumentAsync(Guid chatId, Guid fileId, byte[] content, CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(GetFolder(chatId));
-        await File.WriteAllBytesAsync(GetPath(chatId, fileId), content, cancellationToken);
+        Directory.CreateDirectory(GetChatDirectory(chatId));
+        await File.WriteAllBytesAsync(GetDocumentPath(chatId, fileId), content, cancellationToken);
     }
 
-    public void Delete(Guid chatId, Guid fileId)
+    public void DeleteDocument(Guid chatId, Guid fileId)
     {
         try
         {
-            File.Delete(GetPath(chatId, fileId));
+            File.Delete(GetDocumentPath(chatId, fileId));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -22,9 +24,9 @@ public sealed class GeneratedDocumentStorage(IConfiguration config, ILogger<Gene
         }
     }
 
-    public void Clear(Guid chatId)
+    public void DeleteChatFiles(Guid chatId)
     {
-        DirectoryInfo folder = new(GetFolder(chatId));
+        DirectoryInfo folder = new(GetChatDirectory(chatId));
         try
         {
             if (!folder.Exists || folder.Attributes.HasFlag(FileAttributes.ReparsePoint))
@@ -32,9 +34,9 @@ public sealed class GeneratedDocumentStorage(IConfiguration config, ILogger<Gene
                 return;
             }
 
-            foreach (Guid fileId in EnumerateFiles(folder, DateTime.MaxValue))
+            foreach (Guid fileId in EnumerateChatFiles(folder, DateTime.MaxValue))
             {
-                Delete(chatId, fileId);
+                DeleteDocument(chatId, fileId);
             }
 
             if (!folder.EnumerateFileSystemInfos().Any())
@@ -48,15 +50,15 @@ public sealed class GeneratedDocumentStorage(IConfiguration config, ILogger<Gene
         }
     }
 
-    public string? Find(Guid chatId, Guid fileId)
+    public string? FindFilePath(Guid chatId, Guid fileId)
     {
-        string path = GetPath(chatId, fileId);
+        string path = GetDocumentPath(chatId, fileId);
         return File.Exists(path) ? path : null;
     }
 
-    internal IEnumerable<(Guid ChatId, Guid FileId)> EnumerateDocuments(DateTime cutoff)
+    public IEnumerable<(Guid ChatId, Guid FileId)> EnumerateDocumentsOlderThan(DateTime cutoff)
     {
-        DirectoryInfo storage = new(root);
+        DirectoryInfo storage = new(_documentsRoot);
         if (!storage.Exists)
         {
             yield break;
@@ -69,14 +71,14 @@ public sealed class GeneratedDocumentStorage(IConfiguration config, ILogger<Gene
                 continue;
             }
 
-            foreach (Guid fileId in EnumerateFiles(folder, cutoff))
+            foreach (Guid fileId in EnumerateChatFiles(folder, cutoff))
             {
                 yield return (chatId, fileId);
             }
         }
     }
 
-    private static IEnumerable<Guid> EnumerateFiles(DirectoryInfo folder, DateTime cutoff)
+    private static IEnumerable<Guid> EnumerateChatFiles(DirectoryInfo folder, DateTime cutoff)
     {
         foreach (FileInfo file in folder.EnumerateFiles("*.docx"))
         {
@@ -92,13 +94,13 @@ public sealed class GeneratedDocumentStorage(IConfiguration config, ILogger<Gene
         }
     }
 
-    private string GetFolder(Guid chatId)
+    private string GetChatDirectory(Guid chatId)
     {
-        return Path.Combine(root, chatId.ToString());
+        return Path.Combine(_documentsRoot, chatId.ToString());
     }
 
-    private string GetPath(Guid chatId, Guid fileId)
+    private string GetDocumentPath(Guid chatId, Guid fileId)
     {
-        return Path.Combine(GetFolder(chatId), $"{fileId}.docx");
+        return Path.Combine(GetChatDirectory(chatId), $"{fileId}.docx");
     }
 }

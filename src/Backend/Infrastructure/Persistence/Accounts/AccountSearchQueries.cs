@@ -1,15 +1,18 @@
 using Microsoft.EntityFrameworkCore;
 
+using VolgaAsk.Application.Contracts.Accounts;
+using VolgaAsk.Domain.Enums;
+
 namespace VolgaAsk.Infrastructure.Persistence.Accounts;
 
 internal static class AccountSearchQueries
 {
     internal static async Task<AccountPage> SearchAccountsAsync(
         this ApplicationDbContext db,
-        AccountSearch search,
+        AccountSearchCriteria search,
         CancellationToken cancellationToken)
     {
-        IQueryable<AccountRow> matches = db.QueryStudentAccounts().Concat(db.QueryEmployeeAccounts()).ApplyFilters(search);
+        IQueryable<AccountSummaryRow> matches = db.QueryStudentAccounts().Concat(db.QueryEmployeeAccounts()).ApplyFilters(search);
         Dictionary<Role, int> counts = await matches.CountByRoleAsync(cancellationToken);
         int total = counts.Values.Sum();
         int matched = total;
@@ -21,7 +24,7 @@ internal static class AccountSearchQueries
 
         int pageCount = Math.Max(1, (int)Math.Ceiling((double)matched / search.PageSize));
         int page = Math.Min(search.Page, pageCount);
-        List<AccountInfo> items = await matches.OrderBy(row => row.Login).ThenBy(row => row.Id)
+        List<AccountSummary> items = await matches.OrderBy(row => row.Login).ThenBy(row => row.Id)
             .Skip((page - 1) * search.PageSize).Take(search.PageSize)
             .SelectSummaries().ToListAsync(cancellationToken);
 
@@ -36,7 +39,7 @@ internal static class AccountSearchQueries
     }
 
     private static Task<Dictionary<Role, int>> CountByRoleAsync(
-        this IQueryable<AccountRow> matches,
+        this IQueryable<AccountSummaryRow> matches,
         CancellationToken cancellationToken)
     {
         return matches.GroupBy(row => row.Role)
@@ -44,11 +47,11 @@ internal static class AccountSearchQueries
             .ToDictionaryAsync(group => group.Role, group => group.Count, cancellationToken);
     }
 
-    private static IQueryable<AccountRow> ApplyFilters(this IQueryable<AccountRow> accounts, AccountSearch search)
+    private static IQueryable<AccountSummaryRow> ApplyFilters(this IQueryable<AccountSummaryRow> accounts, AccountSearchCriteria search)
     {
-        if (search.IsActive is bool active)
+        if (search.IsActive is bool isActive)
         {
-            accounts = accounts.Where(row => row.IsActive == active);
+            accounts = accounts.Where(row => row.IsActive == isActive);
         }
 
         if (string.IsNullOrWhiteSpace(search.Search))
@@ -56,9 +59,9 @@ internal static class AccountSearchQueries
             return accounts;
         }
 
-        string pattern = SearchPattern.Contains(search.Search);
-        return accounts.Where(row => EF.Functions.ILike(row.Login, pattern, SearchPattern.Escape)
-            || EF.Functions.ILike(row.FirstName, pattern, SearchPattern.Escape)
-            || EF.Functions.ILike(row.LastName!, pattern, SearchPattern.Escape));
+        string pattern = SearchPatternBuilder.BuildContainsPattern(search.Search);
+        return accounts.Where(row => EF.Functions.ILike(row.Login, pattern, SearchPatternBuilder.Escape)
+            || EF.Functions.ILike(row.FirstName, pattern, SearchPatternBuilder.Escape)
+            || EF.Functions.ILike(row.LastName!, pattern, SearchPatternBuilder.Escape));
     }
 }
