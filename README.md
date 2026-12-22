@@ -63,7 +63,7 @@ docker compose logs --tail 80 backend web kb-init model
 
 При первом запуске Backend создаёт администратора по параметрам `ADMIN_LOGIN`, `ADMIN_NAME` и `ADMIN_PASSWORD`. Для этого логин должен быть свободен, а в системе не должно быть активного администратора. Изменение `.env` не меняет пароль существующей записи.
 
-После входа создайте учётные записи в панели администратора. Для ответов с источниками добавьте PDF в базу знаний и дождитесь завершения индексации. Для оформления заявлений опубликуйте [шаблон](src/TemplateManagement/README.md). Готовый DOCX можно скачать сразу или отдельно [проверить в GigaChat](src/DocumentReview/README.md).
+После входа создайте учётные записи в панели администратора. Для ответов с источниками добавьте PDF в базу знаний и дождитесь завершения индексации. Для оформления заявлений опубликуйте [шаблон](src/Core/TemplateManagement/README.md). Готовый DOCX можно скачать сразу или отдельно [проверить в GigaChat](src/Core/DocumentReview/README.md).
 
 ## Модули
 
@@ -73,17 +73,17 @@ docker compose logs --tail 80 backend web kb-init model
 | --- | --- | --- |
 | [Frontend](src/Frontend/README.md) | `web` | Чат, профиль и рабочие экраны сотрудников |
 | [Backend](src/Backend/README.md) | `backend` | Авторизация, API, история и управление задачами |
-| [IntentRouter](src/IntentRouter/README.md) | `intent-router` | Выбор сценария и уточнение запроса |
-| [RagService](src/RagService/README.md) | `rag` | Поиск по базе знаний и ответы со ссылками на PDF |
-| [DocumentActualizer](src/DocumentActualizer/README.md) | `document-actualizer` | Обновление каталога открытых документов портала |
-| [DocumentIndexer](src/DocumentIndexer/README.md) | `kb-init`, `document-indexer` | Подготовка базы знаний и индексация PDF |
-| [Embeddings](src/Embeddings/README.md) | `embeddings` | Общая модель векторизации |
-| [TemplateManagement](src/TemplateManagement/README.md) | `template-management` | Редактор компонентов, публикация и поиск шаблонов |
-| [DocumentGenerator](src/DocumentGenerator/README.md) | `generator` | Заполнение шаблона в чате и сборка DOCX |
-| [DocumentReview](src/DocumentReview/README.md) | `reviewer` | Проверка копии документа по запросу |
-| [DocumentRecognizer](src/DocumentRecognizer/README.md) | `document-recognizer` | Извлечение полей из входящих заявлений |
+| [IntentRouter](src/Core/IntentRouter/README.md) | `intent-router` | Выбор сценария и уточнение запроса |
+| [RagService](src/Core/RagService/README.md) | `rag` | Поиск по базе знаний и ответы со ссылками на PDF |
+| [DocumentActualizer](src/Core/DocumentActualizer/README.md) | `document-actualizer` | Обновление каталога открытых документов портала |
+| [DocumentIndexer](src/Core/DocumentIndexer/README.md) | `kb-init`, `document-indexer` | Подготовка базы знаний и индексация PDF |
+| [Embeddings](src/Core/Embeddings/README.md) | `embeddings` | Общая модель векторизации |
+| [TemplateManagement](src/Core/TemplateManagement/README.md) | `template-management` | Редактор компонентов, публикация и поиск шаблонов |
+| [DocumentGenerator](src/Core/DocumentGenerator/README.md) | `generator` | Заполнение шаблона в чате и сборка DOCX |
+| [DocumentReview](src/Core/DocumentReview/README.md) | `reviewer` | Проверка копии документа по запросу |
+| [DocumentRecognizer](src/Core/DocumentRecognizer/README.md) | `document-recognizer` | Извлечение полей из входящих заявлений |
 
-Общие библиотеки Python — [клиенты моделей](src/llm/README.md), [контракты шаблонов](src/TemplateContracts/README.md) и [подключение к базе знаний](src/KnowledgeDatabase/README.md). Для локальных тестов создайте отдельное окружение Python 3.11+ для каждого модуля и выполните команды из его README.
+Общие библиотеки Python — [клиенты моделей](src/Core/Shared/LLM/README.md), [контракты шаблонов](src/Core/Shared/TemplateContracts/README.md) и [подключение к базе знаний](src/Core/Shared/KnowledgeDatabase/README.md). Для локальных тестов создайте отдельное окружение Python 3.11+ для каждого модуля и выполните команды из его README.
 
 Схемы C4 — [контекст](docs/c4/c4_context.png), [контейнеры](docs/c4/c4_container/c4_container.png), [чат](docs/c4/c4_container/c4_container_chat.png), [каталог](docs/c4/c4_container/c4_container_catalog.png), [распознавание](docs/c4/c4_container/c4_container_recognition.png). Текущий состав служб задаёт [Docker Compose](docker-compose.yml).
 

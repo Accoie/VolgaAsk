@@ -6,31 +6,31 @@
     },
     {
       "name": "RagService",
-      "path": "src/RagService"
+      "path": "src/Core/RagService"
     },
     {
       "name": "DocumentGenerator",
-      "path": "src/DocumentGenerator"
+      "path": "src/Core/DocumentGenerator"
     },
     {
       "name": "IntentRouter",
-      "path": "src/IntentRouter"
+      "path": "src/Core/IntentRouter"
     },
     {
       "name": "TemplateManagement",
-      "path": "src/TemplateManagement"
+      "path": "src/Core/TemplateManagement"
     },
     {
       "name": "DocumentReview",
-      "path": "src/DocumentReview"
+      "path": "src/Core/DocumentReview"
     },
     {
       "name": "DocumentRecognizer",
-      "path": "src/DocumentRecognizer"
+      "path": "src/Core/DocumentRecognizer"
     },
     {
       "name": "DocumentIndexer",
-      "path": "src/DocumentIndexer"
+      "path": "src/Core/DocumentIndexer"
     }
   ],
   "settings": {

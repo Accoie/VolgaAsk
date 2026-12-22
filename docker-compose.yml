@@ -1,15 +1,15 @@
 name: volgaask
 
 include:
-  - src/Embeddings/docker-compose.yml
-  - src/RagService/docker-compose.yml
-  - src/DocumentIndexer/docker-compose.yml
-  - src/DocumentActualizer/docker-compose.yml
-  - src/TemplateManagement/docker-compose.yml
-  - src/DocumentGenerator/docker-compose.yml
-  - src/DocumentRecognizer/docker-compose.yml
-  - src/IntentRouter/docker-compose.yml
-  - src/DocumentReview/docker-compose.yml
+  - src/Core/Embeddings/docker-compose.yml
+  - src/Core/RagService/docker-compose.yml
+  - src/Core/DocumentIndexer/docker-compose.yml
+  - src/Core/DocumentActualizer/docker-compose.yml
+  - src/Core/TemplateManagement/docker-compose.yml
+  - src/Core/DocumentGenerator/docker-compose.yml
+  - src/Core/DocumentRecognizer/docker-compose.yml
+  - src/Core/IntentRouter/docker-compose.yml
+  - src/Core/DocumentReview/docker-compose.yml
   - src/Backend/docker-compose.yml
   - src/Frontend/docker-compose.yml
 

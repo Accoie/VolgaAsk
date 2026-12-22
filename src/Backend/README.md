@@ -21,8 +21,8 @@ API на ASP.NET Core 8 связывает браузер с сервисами 
 
 ### Как проходит сообщение
 
-1. `POST /api/chats/{id}/messages` принимает сообщение. Backend проверяет владельца чата и выбирает сценарий через [IntentRouter](../IntentRouter/README.md).
-2. Справочный запрос получает [RagService](../RagService/README.md). При оформлении документа Backend запрашивает нужные значения из профиля текущего пользователя и вызывает [генератор](../DocumentGenerator/README.md).
+1. `POST /api/chats/{id}/messages` принимает сообщение. Backend проверяет владельца чата и выбирает сценарий через [IntentRouter](../Core/IntentRouter/README.md).
+2. Справочный запрос получает [RagService](../Core/RagService/README.md). При оформлении документа Backend запрашивает нужные значения из профиля текущего пользователя и вызывает [генератор](../Core/DocumentGenerator/README.md).
 3. Клиент читает поток SSE. Историю можно восстановить через `GET` по тому же пути.
 4. Готовый DOCX доступен по `GET /api/chats/{chatId}/files/{fileId}`. Суффикс `/review` запускает проверку через `POST` и возвращает состояние через `GET`. Для страницы источника используется `GET /api/chats/{chatId}/files/sources/{turnId}/{documentId}`.
 

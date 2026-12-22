@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "volgaask-document-generator"
+version = "0.1.0"
+description = "Диалоговое заполнение заявлений Волгатеха"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "number-parser>=0.3.2,<0.4",
+    "httpx>=0.27,<1",
+    "pydantic>=2.7,<3",
+    "python-dotenv>=1,<2",
+    "volgaask-template-contracts",
+    "volgaask-llm",
+]
+
+[project.optional-dependencies]
+api = [
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.30,<1",
+    "python-docx>=1.2,<2",
+    # FastAPI 0.165 вызывает get_logger с прежней сигнатурой.
+    "opentelemetry-api<1.46",
+]
+test = ["pytest>=8,<10"]
+
+[tool.pytest.ini_options]
+addopts = "-p no:cacheprovider"
+
+[tool.pyright]
+extraPaths = [
+    "../Shared/TemplateContracts",
+    "../Shared/LLM/build/__editable__.volgaask_llm-0.1.0-py3-none-any",
+]
+
+[tool.setuptools]
+packages = [
+    "document_generator",
+    "document_generator.form_filling",
+    "document_generator.form_filling.models",
+    "document_generator.form_filling.action_handlers",
+    "document_generator.form_filling.state_handlers",
+    "document_generator.dto",
+    "document_generator.instructions",
+    "document_generator.document_rendering",
+]
+
+[tool.setuptools.package-dir]
+document_generator = "src"
