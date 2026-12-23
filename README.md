@@ -6,7 +6,7 @@ VolgaAsk помогает студентам Волгатеха найти от�
 
 ## Как работает система
 
-Браузер отправляет запросы через nginx в [Backend](src/Backend/README.md). Backend проверяет права пользователя, загружает историю чата и выбирает следующий шаг. Сервисы Core отвечают за отдельные задачи.
+Браузер загружает интерфейс из [nginx](src/Nginx/README.md). Запросы к `/api` и `/swagger` nginx передаёт в [Backend](src/Backend/README.md). Backend проверяет права пользователя, загружает историю чата и выбирает следующий шаг. Сервисы Core отвечают за отдельные задачи.
 
 | Сценарий | Как проходит запрос |
 | --- | --- |
@@ -65,7 +65,7 @@ docker compose up -d --build
 
 ```powershell
 docker compose ps -a
-docker compose logs --tail 80 backend web kb-init model
+docker compose logs --tail 80 nginx backend kb-init model
 ```
 
 Для одноразовых задач `kb-init` и `model` статус `Exited (0)` означает успех. Откройте [интерфейс](http://127.0.0.1:8080/) на порту `WEB_PORT`. После входа описание API доступно по пути `/swagger`.
@@ -84,7 +84,8 @@ docker compose logs --tail 80 backend web kb-init model
 
 | Модуль | Служба Compose | Назначение |
 | --- | --- | --- |
-| [Frontend](src/Frontend/README.md) | `web` | Чат, профиль и рабочие экраны сотрудников |
+| [Nginx](src/Nginx/README.md) | `nginx` | Входная точка на порту `WEB_PORT`, маршрутизация запросов и ограничение частоты входа |
+| [Frontend](src/Frontend/README.md) | `frontend` (только сборка) | Сборка интерфейса React для образа nginx |
 | [Backend](src/Backend/README.md) | `backend` | Авторизация, API, история и управление задачами |
 | [IntentRouter](src/Core/IntentRouter/README.md) | `intent-router` | Выбор сценария и уточнение запроса |
 | [RagService](src/Core/RagService/README.md) | `rag` | Поиск по базе знаний и ответы со ссылками на PDF |

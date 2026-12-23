@@ -13,7 +13,7 @@ Person(employee, "Сотрудник", "Управляет документам�
 Person(admin, "Администратор", "Управляет аккаунтами и ролями; права сотрудника")
 
 System_Boundary(volgaask, "VolgaAsk") {
-    Container(frontend, "Frontend", "React, TypeScript, Nginx", "Веб-интерфейс чатов, документов и заявлений")
+    Container(nginx, "Nginx", "nginx, React, TypeScript", "Отдаёт сборку Frontend и проксирует запросы API в Backend")
     Container(backend, "Backend", "C#, ASP.NET Core", "API, авторизация, чаты, координация сервисов и сохранение заявлений")
     ContainerDb(appdb, "Application DB", "PostgreSQL 17 (volgaask)", "Пользователи, роли, чаты, черновики, отчёты, заявления (JSONB)")
     Container(generator, "DocumentGenerator", "Python, FastAPI, python-docx", "Выбор шаблона, заполнение формы и генерация DOCX")
@@ -28,12 +28,11 @@ System_Ext(university_llm, "LLM API Волгатеха", "Языковые мо�
 System_Ext(portal, "Сайты Волгатеха", "Нормативные PDF и каталог бланков МФЦ")
 
 ' Связи: короткие подписи, полные исходные формулировки в комментариях.
-' employee -> frontend: "Управляет документами и распознаёт заявления"
-Rel(employee, frontend, "Документы и заявления")
-' admin -> frontend: "Управляет пользователями, ролями и документами"
-Rel(admin, frontend, "Аккаунты, роли, документы")
-' frontend -> backend: "Отправляет запросы API, получает ответы и файлы", "HTTP/JSON, SSE, binary"
-Rel_R(frontend, backend, "Запросы, ответы, файлы", "HTTP/JSON, SSE, binary")
+' employee -> nginx: "Управляет документами и распознаёт заявления"
+Rel(employee, nginx, "Документы и заявления")
+' admin -> nginx: "Управляет пользователями, ролями и документами"
+Rel(admin, nginx, "Аккаунты, роли, документы")
+Rel_R(nginx, backend, "Запросы API, ответы, файлы", "HTTP/JSON, SSE, binary")
 ' backend -> template_management: "Управляет каталогом, шаблонами и компонентами", "HTTP/JSON, binary"
 Rel(backend, template_management, "Управление шаблонами и предпросмотр DOCX", "HTTP/JSON, binary")
 ' backend -> appdb: "Хранит данные приложения и подтверждённые заявления", "SQL"

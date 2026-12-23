@@ -1,0 +1,44 @@
+diff --git a/node_modules/docx-preview/dist/docx-preview.mjs b/node_modules/docx-preview/dist/docx-preview.mjs
+index 2691670..83993b1 100644
+--- a/node_modules/docx-preview/dist/docx-preview.mjs
++++ b/node_modules/docx-preview/dist/docx-preview.mjs
+@@ -2391,9 +2391,11 @@ class DocumentParser {
+                     this.parseUnderline(c, style);
+                     break;
+                 case "ind":
+-                case "tblInd":
+                     this.parseIndentation(c, style);
+                     break;
++                case "tblInd":
++                    style["margin-inline-start"] = values.valueOfMargin(c);
++                    break;
+                 case "rFonts":
+                     this.parseFont(c, style);
+                     break;
+@@ -2782,7 +2784,7 @@ function updateTabStop(elem, tabs, defaultTabSize, pixelToPoint = 72 / 96) {
+         style: t.style
+     })).sort((a, b) => a.pos - b.pos) : [defaultTab];
+     const lastTab = tabStops[tabStops.length - 1];
+-    const pWidthPt = pbb.width * pixelToPoint;
++    const pWidthPt = (pbb.width + parseFloat(pcs.marginLeft)) * pixelToPoint;
+     const size = lengthToPoint(defaultTabSize);
+     let pos = lastTab.pos + size;
+     if (pos < pWidthPt) {
+@@ -2791,7 +2793,7 @@ function updateTabStop(elem, tabs, defaultTabSize, pixelToPoint = 72 / 96) {
+         }
+     }
+     const marginLeft = parseFloat(pcs.marginLeft);
+-    const pOffset = pbb.left + marginLeft;
++    const pOffset = pbb.left - marginLeft;
+     const left = (ebb.left - pOffset) * pixelToPoint;
+     const tab = tabStops.find(t => t.style != "clear" && t.pos > left);
+     if (tab == null)
+@@ -3303,7 +3305,7 @@ section.${c}>footer { z-index: 1; }
+                 if (style.target != subStyle.target)
+                     selector += ` ${subStyle.target}`;
+                 if (defautStyles[style.target] == style)
+-                    selector = `.${this.className} ${style.target}, ` + selector;
++                    selector = `.${this.className} ${style.target}${style.target === subStyle.target ? "" : " " + subStyle.target}, ` + selector;
+                 styleText += this.styleToString(selector, subStyle.values);
+             }
+         }

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "postinstall": "node scripts/docx-layout.mjs",
+    "postinstall": "patch-package --error-on-fail",
     "dev": "vite",
     "test": "vitest run",
     "test:browser": "playwright test",
@@ -11,7 +11,8 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
-    "docx-preview": "^0.3.7",
+    "docx-preview": "0.3.7",
+    "patch-package": "8.0.1",
     "react": "19.1.2",
     "react-dom": "19.1.2",
     "react-markdown": "^10.1.0"

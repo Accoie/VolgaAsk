@@ -12,6 +12,7 @@ include:
   - src/Core/DocumentReview/docker-compose.yml
   - src/Backend/docker-compose.yml
   - src/Frontend/docker-compose.yml
+  - src/Nginx/docker-compose.yml
 
 services:
   rabbitmq:
