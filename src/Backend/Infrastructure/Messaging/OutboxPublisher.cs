@@ -1,3 +1,4 @@
+using System.Net.Mime;
 using System.Text.Json;
 
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +9,6 @@ using RabbitMQ.Client;
 using VolgaAsk.Infrastructure.Persistence;
 using VolgaAsk.Infrastructure.Persistence.Knowledge;
 using VolgaAsk.Infrastructure.Persistence.Outbox;
-using VolgaAsk.Infrastructure.Storage;
 
 namespace VolgaAsk.Infrastructure.Messaging;
 
@@ -91,7 +91,6 @@ public sealed class OutboxPublisher(
                 message_id = message.MessageId,
                 message_type = message.MessageType,
                 document_id = message.DocumentId,
-                file_path = message.MessageType == IndexingOutboxMessage.IndexDocument ? PdfFileStorage.GetRelativePath(message.DocumentId) : null,
             });
         await PublishConfirmedAsync(channel, new Delivery(QueueName, message.MessageId, body), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -176,7 +175,7 @@ public sealed class OutboxPublisher(
         BasicProperties properties = new BasicProperties
         {
             Persistent = true,
-            ContentType = "application/json",
+            ContentType = MediaTypeNames.Application.Json,
             MessageId = delivery.MessageId.ToString("D"),
         };
         using CancellationTokenSource confirmation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

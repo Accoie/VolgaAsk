@@ -56,9 +56,10 @@ def sync_portal_catalog(sessions: sessionmaker[Session]) -> str | None:
     with sessions.begin() as db:
         update_catalog(db, scanned_documents)
 
-    failed_count = sum(pdf.checksum is None for pdf in scanned_documents.values())
-
-    return f"Не удалось прочитать PDF: {failed_count}" if failed_count else None
+    failed = [pdf.filename for pdf in scanned_documents.values() if pdf.checksum is None]
+    if not failed:
+        return None
+    return "При последней синхронизации не удалось проверить PDF на портале: " + ", ".join(failed)
 
 
 def load_previous_versions(sessions: sessionmaker[Session]) -> dict[str, tuple[str | None, str | None]]:
@@ -73,12 +74,23 @@ def inspect_portal_pdf(
 ) -> PortalPdf:
     """Проверяет PDF и записывает ошибку скачивания в журнал."""
     try:
-        checksum, etag = fetch_portal_pdf(url, previous=previous)
-    except (requests.RequestException, ValueError):
+        checksum, etag = fetch_with_timeout_retry(url, previous)
+    except (requests.RequestException, ValueError, OSError):
         logging.exception("Не удалось проверить PDF: %s", url)
         checksum, etag = None, None
 
     return PortalPdf(title, filename, checksum, etag)
+
+
+def fetch_with_timeout_retry(
+    url: str, previous: tuple[str | None, str | None] | None,
+) -> tuple[str, str | None]:
+    """При временном тайм-ауте повторяет проверку один раз."""
+    try:
+        return fetch_portal_pdf(url, previous=previous)
+    except requests.Timeout:
+        logging.info("Повторная проверка PDF после тайм-аута: %s", url)
+        return fetch_portal_pdf(url, previous=previous)
 
 
 if __name__ == "__main__":

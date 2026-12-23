@@ -21,8 +21,13 @@ def database(tmp_path, monkeypatch):
     with admin.begin() as connection:
         connection.exec_driver_sql("CREATE EXTENSION IF NOT EXISTS vector")
         connection.exec_driver_sql(f"CREATE SCHEMA {schema}")
-    engine = create_engine(database_url, connect_args={"options": f"-c search_path={schema},public"})
+    engine = create_engine(
+        database_url,
+        connect_args={"options": f"-c search_path={schema},public"},
+        execution_options={"schema_translate_map": {None: schema}},
+    )
     monkeypatch.setattr(storage, "KB_ROOT", tmp_path)
+    (tmp_path / "raw").mkdir()
     try:
         yield engine, schema
     finally:

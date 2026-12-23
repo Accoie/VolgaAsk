@@ -8,7 +8,7 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 
 from catalog_database import Base, CatalogDocument, CatalogSync
-from main import refresh_catalog, sync_portal_catalog
+from main import inspect_portal_pdf, refresh_catalog, sync_portal_catalog
 
 OLD = "https://www.volgatech.net/old.pdf"
 NEW = "https://www.volgatech.net/new.pdf"
@@ -168,9 +168,19 @@ class SynchronizationTest(unittest.TestCase):
 
         # Assert
         catalog = self.catalog()
-        self.assertTrue(warning)
+        self.assertIn("old.pdf", warning)
+        self.assertIn("new.pdf", warning)
         self.assertEqual((catalog[OLD].checksum, catalog[OLD].etag), ("v1", '"v1"'))
         self.assertNotIn(NEW, catalog)
+
+    def test_timeout_retries_with_previous_version(self):
+        previous = ("v1", '"v1"')
+        with patch("main.fetch_portal_pdf", side_effect=[requests.Timeout(), previous]) as fetch:
+            result = inspect_portal_pdf(OLD, ORDER, "old.pdf", previous)
+
+        self.assertEqual(fetch.call_count, 2)
+        fetch.assert_called_with(OLD, previous=previous)
+        self.assertEqual(result.checksum, "v1")
 
     def test_successful_refresh_keeps_metadata_for_missing_document(self):
         # Arrange

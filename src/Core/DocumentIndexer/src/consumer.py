@@ -31,9 +31,9 @@ class IndexingCommand(BaseModel):
     attempt: int = Field(default=1, ge=1, le=MAX_ATTEMPTS, strict=True)
 
     @model_validator(mode="after")
-    def require_indexing_path(self) -> Self:
-        if self.message_type == "index_document" and not self.file_path:
-            raise ValueError("Команда индексации должна содержать путь к PDF.")
+    def validate_legacy_path(self) -> Self:
+        if self.file_path is not None and self.file_path != f"raw/{self.document_id}.pdf":
+            raise ValueError("Путь к PDF не соответствует документу.")
         return self
 
 

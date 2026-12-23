@@ -6,7 +6,7 @@
 
 ## Жизненный цикл PDF
 
-1. Backend размещает исходник в `storage/kb/raw` и отправляет `index_document` в очередь `document_processing`. Документ получает состояние `queued`.
+1. Новые PDF хранятся в `storage/kb/uploads`, ранее добавленные остаются в `storage/kb/raw`. Backend отправляет `index_document` в очередь `document_processing`. Документ получает состояние `queued`.
 2. Обработчик переводит документ в `indexing`. Для чтения PDF используются Docling и Tesseract. Ограничение — 2000 страниц.
 3. Модель `VOLGATECH_DOCUMENT_MODEL` оценивает читаемость по выборке из начала, середины и конца документа. Для этого фрагменты текста передаются в API Волгатеха.
 4. Обработчик разбивает текст на фрагменты и передаёт их в [Embeddings](../Embeddings/README.md) пакетами до 32 элементов. [DocumentIndexer](src/indexer.py) сохраняет текст, векторы и номера страниц в PostgreSQL. После перехода в `ready` документ доступен для поиска.

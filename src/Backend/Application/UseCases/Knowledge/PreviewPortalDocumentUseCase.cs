@@ -6,7 +6,7 @@ namespace VolgaAsk.Application.UseCases.Knowledge;
 
 public sealed class PreviewPortalDocumentUseCase(
     IKnowledgeReadRepository knowledgeReadRepository,
-    IPortalPdfClient portalDocuments,
+    IDocumentActualizerClient actualizer,
     IPdfFileStorage pdfStorage)
 {
     public async Task<PdfContent?> ExecuteAsync(Guid id, CancellationToken cancellationToken)
@@ -17,7 +17,7 @@ public sealed class PreviewPortalDocumentUseCase(
             return null;
         }
 
-        Stream content = await portalDocuments.OpenPortalPreviewAsync(entry.Url, cancellationToken);
+        Stream content = await actualizer.OpenPreviewAsync(entry.Id, cancellationToken);
         return new(content, pdfStorage.GetDownloadFileName(entry.Filename));
     }
 }

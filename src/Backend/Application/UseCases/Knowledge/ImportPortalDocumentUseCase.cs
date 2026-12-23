@@ -7,25 +7,30 @@ namespace VolgaAsk.Application.UseCases.Knowledge;
 
 public sealed class ImportPortalDocumentUseCase(
     IKnowledgeReadRepository knowledgeReadRepository,
+    IDocumentActualizerClient actualizer,
     IPdfFileStorage pdfStorage,
-    IPortalPdfClient portalDocuments,
     KnowledgeDocumentRegistrar registrar)
 {
     public async Task<Guid?> ExecuteAsync(ImportPortalDocumentRequest input, CancellationToken cancellationToken)
     {
         PortalDocument? catalog = await knowledgeReadRepository.FindAvailableCatalogDocumentAsync(input.CatalogId, cancellationToken);
-        if (catalog is null)
+        if (catalog?.Checksum is null || catalog.InLibrary)
         {
             return null;
         }
 
-        Guid id = Guid.NewGuid();
-        string checksum = await portalDocuments.DownloadAndStorePdfAsync(id, catalog.Url, cancellationToken);
+        Guid documentId = Guid.NewGuid();
+        bool saved = await actualizer.ImportAsync(catalog.Id, documentId, catalog.Checksum, cancellationToken);
+        if (!saved)
+        {
+            return null;
+        }
+
         KnowledgeDocumentRegistration registration = new(
-            id,
+            documentId,
             catalog.Title,
             pdfStorage.GetMetadataFileName(catalog.Filename),
-            checksum,
+            catalog.Checksum,
             input.Date,
             input.EffectiveDate,
             input.TargetIds,

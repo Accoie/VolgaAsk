@@ -9,12 +9,6 @@ internal static class HttpClientBindings
     {
         AddRagClient(services, configuration);
         AddCoreClients(services, configuration);
-        services.AddHttpClient(PortalPdfClient.PortalClient).ConfigurePrimaryHttpMessageHandler(
-            () => new HttpClientHandler
-            {
-                AllowAutoRedirect = false,
-                UseCookies = false,
-            });
     }
 
     private static void AddRagClient(IServiceCollection services, IConfiguration configuration)

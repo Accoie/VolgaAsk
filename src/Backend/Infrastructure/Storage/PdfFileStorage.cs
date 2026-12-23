@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 
+using VolgaAsk.Application.Contracts;
 using VolgaAsk.Application.Ports.Knowledge;
 
 namespace VolgaAsk.Infrastructure.Storage;
@@ -8,19 +9,18 @@ public sealed class PdfFileStorage(IConfiguration configuration) : IPdfFileStora
 {
     private string Root => configuration["KB_ROOT"] ?? "/storage/kb";
 
-    public static string GetRelativePath(Guid id)
-    {
-        return $"raw/{id:D}.pdf";
-    }
-
-    public string GetOriginalPath(Guid id)
-    {
-        return Path.Combine(Root, GetRelativePath(id));
-    }
+    private string UploadDirectory => Path.Combine(Root, "uploads");
 
     public string? FindFilePath(Guid id)
     {
-        return File.Exists(GetOriginalPath(id)) ? GetOriginalPath(id) : null;
+        string upload = GetUploadPath(id);
+        if (File.Exists(upload))
+        {
+            return upload;
+        }
+
+        string original = Path.Combine(Root, "raw", $"{id:D}{DocumentUploadRules.PdfExtension}");
+        return File.Exists(original) ? original : null;
     }
 
     public string GetMetadataFileName(string filename)
@@ -30,12 +30,12 @@ public sealed class PdfFileStorage(IConfiguration configuration) : IPdfFileStora
 
     public void DeletePdf(Guid id)
     {
-        File.Delete(GetOriginalPath(id));
+        File.Delete(GetUploadPath(id));
     }
 
     public Stream OpenPdf(Guid id)
     {
-        return new FileStream(GetOriginalPath(id), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        return OpenForReading(FindFilePath(id));
     }
 
     public string GetDownloadFileName(string filename)
@@ -45,8 +45,8 @@ public sealed class PdfFileStorage(IConfiguration configuration) : IPdfFileStora
 
     public async Task<string> SavePdfAndComputeChecksumAsync(Guid id, Stream pdf, CancellationToken cancellationToken)
     {
-        string path = GetOriginalPath(id);
-        Directory.CreateDirectory(Path.Combine(Root, "raw"));
+        string path = GetUploadPath(id);
+        Directory.CreateDirectory(UploadDirectory);
         bool wasFileCreated = false;
         try
         {
@@ -75,18 +75,33 @@ public sealed class PdfFileStorage(IConfiguration configuration) : IPdfFileStora
 
     public IEnumerable<Guid> EnumerateOriginalsOlderThan(DateTime cutoff)
     {
-        DirectoryInfo directory = new DirectoryInfo(Path.Combine(Root, "raw"));
+        DirectoryInfo directory = new DirectoryInfo(UploadDirectory);
         if (!directory.Exists)
         {
             yield break;
         }
 
-        foreach (FileInfo file in directory.EnumerateFiles("*.pdf"))
+        foreach (FileInfo file in directory.EnumerateFiles("*" + DocumentUploadRules.PdfExtension))
         {
             if (file.LastWriteTimeUtc < cutoff && Guid.TryParseExact(Path.GetFileNameWithoutExtension(file.Name), "D", out Guid id))
             {
                 yield return id;
             }
         }
+    }
+
+    private string GetUploadPath(Guid id)
+    {
+        return Path.Combine(UploadDirectory, $"{id:D}{DocumentUploadRules.PdfExtension}");
+    }
+
+    private static FileStream OpenForReading(string? path)
+    {
+        if (path is null)
+        {
+            throw new FileNotFoundException("Локальная копия PDF недоступна.");
+        }
+
+        return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
     }
 }

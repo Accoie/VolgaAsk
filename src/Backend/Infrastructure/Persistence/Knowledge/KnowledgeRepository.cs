@@ -91,7 +91,8 @@ public sealed class KnowledgeRepository(KnowledgeDbContext db, IPdfFileStorage p
             return true;
         }
 
-        return await db.Catalog.AnyAsync(row => row.Id == catalog.Id && row.Available && row.Url == catalog.Url, cancellationToken);
+        return await db.Catalog.Where(row => row.Available)
+            .AnyAsync(row => row.Id == catalog.Id && row.Checksum == catalog.Checksum, cancellationToken);
     }
 
     private async Task<bool> TryLinkAmendmentTargetsAsync(

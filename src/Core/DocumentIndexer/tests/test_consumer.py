@@ -16,7 +16,7 @@ from indexer import DocumentIndexer
 @pytest.mark.asyncio
 @pytest.mark.parametrize("invalid", [
     {"message_type": "unknown"}, {"message_id": "bad"}, {"document_id": "bad"},
-    {"file_path": None}, {"file_path": ""},
+    {"file_path": "../outside.pdf"}, {"file_path": ""},
 ])
 async def test_invalid_command_is_quarantined_without_indexing(invalid):
     document_id = uuid4()

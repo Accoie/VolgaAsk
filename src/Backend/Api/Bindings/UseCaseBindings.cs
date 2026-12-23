@@ -126,7 +126,7 @@ internal static class UseCaseBindings
         services.AddScoped<KnowledgeDocumentSearch>();
         services.AddScoped<IKnowledgeReadRepository, KnowledgeReadRepository>();
         services.AddScoped<IKnowledgeDocumentTitleRepository, KnowledgeDocumentTitleRepository>();
-        services.AddSingleton<IPortalPdfClient, PortalPdfClient>();
+        services.AddScoped<IDocumentActualizerClient, DocumentActualizerClient>();
         services.AddSingleton<IPdfFileStorage, PdfFileStorage>();
         services.AddScoped<IOrphanedPdfCleanup, OrphanedPdfCleanup>();
         services.AddScoped<KnowledgeDocumentRegistrar>();

@@ -202,3 +202,19 @@ def test_permanent_storage_failure_marks_unfinished_document_as_failed(indexer):
         document = session.get(Document, document_id)
         assert (document.status, document.error_code) == ("failed", "index_failed")
     assert original_pdf_path(document_id).is_file()
+
+
+def test_manual_upload_is_indexed_and_deleted(indexer, tmp_path, monkeypatch):
+    document_id, _ = register_pdf(indexer)
+    upload = tmp_path / "uploads" / f"{document_id}.pdf"
+    upload.parent.mkdir()
+    original_pdf_path(document_id).rename(upload)
+    pipeline = Mock(return_value=([fixture_chunk()], False))
+    monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
+
+    indexer.index_document(document_id, None)
+    pipeline.assert_called_once_with(upload)
+    with indexer.sessions.begin() as session:
+        session.get(Document, document_id).status = "deleting"
+    indexer.delete_document(document_id)
+    assert not upload.exists()

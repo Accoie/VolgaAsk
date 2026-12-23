@@ -35,6 +35,8 @@ services:
         condition: service_healthy
       template-management:
         condition: service_healthy
+      document-actualizer:
+        condition: service_started
       document-recognizer:
         condition: service_started
       intent-router:

@@ -1,6 +1,9 @@
 services:
   document-actualizer:
     build: .
+    user: "1654:1654"
+    volumes:
+      - ../../../storage/kb:/storage/kb
     environment:
       KB_ROOT: /storage/kb
       KB_DSN: postgresql://rag_service@pgvector/rag_service
