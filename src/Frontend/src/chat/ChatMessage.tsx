@@ -42,21 +42,6 @@ export function ChatMessage({ activeFileId, chatId, turn, busy, active, revising
   )
 }
 
-export function ReplyProgress({ status, answer }: { status: string; answer: string }) {
-  return (
-    <div className="loading" role="status">
-      <span className="answer-wave" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-        <span />
-        <span />
-      </span>
-      {status || (answer ? 'Продолжаю ответ…' : 'Думаю…')}
-    </div>
-  )
-}
-
 function getOptionLabel(option: ChatOption, index: number, options: ChatOption[]) {
   if (!option.templateId) return option.label
   const matching = options.filter((other) => other.label === option.label)

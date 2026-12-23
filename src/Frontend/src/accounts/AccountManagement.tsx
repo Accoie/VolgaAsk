@@ -1,3 +1,4 @@
+import { AccountsSkeleton } from '../shared/Skeletons'
 import { useOperation } from '../shared/useOperation'
 import { searchDelayMs, useResource } from '../shared/useResource'
 import { Pagination } from '../shared/Pagination'
@@ -86,7 +87,7 @@ export default function AccountManagement({ account }: { account: Account }) {
       <AccountFilters {...directory.filters} />
       {error && <p role="alert">{error}</p>}
       {loading ? (
-        <p role="status">Загрузка пользователей…</p>
+        <AccountsSkeleton />
       ) : (
         results && (
           <AccountList users={results.items} currentId={account.id} busy={busy} onAccountChange={applyAccountChanges} />

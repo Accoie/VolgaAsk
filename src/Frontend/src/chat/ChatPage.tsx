@@ -1,3 +1,4 @@
+import { ConversationSkeleton } from '../shared/Skeletons'
 import { useObservable } from '../shared/observable'
 
 import { useLayoutEffect, type RefObject } from 'react'
@@ -5,7 +6,8 @@ import { MarkdownText } from './MarkdownText'
 
 import { ChatComposer } from './ChatComposer'
 import { ChatGreeting, ChatSuggestions } from './ChatWelcome'
-import { ChatMessage, ReplyProgress } from './ChatMessage'
+import { ChatMessage } from './ChatMessage'
+import { ReplyProgress } from './ReplyProgress'
 import { useConversationScroll } from './useChatHistory'
 import type { ChatSession, PendingChatReply } from './useChatSession'
 import { type Turn } from './chatTypes'
@@ -46,7 +48,7 @@ function PendingReply({ reply, container }: { reply: PendingChatReply; container
       <div className="question">{reply.question}</div>
       <div className="answer">
         {answer && <MarkdownText text={answer} />}
-        <ReplyProgress answer={answer} status={status} />
+        {!answer && <ReplyProgress key={reply.question} mode={reply.mode} status={status} />}
       </div>
     </article>
   )
@@ -61,6 +63,7 @@ function ChatConversation({ session, onRevise }: { session: ChatSession; onRevis
   return (
     <section className="conversation" ref={conversation}>
       <div className="thread">
+        {history.loading && !history.turns.length && !pending && <ConversationSkeleton />}
         {history.hasEarlier && !busy && (
           <button
             className="load-more"

@@ -36,3 +36,24 @@ test('на узком экране кнопки загрузки заявлен�
   await expect(page.getByRole('button', { name: 'Шаблоны', exact: true })).toBeVisible()
   expect(await measureUploadTabs(page)).toEqual(before)
 })
+
+test('вкладки документов занимают всю высоту переключателя и не переносятся', async ({ page }) => {
+  await mockStaffWorkspace(page)
+  await page.goto('/')
+  await openSection(page, 'Управление документами')
+  const tabs = page.getByRole('group', { name: 'Раздел документов' })
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const name of ['База знаний', 'Шаблоны']) {
+      const tab = tabs.getByRole('button', { name })
+      await tab.hover({ position: { x: 8, y: 2 } })
+      await expect(tab).toHaveCSS('white-space', 'nowrap')
+      expect(await tab.evaluate((button) => {
+        const group = button.parentElement!
+        const style = getComputedStyle(group)
+        const height = group.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+        return button.clientHeight === height && group.scrollWidth <= group.clientWidth && button.matches(':hover')
+      })).toBe(true)
+    }
+  }
+})

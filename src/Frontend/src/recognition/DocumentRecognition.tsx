@@ -1,3 +1,4 @@
+import { DetailSkeleton, ListSkeleton } from '../shared/Skeletons'
 import { useState, useRef, useEffect, type Dispatch, type SetStateAction } from 'react'
 import type {
   ApplicationEntry,
@@ -71,7 +72,7 @@ export default function DocumentRecognition({ pending, setPending }: DocumentRec
         )}
         {screen === 'saved' && <SavedApplicationPage id={selectedId} />}
       </div>
-      <DeleteApplicationsDialog deletion={deletion} loading={archive.loading} />
+      {deletion.deleteTarget && <DeleteApplicationsDialog deletion={deletion} loading={archive.loading} />}
     </main>
   )
 }
@@ -96,7 +97,7 @@ function SavedApplicationPage({ id }: { id: string }) {
         <button onClick={reload}>Повторить</button>
       </p>
     )
-  if (!value) return <p role="status">Загружаем заявление…</p>
+  if (!value) return <DetailSkeleton />
   return <SavedApplication application={value} />
 }
 
@@ -105,10 +106,6 @@ function useApplicationDeletion(setPending: DocumentRecognitionProps['setPending
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<ApplicationDeleteTarget | null>(null)
-  const deleteDialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    if (deleteTarget) deleteDialog.current?.showModal()
-  }, [deleteTarget])
   async function deleteApplications(target: ApplicationDeleteTarget) {
     if (deleting) return
     setDeleting(true)
@@ -128,7 +125,7 @@ function useApplicationDeletion(setPending: DocumentRecognitionProps['setPending
       setDeleting(false)
     }
   }
-  return { deleting, deleteTarget, setDeleteTarget, deleteDialog, deleteApplications, error, setError }
+  return { deleting, deleteTarget, setDeleteTarget, deleteApplications, error, setError }
 }
 
 type ApplicationListProps = {
@@ -176,6 +173,7 @@ function ApplicationList(props: ApplicationListProps) {
   const { loading, error, total, hasNextPage, loadMore } = archive
   const { deleting, setDeleteTarget } = deletion
   const { visible, draftCount } = buildApplicationEntries(props)
+  const loadingArchive = loading && filter !== 'pending'
   const showTotal = filter !== 'pending' && !loading && !error
   const filters = [
     { key: 'all', label: 'Все', count: showTotal ? total + draftCount : undefined },
@@ -204,8 +202,8 @@ function ApplicationList(props: ApplicationListProps) {
           Показать ещё
         </button>
       )}
-      {loading && <p role="status">Загружаем заявления…</p>}
-      {!loading && !error && !visible.length && (
+      {loadingArchive && <ListSkeleton label="Загрузка заявлений" count={visible.length ? 1 : 3} />}
+      {!loadingArchive && !error && !visible.length && (
         <p>{query || filter !== 'all' ? 'Нет заявлений по выбранным условиям.' : 'У вас пока нет заявлений.'}</p>
       )}
       <div className="application-footer">
@@ -301,7 +299,11 @@ function ApplicationRow({
 }
 
 function DeleteApplicationsDialog({ deletion, loading }: { deletion: ApplicationDeletion; loading: boolean }) {
-  const { deleteDialog, setDeleteTarget, deleteTarget, deleting, deleteApplications } = deletion
+  const { setDeleteTarget, deleteTarget, deleting, deleteApplications } = deletion
+  const deleteDialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    deleteDialog.current?.showModal()
+  }, [])
   const clearingHistory = deleteTarget === 'history'
   return (
     <dialog
@@ -309,7 +311,10 @@ function DeleteApplicationsDialog({ deletion, loading }: { deletion: Application
       ref={deleteDialog}
       aria-labelledby="delete-application-title"
       aria-describedby="delete-application-description"
-      onClose={() => setDeleteTarget(null)}
+      onClose={(event) => {
+        setDeleteTarget(null)
+        if (event.currentTarget.returnValue === 'delete' && deleteTarget) void deleteApplications(deleteTarget)
+      }}
     >
       <h2 id="delete-application-title">{clearingHistory ? 'Очистить историю заявлений?' : 'Удалить заявление?'}</h2>
       <p id="delete-application-description">
@@ -319,14 +324,7 @@ function DeleteApplicationsDialog({ deletion, loading }: { deletion: Application
       </p>
       <form method="dialog" className="actions">
         <button autoFocus>Отмена</button>
-        <button
-          type="submit"
-          className="danger"
-          disabled={loading || deleting}
-          onClick={() => {
-            if (deleteTarget) void deleteApplications(deleteTarget)
-          }}
-        >
+        <button type="submit" value="delete" className="danger" disabled={loading || deleting}>
           {clearingHistory ? 'Подтвердить очистку' : 'Подтвердить удаление'}
         </button>
       </form>

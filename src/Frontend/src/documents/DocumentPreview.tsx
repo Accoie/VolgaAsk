@@ -1,3 +1,4 @@
+import { PreviewSkeleton } from '../shared/Skeletons'
 import { useEffect, useRef, useState } from 'react'
 import { downloadBlob } from '../shared/http/client'
 import { WorkspaceIcon } from '../shared/WorkspaceIcon'
@@ -46,10 +47,7 @@ export function DocumentPreview({ file, path, title, onClose, format = 'docx' }:
       )}
       {mediaUrl && format === 'pdf' && <iframe src={mediaUrl} title={title} />}
       {!docx && !mediaUrl && text === undefined && !failed && (
-        <div className="loading" role="status">
-          <span className="spinner" aria-hidden="true" />
-          Готовлю предпросмотр…
-        </div>
+        <PreviewSkeleton />
       )}
       {failed && <p role="alert">{DOCUMENT_PREVIEW_LOAD_FAILED}</p>}
     </dialog>

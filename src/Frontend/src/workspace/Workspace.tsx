@@ -1,3 +1,4 @@
+import { PageSkeleton } from '../shared/Skeletons'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { logout } from '../accounts/accountApi'
 import { type Account } from '../accounts/accountTypes'
@@ -58,7 +59,7 @@ export default function Workspace({ account, onSignOut, themeToggle, example }: 
       />
       <div className="layout">
         {logoutError && <p role="alert">{logoutError}</p>}
-        <Suspense fallback={<WorkspaceLoading />}>
+        <Suspense fallback={<PageSkeleton page={page} student={account.role === 'Student'} />}>
           <WorkspaceContent {...{ navigation, account, session, applications, setApplications }} />
         </Suspense>
       </div>
@@ -95,13 +96,16 @@ function DeleteChatDialog({
       ref={dialog}
       aria-labelledby="delete-chat-title"
       aria-describedby="delete-chat-description"
-      onClose={onClose}
+      onClose={(event) => {
+        onClose()
+        if (event.currentTarget.returnValue === 'delete') void onDeleteChat(chat)
+      }}
     >
       <h2 id="delete-chat-title">Удалить чат?</h2>
       <p id="delete-chat-description">«{chat.title}» исчезнет из истории.</p>
       <form method="dialog" className="actions">
         <button autoFocus>Отмена</button>
-        <button type="submit" className="danger" disabled={busy} onClick={() => void onDeleteChat(chat)}>
+        <button type="submit" value="delete" className="danger" disabled={busy}>
           Удалить
         </button>
       </form>
@@ -119,13 +123,6 @@ function useWorkspaceNavigation(account: Account) {
     setPage(target)
   }
   return { storageKey, page, navigate, back: () => setPage(previousPage.current) }
-}
-function WorkspaceLoading() {
-  return (
-    <main className="management" role="status">
-      Загрузка…
-    </main>
-  )
 }
 type WorkspaceContentProps = {
   navigation: ReturnType<typeof useWorkspaceNavigation>

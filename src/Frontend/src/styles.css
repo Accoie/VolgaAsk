@@ -178,26 +178,34 @@ h1 { font: 400 clamp(26px,3vw,36px)/1.2 'Kanit Cyrillic', sans-serif; letter-spa
 }
 .markdown-text em { color: inherit; font-style: italic }
 .loading { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; margin-block: 8px }
-.answer-wave { display: flex; align-items: center; gap: 2px; height: 18px; color: var(--blue) }
-.answer-wave span {
-  width: 3px; height: 16px; border-radius: 2px; background: currentColor;
-  animation: answer-wave 1s ease-in-out infinite;
+.reply-progress {
+  color: var(--blue);
+  font: 15px/1.5 Consolas, 'Liberation Mono', monospace;
+  margin-block: 8px;
 }
-.answer-wave span:nth-child(2) { animation-delay: -.825s }
-.answer-wave span:nth-child(3) { animation-delay: -.65s }
-.answer-wave span:nth-child(4) { animation-delay: -.475s }
-.answer-wave span:nth-child(5) { animation-delay: -.3s }
-@keyframes answer-wave {
-  0%, 100% { transform: scaleY(1); opacity: 1 }
-  50% { transform: scaleY(.25); opacity: .55 }
+.reply-phrase {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  border-right: 2px solid currentColor;
+  animation: reply-cursor .75s steps(1) infinite;
 }
+.reply-phrase.typing {
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  animation: reply-typing 3.4s steps(var(--letters)) both, reply-cursor .75s steps(1) infinite;
+}
+@keyframes reply-typing {
+  0%, 100% { width: 0 }
+  36%, 84% { width: calc(var(--letters) * 1ch) }
+}
+@keyframes reply-cursor { 50% { border-color: transparent } }
 .spinner { width: 16px; height: 16px; border: 2px solid var(--blue-border); border-top-color: var(--blue); border-radius: 50%; flex: none; animation: spin .75s linear infinite }
 @keyframes spin { to { transform: rotate(360deg) } }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none }
-  .answer-wave span { animation: none }
-  .answer-wave span:nth-child(even) { height: 11px }
-  .answer-wave span:first-child, .answer-wave span:last-child { height: 6px }
+  .reply-phrase, .reply-phrase.typing { animation: none; border: 0; white-space: normal }
 }
 .send, .primary { color: white; background: var(--primary-action); border: 0; font-weight: 600 }
 .send:hover:enabled, .primary:hover:enabled { background: var(--primary-action-hover) }
@@ -279,15 +287,6 @@ input[type=checkbox]:disabled { cursor: default }
 .expandable-title__measure { position: absolute; inset: 0 auto auto 0; width: 100%; visibility: hidden; pointer-events: none; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere }
 .expandable-title__toggle { display: block; margin-top: 3px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--blue); font-size: 12px }
 .expandable-title__toggle:hover:enabled { background: transparent; text-decoration: underline; box-shadow: none }
-.document-skeleton-list { display: grid }
-.document-skeleton-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 17px 0; border-bottom: 1px solid var(--line) }
-.document-skeleton-content { flex: 1; min-width: 0 }
-.document-skeleton-line { display: block; height: 14px; border-radius: 7px; background: linear-gradient(90deg, #e8edf3 25%, #f5f7fa 50%, #e8edf3 75%); background-size: 200% 100%; animation: skeleton-shimmer 1.4s ease-in-out infinite }
-.document-skeleton-title { width: min(78%, 520px); height: 19px }
-.document-skeleton-meta { width: min(42%, 280px); margin-top: 10px }
-.document-skeleton-action { width: 92px; height: 38px; flex: none }
-@keyframes skeleton-shimmer { to { background-position: -200% 0 } }
-@media (prefers-reduced-motion: reduce) { .document-skeleton-line { animation: none } }
 .document-card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 20px; margin: 12px 0 }
 .document-card h3, .document-card h4 { margin: 0 0 6px }
 .document-card > .actions { margin-block: 12px }
@@ -329,7 +328,7 @@ input[type=checkbox]:disabled { cursor: default }
   animation: soft-fade .28s ease-out both;
 }
 .greeting, .thread > article, .document-card, .management > .kb,
-.document-skeleton-row, .component-form, .component-row {
+.component-form, .component-row {
   animation: soft-enter .22s ease-out both;
 }
 .management .row, .kb .row { animation: soft-enter .2s ease-out both }

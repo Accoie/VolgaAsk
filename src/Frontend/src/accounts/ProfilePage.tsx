@@ -1,3 +1,4 @@
+import { ProfileSkeleton } from '../shared/Skeletons'
 import { profilePath } from './accountApi'
 import { useResource } from '../shared/useResource'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
@@ -37,7 +38,7 @@ export default function ProfilePage({ account, onBack }: { account: Account; onB
       <h1>Мой профиль</h1>
       <ProfileIdentity account={account} profile={profile} />
       {error && <p role="alert">{error}</p>}
-      {!profile && !error && <p role="status">Загрузка профиля…</p>}
+      {!profile && !error && <ProfileSkeleton student={account.role === 'Student'} />}
       {profile && <ProfileDetails account={account} profile={profile} />}
     </main>
   )

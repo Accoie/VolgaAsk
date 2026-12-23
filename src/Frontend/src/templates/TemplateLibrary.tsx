@@ -1,6 +1,6 @@
+import { ListSkeleton, PreviewSkeleton } from '../shared/Skeletons'
 import { FilterTabs } from '../shared/FilterTabs'
 import {
-  fetchTemplateEditor,
   deleteTemplate,
   importTemplate,
   uploadTemplate,
@@ -15,8 +15,8 @@ import { useOperation } from '../shared/useOperation'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
 import { DocxViewer } from '../documents/DocxViewer'
 import { DocumentPreview } from '../documents/DocumentPreview'
-import type { TemplateEditorData, TemplateSummary, PortalTemplate } from './templateTypes'
-import { DocumentAction, DocumentListSkeleton } from '../documents/DocumentList'
+import type { TemplateSummary, PortalTemplate } from './templateTypes'
+import { DocumentAction } from '../documents/DocumentList'
 import { useSessionState } from '../shared/sessionState'
 
 type TemplateListItem = { kind: 'library'; item: TemplateSummary } | { kind: 'catalog'; item: PortalTemplate }
@@ -27,7 +27,7 @@ function useTemplateList<T>(path: string, enabled = true) {
   return { items: value ?? [], loading, error, retry: reload }
 }
 
-type TemplateLibraryProps = { onEditTemplate: (editor: TemplateEditorData) => void; storageKey: string }
+type TemplateLibraryProps = { onEditTemplate: (id: string) => void; storageKey: string }
 type TemplateView = 'library' | 'portal' | 'all'
 
 function useTemplateLibrary({ onEditTemplate, storageKey }: TemplateLibraryProps) {
@@ -186,9 +186,8 @@ function TemplateThumbnail({ template }: { template: TemplateSummary }) {
   if (failed) return <p role="alert">Предпросмотр недоступен. Откройте редактор для проверки шаблона.</p>
   if (!file)
     return (
-      <div className="loading" role="status">
-        <span className="spinner" />
-        Готовлю предпросмотр…
+      <div className="template-thumbnail">
+        <PreviewSkeleton />
       </div>
     )
   return (
@@ -227,12 +226,12 @@ function useTemplateActions({
   function openTemplateEditor(entry: TemplateListItem) {
     return executeTemplateAction(async () => {
       if (entry.kind === 'library') {
-        onEditTemplate(await fetchTemplateEditor(entry.item.id))
+        onEditTemplate(entry.item.id)
         return
       }
       const imported = await importTemplate(entry.item.id)
       refreshLists()
-      onEditTemplate(await fetchTemplateEditor(imported.id))
+      onEditTemplate(imported.id)
     })
   }
 
@@ -290,7 +289,7 @@ function TemplateRows({
             </p>
           )
       )}
-      {loading && <DocumentListSkeleton />}
+      {loading && <ListSkeleton label="Загрузка шаблонов" />}
       {showEmpty && <p>{importedAll ? 'Все бланки МФЦ уже добавлены.' : 'Документы не найдены.'}</p>}
       {items.map((entry) => (
         <button

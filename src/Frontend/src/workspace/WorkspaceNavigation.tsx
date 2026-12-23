@@ -1,3 +1,4 @@
+import { HistorySkeleton } from '../shared/Skeletons'
 import { SettingsButton } from '../shared/SettingsButton'
 import { useRef, type ReactNode } from 'react'
 import { roles, type Account } from '../accounts/accountTypes'
@@ -89,6 +90,7 @@ function ChatHistoryList(props: WorkspaceNavigationProps) {
         {!chatList.loading && !chatList.error && !visible.length && (
           <p role="status">{query.trim() ? 'Чаты не найдены' : 'Здесь появятся ваши чаты'}</p>
         )}
+        {chatList.loading && !visible.length && <HistorySkeleton />}
         {visible.map((chat) => (
           <div className="history-item" key={chat.id}>
             <button

@@ -6,6 +6,8 @@
 }
 .management-heading { justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 26px }
 .management-heading h1 { margin: 0; text-wrap: balance }
+.management-heading .management-tabs { display: grid; grid-template-columns: repeat(2, 1fr); align-items: stretch }
+.management-heading .management-tabs button { white-space: nowrap; min-width: max-content }
 .document-tools { margin-bottom: 18px; gap: 14px; font-size: 14px }
 .document-tools .history-search { flex: 1; min-width: 0 }
 .document-tools .primary { min-height: 44px; justify-content: center; font-weight: 500 }

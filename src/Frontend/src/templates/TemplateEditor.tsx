@@ -23,7 +23,9 @@ export default function TemplateEditor(props: TemplateEditorProps) {
     <main className="template-editor" aria-busy={busy}>
       <EditorHeading editor={editor} />
       <div className="editor-layout" inert={busy}>
-        <EditorDocument document={document} library={library} initial={props.initial} busy={busy} />
+        {(!editor.error || document.layout) && (
+          <EditorDocument document={document} library={library} initial={props.initial} busy={busy} />
+        )}
         <FieldPanel
           library={library}
           sources={props.initial.profile_sources}

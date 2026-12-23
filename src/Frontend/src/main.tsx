@@ -1,3 +1,4 @@
+import { WelcomeSkeleton } from './shared/Skeletons'
 import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { login, fetchCurrentAccount } from './accounts/accountApi'
@@ -70,11 +71,11 @@ function App() {
     setAccount(null)
     setExample(undefined)
   }
-  if (account === undefined) return <main className="login">Загрузка…</main>
+  if (account === undefined) return <WelcomeSkeleton />
 
   if (account)
     return (
-      <Suspense fallback={<main className="login">Загрузка…</main>}>
+      <Suspense fallback={<WelcomeSkeleton />}>
         <Workspace
           key={account.id}
           account={account}

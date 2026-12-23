@@ -66,7 +66,9 @@ test('завершение старого запроса не заменяет �
 test('ввод и токены не требуют повторного рендера родительского компонента', async () => {
   const { started, response, input, onRender } = beginReply()
   await waitFor(() => expect(started).toHaveBeenCalledOnce())
-  await screen.findByText('Думаю…')
+  const progress = await screen.findByRole('status', { name: 'Подготовка ответа' })
+  fireEvent.animationEnd(screen.getByText('Изучаю запрос'))
+  expect(progress.textContent).toBe('Ищу документы')
   let stream!: ReadableStreamDefaultController<Uint8Array>
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -78,6 +80,7 @@ test('ввод и токены не требуют повторного ренд
   fireEvent.change(input, { target: { value: 'Новое сообщение' } })
   stream.enqueue(new TextEncoder().encode('data: {"type":"token","text":"Часть ответа"}\n\n'))
   await screen.findByText('Часть ответа')
+  expect(progress.isConnected).toBe(false)
   expect(onRender).not.toHaveBeenCalled()
   await act(async () => stream.close())
 })

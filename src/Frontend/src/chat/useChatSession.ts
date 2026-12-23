@@ -4,13 +4,17 @@ import { createObservable } from '../shared/observable'
 import { errorMessage } from '../shared/http/errors'
 import { type Chat } from './chatTypes'
 import { streamChatReply, type ReplyProgressState } from './chatStream'
-import { buildMessageInput, type SendMessage } from './chatCommands'
+import { buildMessageInput, type MessageInput, type SendMessage } from './chatCommands'
 import { useChatComposer } from './ChatComposer'
 import type { ChatSuggestion } from './ChatWelcome'
 import { useChatList } from './useChatList'
 import { useChatHistory } from './useChatHistory'
 
-export type PendingChatReply = { question: string; progress: ReturnType<typeof createObservable<ReplyProgressState>> }
+export type PendingChatReply = {
+  question: string
+  mode: MessageInput['mode']
+  progress: ReturnType<typeof createObservable<ReplyProgressState>>
+}
 
 function useReplyStreams() {
   const [streams, setStreams] = useState<Record<string, PendingChatReply>>({})
@@ -31,9 +35,10 @@ function useReplyStreams() {
     })
   }
 
-  function startReply(id: string, question: string) {
+  function startReply(id: string, input: MessageInput) {
+    const { question, mode, choice } = input
     const progress = createObservable<ReplyProgressState>({ answer: '', status: '' })
-    setStreams((current) => ({ ...current, [id]: { question, progress } }))
+    setStreams((current) => ({ ...current, [id]: { question, mode: choice ?? mode, progress } }))
     return progress.set
   }
   return { active: active.current, streams, startReply, finishReply }
@@ -131,7 +136,7 @@ function createMessageSender(context: SendMessageContext): SendMessage {
       if (!chatId) chatId = await createChatForMessage(context, controller)
       if (controller.signal.aborted) return
       replies.active.set(chatId, controller)
-      const onProgress = replies.startReply(chatId, question)
+      const onProgress = replies.startReply(chatId, input)
       const expectedTurnId = history.turns.at(-1)?.id
       const updated = await streamChatReply(chatId, { ...input, expectedTurnId }, controller.signal, onProgress)
       chatList.moveChatToTop(updated)

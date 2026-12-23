@@ -1,6 +1,7 @@
+import { DetailSkeleton } from '../shared/Skeletons'
 import { buildEditorPath as getEditorPath } from '../templates/templateApi'
 import { useResource } from '../shared/useResource'
-import { lazy, useState } from 'react'
+import { lazy, Suspense } from 'react'
 import { TemplateLibrary } from '../templates/TemplateLibrary'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
 import { KnowledgeBase } from './KnowledgeBase'
@@ -13,16 +14,25 @@ const TemplateEditor = lazy(() => import('../templates/TemplateEditor'))
 export default function DocumentManagement({ storageKey }: { storageKey: string }) {
   const [section, setSection] = useSessionState<'kb' | 'templates'>(storageKey + '.section', 'kb')
   const [editorId, setEditorId] = useSessionState(storageKey + '.editor', '')
-  const [editor, setEditor] = useState<TemplateEditorData>()
-  const editorPath = editorId && !editor ? getEditorPath(editorId) : null
-  const { value: restored, error: restoreError, reload } = useResource<TemplateEditorData>(editorPath)
-  const current = editor ?? restored
+  const editorPath = editorId ? getEditorPath(editorId) : null
+  const { value: current, error: restoreError, reload } = useResource<TemplateEditorData>(editorPath)
   function closeEditor() {
     setEditorId('')
-    setEditor(undefined)
   }
-  if (current) return <TemplateEditor key={current.id} initial={current} storageKey={storageKey} onClose={closeEditor} />
-  if (editorId) return <RestoreTemplateEditor restoreError={restoreError} onReload={reload} onCloseEditor={closeEditor} />
+  if (current)
+    return (
+      <Suspense
+        fallback={
+          <main className="management">
+            <DetailSkeleton editor />
+          </main>
+        }
+      >
+        <TemplateEditor key={current.id} initial={current} storageKey={storageKey} onClose={closeEditor} />
+      </Suspense>
+    )
+  if (editorId)
+    return <RestoreTemplateEditor restoreError={restoreError} onReload={reload} onCloseEditor={closeEditor} />
   return (
     <main className="management document-workspace">
       <div className="management-heading">
@@ -39,15 +49,7 @@ export default function DocumentManagement({ storageKey }: { storageKey: string 
         </div>
       </div>
       {section !== 'templates' && <KnowledgeBase storageKey={storageKey} />}
-      {section === 'templates' && (
-        <TemplateLibrary
-          storageKey={storageKey}
-          onEditTemplate={(templateEditorData) => {
-            setEditor(templateEditorData)
-            setEditorId(templateEditorData.id)
-          }}
-        />
-      )}
+      {section === 'templates' && <TemplateLibrary storageKey={storageKey} onEditTemplate={setEditorId} />}
     </main>
   )
 }
@@ -69,7 +71,7 @@ function RestoreTemplateEditor({
           <button onClick={onReload}>Повторить</button>
         </>
       ) : (
-        <p role="status">Загрузка редактора…</p>
+        <DetailSkeleton editor />
       )}
       <button className="back-button" onClick={onCloseEditor}>
         К шаблонам

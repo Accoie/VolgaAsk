@@ -140,22 +140,6 @@ export function ExpandableTitle(props: ExpandableTitleProps) {
   )
 }
 
-export function DocumentListSkeleton() {
-  return (
-    <div className="document-skeleton-list" role="status" aria-label="Загружаются документы">
-      {Array.from({ length: 3 }, (_, index) => (
-        <div className="document-skeleton-row" key={index} aria-hidden="true">
-          <div className="document-skeleton-content">
-            <span className="document-skeleton-line document-skeleton-title" />
-            <span className="document-skeleton-line document-skeleton-meta" />
-          </div>
-          <span className="document-skeleton-line document-skeleton-action" />
-        </div>
-      ))}
-    </div>
-  )
-}
-
 function TitleAction({ title, href, onActivate, disabled, className }: ExpandableTitleProps & { className: string }) {
   if (href)
     return (

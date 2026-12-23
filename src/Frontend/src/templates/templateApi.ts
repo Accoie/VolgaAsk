@@ -1,5 +1,5 @@
 import { requestJson, buildPostOptions, buildPutOptions, downloadBlob } from '../shared/http/client'
-import type { TemplateEditorData, FieldOptions, TemplateChanges, TemplateField } from './templateTypes'
+import type { FieldOptions, TemplateChanges, TemplateField } from './templateTypes'
 
 export const templatesPath = 'templates'
 export const portalPath = templatesPath + '/catalog'
@@ -7,9 +7,6 @@ const componentsPath = templatesPath + '/components'
 
 export function buildEditorPath(id: string) {
   return `templates/${id}/editor`
-}
-export function fetchTemplateEditor(id: string) {
-  return requestJson<TemplateEditorData>(buildEditorPath(id))
 }
 export function importTemplate(id: string) {
   return requestJson<{ id: string }>(`${portalPath}/${id}/import`, buildPostOptions())

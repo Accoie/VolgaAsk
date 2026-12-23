@@ -1,3 +1,4 @@
+import { PreviewSkeleton } from '../shared/Skeletons'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 const DOCX_RENDER_FAILED = 'Не удалось показать макет DOCX.'
@@ -15,20 +16,24 @@ type DocxViewerProps = {
   onRender?: (body: HTMLElement) => void
 }
 export function DocxViewer({ file, title, className, onRender, thumbnail = false }: DocxViewerProps) {
-  const { frame, failed, setReady } = useDocxFrame({ file, onRender, thumbnail })
+  const { frame, failed, rendered, setReady } = useDocxFrame({ file, onRender, thumbnail })
 
   return (
     <>
       {failed && <p role="alert">{DOCX_RENDER_FAILED}</p>}
-      <iframe
-        tabIndex={thumbnail ? -1 : undefined}
-        className={className}
-        title={title}
-        ref={frame}
-        sandbox="allow-same-origin"
-        onLoad={() => setReady(true)}
-        srcDoc={frameDocument}
-      />
+      <div className="docx-frame">
+        {!rendered && !failed && <PreviewSkeleton />}
+        <iframe
+          inert={!rendered}
+          tabIndex={thumbnail ? -1 : undefined}
+          className={className}
+          title={title}
+          ref={frame}
+          sandbox="allow-same-origin"
+          onLoad={() => setReady(true)}
+          srcDoc={frameDocument}
+        />
+      </div>
     </>
   )
 }
@@ -40,6 +45,7 @@ function useDocxFrame({ file, onRender, thumbnail }: Omit<DocxViewerProps, 'titl
     afterRender.current = onRender
   }, [onRender])
   const [ready, setReady] = useState(false)
+  const [rendered, setRendered] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     const page = frame.current?.contentDocument
@@ -61,6 +67,7 @@ function useDocxFrame({ file, onRender, thumbnail }: Omit<DocxViewerProps, 'titl
         if (!active) return
         if (thumbnail) observer = fitThumbnail(body)
         afterRender.current?.(body)
+        setRendered(true)
       })
       .catch(() => {
         if (active) setFailed(true)
@@ -72,7 +79,7 @@ function useDocxFrame({ file, onRender, thumbnail }: Omit<DocxViewerProps, 'titl
       styleContainer.remove()
     }
   }, [file, ready, thumbnail])
-  return { frame, failed, setReady }
+  return { frame, failed, rendered, setReady }
 }
 function fitThumbnail(body: HTMLElement) {
   const page = body.ownerDocument

@@ -1,3 +1,4 @@
+import { ListSkeleton } from '../shared/Skeletons'
 import { searchDelayMs } from '../shared/useResource'
 import { Pagination } from '../shared/Pagination'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -20,7 +21,7 @@ import {
 import { FilterTabs } from '../shared/FilterTabs'
 import { usePolling } from '../shared/usePolling'
 import { useOperation } from '../shared/useOperation'
-import { DocumentAction, DocumentListSkeleton, DocumentRow } from './DocumentList'
+import { DocumentAction, DocumentRow } from './DocumentList'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
 import { DocumentPreview } from './DocumentPreview'
 import { useSessionState } from '../shared/sessionState'
@@ -266,7 +267,7 @@ function KnowledgeDocumentList({
       </p>
     )
   const catalog = page.value
-  if (!catalog) return <DocumentListSkeleton />
+  if (!catalog) return <ListSkeleton label="Загрузка документов" />
   const count = buildDocumentTabs(catalog).find((tab) => tab.key === section)?.count ?? 0
   return (
     <>
@@ -356,18 +357,22 @@ function useDocumentDialog(setError: (message: string) => void) {
     setError('')
     uploadDialog.current?.showModal()
   }
-  return { uploadSource, setUploadSource, amends, setAmends, preview, setPreview, uploadDialog, openUploadDialog }
+  function closeUploadDialog() {
+    setError('')
+    setUploadSource(null)
+  }
+  return { uploadSource, closeUploadDialog, amends, setAmends, preview, setPreview, uploadDialog, openUploadDialog }
 }
 
 function DocumentUploadDialog({ state }: { state: DocumentActions }) {
   const { busy, submitDocumentUpload, error } = state
-  const { uploadDialog, setUploadSource, uploadSource, amends, setAmends } = state.dialog
+  const { uploadDialog, closeUploadDialog, uploadSource, amends, setAmends } = state.dialog
   return (
     <dialog
       ref={uploadDialog}
       className="kb-upload"
       aria-labelledby="kb-upload-title"
-      onClose={() => setUploadSource(null)}
+      onClose={closeUploadDialog}
       onCancel={(event) => {
         if (busy) event.preventDefault()
       }}

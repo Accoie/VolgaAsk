@@ -1,7 +1,7 @@
+import { SuggestionsSkeleton } from '../shared/Skeletons'
 import type { ReactNode } from 'react'
 import { SettingsButton } from '../shared/SettingsButton'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
-import university from '../assets/volgatech.jpg'
 import { useResource } from '../shared/useResource'
 import { buildSuggestions, intentActions, type ChatSuggestion, type SuggestionTopics } from './suggestions'
 
@@ -25,14 +25,15 @@ export function ChatGreeting({ name }: { name?: string }) {
         <p>Что хотите узнать или оформить в Волгатехе?</p>
       </div>
       <div className="campus">
-        <img src={university} alt="Волгатех" />
+        <span className="brand-emblem" role="img" aria-label="Волгатех" />
       </div>
     </div>
   )
 }
 
 export function ChatSuggestions({ onChooseSuggestion }: { onChooseSuggestion: (example: ChatSuggestion) => void }) {
-  const { value } = useResource<SuggestionTopics>('chats/suggestions')
+  const { value, loading } = useResource<SuggestionTopics>('chats/suggestions')
+  if (loading) return <SuggestionsSkeleton />
   if (!value) return null
   return <SuggestionList items={buildSuggestions(value)} onChooseSuggestion={onChooseSuggestion} />
 }

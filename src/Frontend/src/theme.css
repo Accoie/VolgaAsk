@@ -25,10 +25,6 @@
 [data-theme="dark"] dialog { background: var(--surface) }
 [data-theme="dark"] .brand { color: inherit }
 [data-theme="dark"] a { color: var(--blue) }
-[data-theme="dark"] .document-skeleton-line {
-  background: linear-gradient(90deg, var(--surface) 25%, var(--hover) 50%, var(--surface) 75%);
-  background-size: 200% 100%;
-}
 [data-theme="dark"] [role="alert"] { color: #ffa4a9 }
 [data-theme="dark"] .delete-dialog .danger { background: #aa3443 }
 [data-theme="dark"] .delete-dialog .danger:hover:enabled { background: #bb4050 }
