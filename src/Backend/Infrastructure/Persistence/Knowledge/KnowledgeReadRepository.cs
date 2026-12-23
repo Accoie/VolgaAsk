@@ -19,7 +19,8 @@ public sealed class KnowledgeReadRepository(KnowledgeDbContext db, KnowledgeDocu
 
     public Task<bool> IsAvailableVersionAsync(Guid id, string? version, CancellationToken cancellationToken)
     {
-        return db.Documents.AnyAsync(row => row.Id == id && row.Status == KnowledgeDocument.Ready && row.Checksum == version, cancellationToken);
+        return db.Documents.Where(row => row.Status == KnowledgeDocument.Ready)
+            .AnyAsync(row => row.Id == id && row.Checksum == version, cancellationToken);
     }
 
     public Task<List<AmendmentTarget>> ListAmendmentTargetsAsync(PaginationOptions window, CancellationToken cancellationToken)

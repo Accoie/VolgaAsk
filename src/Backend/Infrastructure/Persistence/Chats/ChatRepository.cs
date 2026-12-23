@@ -24,8 +24,8 @@ public sealed class ChatRepository(ApplicationDbContext db) : IChatRepository
 
     public Task<DocumentSession?> FindActiveDocumentRevisionAsync(Guid chatId, Guid fileId, CancellationToken cancellationToken)
     {
-        return db.Turns.Where(turn => turn.ChatId == chatId && turn.FileId == fileId &&
-            db.Chats.Any(chat => chat.Id == chatId && chat.ActiveFileId == turn.FileId))
+        return db.Turns.Where(turn => turn.ChatId == chatId && turn.FileId == fileId)
+            .Where(turn => db.Chats.Any(chat => chat.Id == chatId && chat.ActiveFileId == turn.FileId))
             .Select(turn => turn.Revision).SingleOrDefaultAsync(cancellationToken);
     }
 

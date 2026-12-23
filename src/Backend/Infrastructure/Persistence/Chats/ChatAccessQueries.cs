@@ -31,7 +31,9 @@ internal static class ChatAccessQueries
 
     internal static IQueryable<Chat> QueryUnlockedChat(this ApplicationDbContext db, ChatKey key)
     {
-        return db.QueryOwnedChats(key.OwnerId).Where(chat => chat.Id == key.ChatId && (chat.ProcessingToken == null || chat.ProcessingUntil < DateTime.UtcNow));
+        return db.QueryOwnedChats(key.OwnerId)
+            .Where(chat => chat.Id == key.ChatId)
+            .Where(chat => chat.ProcessingToken == null || chat.ProcessingUntil < DateTime.UtcNow);
     }
 
     internal static IQueryable<Chat> QueryChatWithWriteLock(this ApplicationDbContext db, ChatWriteLock writeLock)

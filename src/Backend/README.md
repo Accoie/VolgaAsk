@@ -2,7 +2,7 @@
 
 [VolgaAsk](../../README.md) / [Запуск проекта](../../README.md#запуск)
 
-API на ASP.NET Core 8 связывает браузер с сервисами обработки документов и чата. Внешняя точка входа — nginx из [Frontend](../Frontend/README.md).
+API на ASP.NET Core 10 связывает браузер с сервисами обработки документов и чата. Внешняя точка входа — [nginx](../Nginx/README.md).
 
 ## Доступ и данные
 
@@ -43,7 +43,7 @@ API на ASP.NET Core 8 связывает браузер с сервисами 
 
 ## Сборка
 
-Из корня проекта с .NET SDK 8 выполните сборку. Настройки анализаторов находятся в [Directory.Build.props](Directory.Build.props).
+Из корня проекта с .NET SDK 10 выполните сборку. Настройки анализаторов находятся в [Directory.Build.props](Directory.Build.props).
 
 ```powershell
 dotnet build src/Backend/VolgaAsk.Backend.sln

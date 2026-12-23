@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
-using VolgaAsk.Domain.Entities;
 using VolgaAsk.Domain.Enums;
 using VolgaAsk.Domain.Repositories;
+using VolgaAsk.Domain.ValueObjects.Accounts;
 
 namespace VolgaAsk.Infrastructure.Persistence.Accounts;
 
@@ -12,16 +12,16 @@ internal sealed class AccountAccessTransaction(
     AccountProfileWriter profiles,
     IDbContextTransaction transaction) : IAccountAccessTransaction
 {
-    public async Task<AccountAccessChangeResult> CommitAccessChangeAsync(Guid administratorId, Account account, Role? role, CancellationToken cancellationToken)
+    public async Task<AccountAccessChangeResult> CommitAccessChangeAsync(AccountAccessChange change, CancellationToken cancellationToken)
     {
-        if (!await db.QueryActiveAdministratorIds().ContainsAsync(administratorId, cancellationToken))
+        if (!await db.QueryActiveAdministratorIds().ContainsAsync(change.AdministratorId, cancellationToken))
         {
             return AccountAccessChangeResult.Revoked;
         }
 
-        if (role.HasValue)
+        if (change.NewRole is Role role)
         {
-            await profiles.AssignProfileForRoleAsync(account, role.Value, cancellationToken);
+            await profiles.AssignProfileForRoleAsync(change.Account, role, cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);

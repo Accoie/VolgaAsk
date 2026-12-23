@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Mime;
 
 using VolgaAsk.Application.Contracts.Recognition;
 using VolgaAsk.Application.Ports.Recognition;
@@ -49,7 +50,7 @@ public sealed class DocumentRecognitionClient(IHttpClientFactory clients) : IDoc
         {
             string message = RecognitionFailed;
             bool shouldExposeDetails = response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity;
-            if (shouldExposeDetails && response.Content.Headers.ContentType?.MediaType == "text/plain")
+            if (shouldExposeDetails && response.Content.Headers.ContentType?.MediaType == MediaTypeNames.Text.Plain)
             {
                 message = await response.Content.ReadAsStringAsync(cancellationToken);
             }

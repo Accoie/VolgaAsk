@@ -8,7 +8,18 @@ public record ChatDraft(
     string RoutingQuestion = "",
     bool Paused = false)
 {
-    public bool CanAnswerForm => Document != null && !Paused && RoutingQuestion.Length == 0;
+    public bool CanAnswerForm
+    {
+        get
+        {
+            if (Paused || Document is null)
+            {
+                return false;
+            }
+
+            return RoutingQuestion.Length == 0;
+        }
+    }
 
     public DialogState? State => Document?.State;
 

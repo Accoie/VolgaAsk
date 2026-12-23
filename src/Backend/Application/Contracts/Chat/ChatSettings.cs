@@ -12,9 +12,14 @@ public sealed class ChatSettings
 
     public void Validate()
     {
-        if (HistoryLimit <= 0 || HistoryCharacters <= 0 || AnswerTimeout <= TimeSpan.Zero || LockGracePeriod <= TimeSpan.Zero)
+        if (HistoryLimit <= 0 || HistoryCharacters <= 0)
         {
-            throw new InvalidOperationException("Лимиты истории и интервалы обработки чата должны быть положительными.");
+            throw new InvalidOperationException("Лимиты истории должны быть положительными.");
+        }
+
+        if (AnswerTimeout <= TimeSpan.Zero || LockGracePeriod <= TimeSpan.Zero)
+        {
+            throw new InvalidOperationException("Интервалы обработки чата должны быть положительными.");
         }
     }
 }

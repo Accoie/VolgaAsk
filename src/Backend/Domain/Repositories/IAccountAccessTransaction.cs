@@ -1,9 +1,9 @@
-using VolgaAsk.Domain.Entities;
 using VolgaAsk.Domain.Enums;
+using VolgaAsk.Domain.ValueObjects.Accounts;
 
 namespace VolgaAsk.Domain.Repositories;
 
 public interface IAccountAccessTransaction : IAsyncDisposable
 {
-    Task<AccountAccessChangeResult> CommitAccessChangeAsync(Guid administratorId, Account account, Role? role, CancellationToken cancellationToken);
+    Task<AccountAccessChangeResult> CommitAccessChangeAsync(AccountAccessChange change, CancellationToken cancellationToken);
 }

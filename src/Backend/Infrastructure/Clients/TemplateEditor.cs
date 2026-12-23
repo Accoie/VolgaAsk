@@ -1,6 +1,8 @@
 using System.Net.Http.Json;
+using System.Net.Mime;
 using System.Text.Json;
 
+using VolgaAsk.Application.Contracts;
 using VolgaAsk.Application.Contracts.Templates;
 using VolgaAsk.Application.Ports.Templates;
 using VolgaAsk.Infrastructure.Serialization;
@@ -21,10 +23,10 @@ public sealed class TemplateEditor(IHttpClientFactory clients) : ITemplateEditor
         return SendEditorRequestAsync("templates/catalog", cancellationToken);
     }
 
-    public async Task<TemplateResponse> UploadTemplateAsync(Stream stream, string filename, string title, CancellationToken cancellationToken)
+    public async Task<TemplateResponse> UploadTemplateAsync(TemplateUpload upload, CancellationToken cancellationToken)
     {
-        using StreamContent content = new(stream);
-        string path = $"templates/upload?title={Uri.EscapeDataString(title)}&filename={Uri.EscapeDataString(filename)}";
+        using StreamContent content = new(upload.Content);
+        string path = $"templates/upload?title={Uri.EscapeDataString(upload.Title)}&filename={Uri.EscapeDataString(upload.Filename)}";
         return await SendEditorRequestAsync(path, cancellationToken, HttpMethod.Post, content);
     }
 
@@ -90,16 +92,16 @@ public sealed class TemplateEditor(IHttpClientFactory clients) : ITemplateEditor
         int status = (int)response.StatusCode;
         if (!response.IsSuccessStatusCode)
         {
-            return new(status, "text/plain; charset=utf-8", [], await ReadCatalogErrorAsync(response.Content, cancellationToken));
+            return new(status, DocumentMediaTypes.Utf8PlainText, [], await ReadCatalogErrorAsync(response.Content, cancellationToken));
         }
 
-        string media = response.Content.Headers.ContentType?.MediaType ?? "application/json";
+        string media = response.Content.Headers.ContentType?.MediaType ?? MediaTypeNames.Application.Json;
         return new(status, media, await response.Content.ReadAsByteArrayAsync(cancellationToken));
     }
 
     private static async Task<string> ReadCatalogErrorAsync(HttpContent content, CancellationToken cancellationToken)
     {
-        if (content.Headers.ContentType?.MediaType != "application/json")
+        if (content.Headers.ContentType?.MediaType != MediaTypeNames.Application.Json)
         {
             return CatalogRequestFailed;
         }

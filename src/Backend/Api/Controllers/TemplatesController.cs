@@ -1,9 +1,11 @@
-using System.ComponentModel.DataAnnotations;
+using System.Net.Mime;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using VolgaAsk.Api.Authentication;
+using VolgaAsk.Api.Controllers.Requests;
+using VolgaAsk.Application.Contracts;
 using VolgaAsk.Application.Contracts.Templates;
 using VolgaAsk.Application.Ports.Templates;
 using VolgaAsk.Application.UseCases.Templates;
@@ -15,7 +17,11 @@ namespace VolgaAsk.Api.Controllers;
 [Authorize(Roles = SessionAuthentication.StaffRoles)]
 public sealed class TemplatesController(ITemplateEditor editor) : ControllerBase
 {
-    private const int MultipartOverheadBytes = 64 * 1024;
+    private const string IdentifierPattern = "^[[a-z0-9_]]+$";
+    private const string TemplateRoute = "{id:regex(" + IdentifierPattern + ")}";
+    private const string ComponentRoute = "components/{key:regex(" + IdentifierPattern + ")}";
+    private const string CatalogSourcePattern = "^[[0-9a-f]]+$";
+    private const string ImportRoute = "catalog/{source:regex(" + CatalogSourcePattern + ")}/import";
 
     [HttpGet]
     public async Task<IActionResult> GetTemplateLibraryAsync(CancellationToken cancellationToken)
@@ -32,33 +38,33 @@ public sealed class TemplatesController(ITemplateEditor editor) : ControllerBase
     }
 
     [HttpPost("upload")]
-    [Consumes("multipart/form-data")]
-    [RequestSizeLimit(RegisterTemplateUseCase.MaxFileSizeBytes + MultipartOverheadBytes)]
+    [Consumes(MediaTypeNames.Multipart.FormData)]
+    [RequestSizeLimit(DocumentUploadRules.MaxTemplateBytes + UploadLimits.MultipartOverheadBytes)]
     public async Task<IActionResult> UploadTemplateAsync(
         [FromServices] RegisterTemplateUseCase registerTemplate,
-        IFormFile file,
-        [FromForm, MaxLength(500)] string title,
+        [FromForm] UploadTemplateRequest form,
         CancellationToken cancellationToken)
     {
+        IFormFile file = form.File;
         using Stream stream = file.OpenReadStream();
-        TemplateUpload upload = new(file.FileName, title, file.Length, stream);
+        TemplateUpload upload = new(file.FileName, form.Title, file.Length, stream);
         TemplateResponse? result = await registerTemplate.ExecuteAsync(upload, cancellationToken);
         if (result is null)
         {
-            return BadRequest("Укажите название и выберите DOCX или PDF до 12 МБ.");
+            return BadRequest(UploadErrors.InvalidTemplate);
         }
 
         return CreateTemplateResponse(result);
     }
 
-    [HttpDelete("{id:regex(^[[a-z0-9_]]+$)}")]
+    [HttpDelete(TemplateRoute)]
     public async Task<IActionResult> DeleteTemplateAsync(string id, CancellationToken cancellationToken)
     {
         TemplateResponse result = await editor.DeleteTemplateAsync(id, cancellationToken);
         return CreateTemplateResponse(result);
     }
 
-    [HttpPost("catalog/{source:regex(^[[0-9a-f]]+$)}/import")]
+    [HttpPost(ImportRoute)]
     public async Task<IActionResult> ImportTemplateAsync(string source, CancellationToken cancellationToken)
     {
         TemplateResponse result = await editor.ImportTemplateAsync(source, cancellationToken);
@@ -72,49 +78,49 @@ public sealed class TemplatesController(ITemplateEditor editor) : ControllerBase
         return CreateTemplateResponse(result);
     }
 
-    [HttpPut("components/{key:regex(^[[a-z0-9_]]+$)}")]
+    [HttpPut(ComponentRoute)]
     public async Task<IActionResult> UpdateComponentAsync(string key, TemplateComponent component, CancellationToken cancellationToken)
     {
         TemplateResponse result = await editor.UpdateComponentAsync(key, component, cancellationToken);
         return CreateTemplateResponse(result);
     }
 
-    [HttpDelete("components/{key:regex(^[[a-z0-9_]]+$)}")]
+    [HttpDelete(ComponentRoute)]
     public async Task<IActionResult> DeleteComponentAsync(string key, CancellationToken cancellationToken)
     {
         TemplateResponse result = await editor.DeleteComponentAsync(key, cancellationToken);
         return CreateTemplateResponse(result);
     }
 
-    [HttpGet("{id:regex(^[[a-z0-9_]]+$)}/editor")]
+    [HttpGet(TemplateRoute + "/editor")]
     public async Task<IActionResult> GetTemplateEditorAsync(string id, CancellationToken cancellationToken)
     {
         TemplateResponse result = await editor.GetTemplateEditorAsync(id, cancellationToken);
         return CreateTemplateResponse(result);
     }
 
-    [HttpGet("{id:regex(^[[a-z0-9_]]+$)}/source")]
+    [HttpGet(TemplateRoute + "/source")]
     public async Task<IActionResult> GetTemplateSourceAsync(string id, CancellationToken cancellationToken)
     {
         TemplateResponse result = await editor.GetTemplateSourceAsync(id, cancellationToken);
         return CreateTemplateResponse(result);
     }
 
-    [HttpPost("{id:regex(^[[a-z0-9_]]+$)}/preview")]
+    [HttpPost(TemplateRoute + "/preview")]
     public async Task<IActionResult> PreviewTemplateAsync(string id, TemplateChanges changes, CancellationToken cancellationToken)
     {
         TemplateResponse result = await editor.PreviewTemplateAsync(id, changes, cancellationToken);
         return CreateTemplateResponse(result);
     }
 
-    [HttpPost("{id:regex(^[[a-z0-9_]]+$)}/layout")]
+    [HttpPost(TemplateRoute + "/layout")]
     public async Task<IActionResult> GetTemplateLayoutAsync(string id, TemplateChanges changes, CancellationToken cancellationToken)
     {
         TemplateResponse result = await editor.GetTemplateLayoutAsync(id, changes, cancellationToken);
         return CreateTemplateResponse(result);
     }
 
-    [HttpPost("{id:regex(^[[a-z0-9_]]+$)}/publish")]
+    [HttpPost(TemplateRoute + "/publish")]
     public async Task<IActionResult> PublishTemplateAsync(string id, TemplateChanges changes, CancellationToken cancellationToken)
     {
         TemplateResponse result = await editor.PublishTemplateAsync(id, changes, cancellationToken);

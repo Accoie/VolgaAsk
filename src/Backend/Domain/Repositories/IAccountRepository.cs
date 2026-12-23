@@ -1,5 +1,5 @@
 using VolgaAsk.Domain.Entities;
-using VolgaAsk.Domain.Enums;
+using VolgaAsk.Domain.ValueObjects.Accounts;
 
 namespace VolgaAsk.Domain.Repositories;
 
@@ -9,7 +9,7 @@ public interface IAccountRepository
 
     Task<Account?> FindByLoginAsync(string login, CancellationToken cancellationToken);
 
-    Task<bool> TryCreateAccountAsync(Account account, Role role, string name, CancellationToken cancellationToken);
+    Task<bool> TryCreateAccountAsync(Account account, ProfileRegistration profile, CancellationToken cancellationToken);
 
     Task<IAccountAccessTransaction> BeginAccessChangeAsync(CancellationToken cancellationToken);
 

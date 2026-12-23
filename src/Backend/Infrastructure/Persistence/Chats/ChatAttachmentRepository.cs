@@ -13,12 +13,11 @@ namespace VolgaAsk.Infrastructure.Persistence.Chats;
 public sealed class ChatAttachmentRepository(ApplicationDbContext db) : IChatAttachmentRepository
 {
     public Task<AnswerSource[]?> FindAnswerSourcesAsync(
-        Guid ownerId,
-        Guid chatId,
+        ChatKey key,
         long turnId,
         CancellationToken cancellationToken)
     {
-        return QueryOwnedChatTurns(ownerId, chatId)
+        return QueryOwnedChatTurns(key)
             .Where(turn => turn.Id == turnId)
             .Select(turn => turn.Sources)
             .SingleOrDefaultAsync(cancellationToken);
@@ -29,7 +28,7 @@ public sealed class ChatAttachmentRepository(ApplicationDbContext db) : IChatAtt
         Guid fileId,
         CancellationToken cancellationToken)
     {
-        IQueryable<Turn> documentTurn = QueryOwnedChatTurns(key.OwnerId, key.ChatId).Where(turn => turn.FileId == fileId);
+        IQueryable<Turn> documentTurn = QueryOwnedChatTurns(key).Where(turn => turn.FileId == fileId);
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         int queuedReviewCount = await documentTurn.Where(turn => turn.Revision != null &&
                 (turn.ReviewState == ReviewState.NotRequested || turn.ReviewState == ReviewState.Failed))
@@ -40,7 +39,7 @@ public sealed class ChatAttachmentRepository(ApplicationDbContext db) : IChatAtt
                 cancellationToken);
         if (queuedReviewCount == 0)
         {
-            DocumentReviewStatus? existingReview = await FindDocumentReviewAsync(key.OwnerId, key.ChatId, fileId, cancellationToken);
+            DocumentReviewStatus? existingReview = await FindDocumentReviewAsync(key, fileId, cancellationToken);
             return existingReview?.State == ReviewState.NotRequested ? null : existingReview;
         }
 
@@ -56,27 +55,28 @@ public sealed class ChatAttachmentRepository(ApplicationDbContext db) : IChatAtt
     }
 
     public Task<DocumentReviewStatus?> FindDocumentReviewAsync(
-        Guid ownerId,
-        Guid chatId,
+        ChatKey key,
         Guid fileId,
         CancellationToken cancellationToken)
     {
-        return QueryOwnedChatTurns(ownerId, chatId)
+        return QueryOwnedChatTurns(key)
             .Where(turn => turn.FileId == fileId)
             .Select(turn => new DocumentReviewStatus(turn.ReviewState, turn.Report))
             .SingleOrDefaultAsync(cancellationToken);
     }
 
-    public Task<string?> FindDocumentTitleAsync(Guid ownerId, Guid chatId, Guid fileId, CancellationToken cancellationToken)
+    public Task<string?> FindDocumentTitleAsync(ChatKey key, Guid fileId, CancellationToken cancellationToken)
     {
-        return QueryOwnedChatTurns(ownerId, chatId)
+        return QueryOwnedChatTurns(key)
             .Where(turn => turn.FileId == fileId)
             .Select(turn => turn.DocumentTitle ?? "")
             .SingleOrDefaultAsync(cancellationToken);
     }
 
-    private IQueryable<Turn> QueryOwnedChatTurns(Guid ownerId, Guid chatId)
+    private IQueryable<Turn> QueryOwnedChatTurns(ChatKey key)
     {
-        return db.Turns.Where(turn => turn.ChatId == chatId && db.Chats.Any(chat => chat.Id == chatId && chat.OwnerId == ownerId));
+        IQueryable<Chat> ownedChats = db.QueryOwnedChats(key.OwnerId);
+        return db.Turns.Where(turn => turn.ChatId == key.ChatId)
+            .Where(turn => ownedChats.Any(chat => chat.Id == turn.ChatId));
     }
 }

@@ -12,4 +12,4 @@ public sealed record TemplateFieldSettings(
     string[]? Options = null,
     ComponentBounds? Constraints = null,
     [property: JsonPropertyName("profile_key"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [MaxLength(100)] string? ProfileKey = null);
+    [MaxLength(TemplateLimits.MaxProfileKeyLength)] string? ProfileKey = null);

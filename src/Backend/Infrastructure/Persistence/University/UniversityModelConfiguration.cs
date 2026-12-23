@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 using VolgaAsk.Domain.Entities;
 using VolgaAsk.Domain.Enums;
+using VolgaAsk.Domain.Rules;
 
 namespace VolgaAsk.Infrastructure.Persistence.University;
 
@@ -55,11 +56,11 @@ internal static class UniversityModelConfiguration
         table.HasIndex(row => row.AccountId).IsUnique();
         table.HasOne<Account>().WithMany().HasForeignKey(row => row.AccountId).OnDelete(DeleteBehavior.Cascade);
         table.HasIndex(row => row.StudentNumber).IsUnique();
-        table.Property(row => row.StudentNumber).HasMaxLength(50);
-        table.Property(row => row.LastName).HasMaxLength(50);
-        table.Property(row => row.FirstName).HasMaxLength(80);
-        table.Property(row => row.MiddleName).HasMaxLength(50);
-        table.Property(row => row.MaidenName).HasMaxLength(50);
+        table.Property(row => row.StudentNumber).HasMaxLength(ProfileLimits.MaxStudentNumberLength);
+        table.Property(row => row.LastName).HasMaxLength(ProfileLimits.MaxLastNameLength);
+        table.Property(row => row.FirstName).HasMaxLength(ProfileLimits.MaxFirstNameLength);
+        table.Property(row => row.MiddleName).HasMaxLength(ProfileLimits.MaxMiddleNameLength);
+        table.Property(row => row.MaidenName).HasMaxLength(ProfileLimits.MaxLastNameLength);
         table.HasOne(row => row.Citizenship).WithMany().HasForeignKey(row => row.CitizenshipId).OnDelete(DeleteBehavior.Restrict);
     }
 
@@ -71,11 +72,11 @@ internal static class UniversityModelConfiguration
         table.HasIndex(row => row.AccountId).IsUnique();
         table.HasOne<Account>().WithMany().HasForeignKey(row => row.AccountId).OnDelete(DeleteBehavior.Cascade);
         table.HasIndex(row => row.EmployeeNumber).IsUnique();
-        table.Property(row => row.EmployeeNumber).HasMaxLength(50);
-        table.Property(row => row.LastName).HasMaxLength(50);
-        table.Property(row => row.FirstName).HasMaxLength(80);
-        table.Property(row => row.MiddleName).HasMaxLength(50);
-        table.Property(row => row.MaidenName).HasMaxLength(50);
+        table.Property(row => row.EmployeeNumber).HasMaxLength(ProfileLimits.MaxEmployeeNumberLength);
+        table.Property(row => row.LastName).HasMaxLength(ProfileLimits.MaxLastNameLength);
+        table.Property(row => row.FirstName).HasMaxLength(ProfileLimits.MaxFirstNameLength);
+        table.Property(row => row.MiddleName).HasMaxLength(ProfileLimits.MaxMiddleNameLength);
+        table.Property(row => row.MaidenName).HasMaxLength(ProfileLimits.MaxLastNameLength);
         table.HasOne(row => row.Citizenship).WithMany().HasForeignKey(row => row.CitizenshipId).OnDelete(DeleteBehavior.Restrict);
     }
 
@@ -106,7 +107,7 @@ internal static class UniversityModelConfiguration
         table.Property(row => row.StudentId).ValueGeneratedNever();
         table.HasOne<StudentRow>().WithOne(row => row.StudentDocument)
             .HasForeignKey<StudentDocumentRow>(row => row.StudentId).OnDelete(DeleteBehavior.Cascade);
-        table.Property(row => row.Inn).HasMaxLength(12);
+        table.Property(row => row.Inn).HasMaxLength(ProfileLimits.MaxInnLength);
     }
 
     private static void ConfigureStudentDormitory(ModelBuilder model)
@@ -141,7 +142,7 @@ internal static class UniversityModelConfiguration
         table.ToTable("study_group", "university");
         table.HasKey(row => row.GroupId);
         table.HasIndex(row => row.GroupName).IsUnique();
-        table.Property(row => row.GroupName).HasMaxLength(50);
+        table.Property(row => row.GroupName).HasMaxLength(ProfileLimits.MaxGroupNameLength);
         table.HasOne(row => row.Department).WithMany().HasForeignKey(row => row.DepartmentId).OnDelete(DeleteBehavior.Restrict);
         table.HasOne(row => row.Specialty).WithMany().HasForeignKey(row => row.SpecialtyId).OnDelete(DeleteBehavior.Restrict);
     }

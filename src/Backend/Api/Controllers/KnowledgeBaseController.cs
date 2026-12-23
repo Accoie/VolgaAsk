@@ -1,3 +1,5 @@
+using System.Net.Mime;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -5,7 +7,6 @@ using VolgaAsk.Api.Authentication;
 using VolgaAsk.Api.Controllers.Requests;
 using VolgaAsk.Application.Contracts;
 using VolgaAsk.Application.Contracts.Knowledge;
-using VolgaAsk.Application.Ports.Knowledge;
 using VolgaAsk.Application.UseCases.Knowledge;
 
 namespace VolgaAsk.Api.Controllers;
@@ -15,9 +16,10 @@ namespace VolgaAsk.Api.Controllers;
 [Authorize(Roles = SessionAuthentication.StaffRoles)]
 public sealed class KnowledgeBaseController(ILogger<KnowledgeBaseController> logger) : ControllerBase
 {
-    private const string PortalDownloadFailed = "Не удалось загрузить PDF с портала университета.";
-
-    private const int MultipartOverheadBytes = 64 * 1024;
+    private const string ImportConflict = "Документ уже добавлен или список доступных документов изменился.";
+    private const string UploadConflict = "Этот PDF уже добавлен или выбранный документ больше недоступен.";
+    private const string DeleteConflict = "Документ уже удалён или обрабатывается.";
+    private const string PortalFileUnavailable = "Не удалось получить PDF с портала. Повторите попытку позже.";
 
     [HttpGet("targets")]
     public Task<List<AmendmentTarget>> ListAmendmentTargetsAsync(
@@ -70,15 +72,15 @@ public sealed class KnowledgeBaseController(ILogger<KnowledgeBaseController> log
                 return NotFound();
             }
 
-            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            Response.Headers.XContentTypeOptions = "nosniff";
             Response.Headers.ContentSecurityPolicy = "sandbox";
             Response.Headers.CacheControl = "no-store";
-            return File(pdf.Content, "application/pdf", download ? pdf.Filename : null);
+            return File(pdf.Content, MediaTypeNames.Application.Pdf, download ? pdf.Filename : null);
         }
-        catch (Exception error) when (IsDownloadFailure(error, cancellationToken))
+        catch (Exception error) when (IsPortalUnavailable(error, cancellationToken))
         {
             logger.LogWarning(error, "Не удалось открыть документ каталога {CatalogId}", id);
-            return StatusCode(StatusCodes.Status502BadGateway, PortalDownloadFailed);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, PortalFileUnavailable);
         }
     }
 
@@ -90,24 +92,24 @@ public sealed class KnowledgeBaseController(ILogger<KnowledgeBaseController> log
     {
         if (input.CatalogId == Guid.Empty)
         {
-            return BadRequest("Укажите документ из каталога.");
+            return BadRequest(UploadErrors.MissingCatalogDocument);
         }
 
         try
         {
             Guid? id = await importPortalDocument.ExecuteAsync(input, cancellationToken);
-            return id.HasValue ? Accepted(new { id }) : Conflict("Документ уже добавлен или список доступных документов изменился.");
+            return id.HasValue ? Accepted(new { id }) : Conflict(ImportConflict);
         }
-        catch (Exception error) when (IsDownloadFailure(error, cancellationToken))
+        catch (Exception error) when (IsPortalUnavailable(error, cancellationToken))
         {
-            logger.LogWarning(error, "Не удалось скачать документ каталога {CatalogId}", input.CatalogId);
-            return StatusCode(StatusCodes.Status502BadGateway, PortalDownloadFailed);
+            logger.LogWarning(error, "Недоступен документ каталога {CatalogId}", input.CatalogId);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, PortalFileUnavailable);
         }
     }
 
     [HttpPost("upload")]
-    [Consumes("multipart/form-data")]
-    [RequestSizeLimit(IPdfFileStorage.MaxPdfSizeBytes + MultipartOverheadBytes)]
+    [Consumes(MediaTypeNames.Multipart.FormData)]
+    [RequestSizeLimit(DocumentUploadRules.MaxKnowledgePdfBytes + UploadLimits.MultipartOverheadBytes)]
     public async Task<IActionResult> UploadKnowledgeDocumentAsync(
         [FromServices] UploadKnowledgeDocumentUseCase uploadKnowledgeDocument,
         [FromForm] UploadKnowledgeDocumentRequest form,
@@ -116,19 +118,18 @@ public sealed class KnowledgeBaseController(ILogger<KnowledgeBaseController> log
         IFormFile file = form.File;
         if (string.IsNullOrWhiteSpace(form.Title) || form.Date == default)
         {
-            return BadRequest("Укажите официальное название и дату документа.");
+            return BadRequest(UploadErrors.MissingDocumentDetails);
         }
 
-        bool isPdf = file.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
-        if (!isPdf || file.Length is 0 or > IPdfFileStorage.MaxPdfSizeBytes)
+        if (!DocumentUploadRules.IsValidKnowledgePdf(file.FileName, file.Length))
         {
-            return BadRequest("Выберите PDF размером до 48 МБ.");
+            return BadRequest(UploadErrors.InvalidKnowledgePdf);
         }
 
         await using Stream pdf = file.OpenReadStream();
         KnowledgeDocumentUpload upload = new(pdf, file.FileName, form.Title, form.Date, form.EffectiveDate, form.TargetIds);
         Guid? id = await uploadKnowledgeDocument.ExecuteAsync(upload, cancellationToken);
-        return id.HasValue ? Accepted(new { id }) : Conflict("Этот PDF уже добавлен или выбранный документ больше недоступен.");
+        return id.HasValue ? Accepted(new { id }) : Conflict(UploadConflict);
     }
 
     [HttpGet("documents/{id:guid}/file")]
@@ -148,7 +149,7 @@ public sealed class KnowledgeBaseController(ILogger<KnowledgeBaseController> log
 
             Response.Headers.XContentTypeOptions = "nosniff";
             Response.Headers.ContentSecurityPolicy = "sandbox";
-            return File(pdf.Content, "application/pdf", download ? pdf.Filename : null, enableRangeProcessing: true);
+            return File(pdf.Content, MediaTypeNames.Application.Pdf, download ? pdf.Filename : null, enableRangeProcessing: true);
         }
         catch (FileNotFoundException)
         {
@@ -163,16 +164,16 @@ public sealed class KnowledgeBaseController(ILogger<KnowledgeBaseController> log
         CancellationToken cancellationToken)
     {
         bool wasDeletionQueued = await requestDeletion.ExecuteAsync(id, cancellationToken);
-        return wasDeletionQueued ? Accepted() : Conflict("Документ уже удалён или обрабатывается.");
+        return wasDeletionQueued ? Accepted() : Conflict(DeleteConflict);
     }
 
-    private static bool IsDownloadFailure(Exception error, CancellationToken cancellationToken)
+    private static bool IsPortalUnavailable(Exception error, CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested)
         {
             return false;
         }
 
-        return error is HttpRequestException or IOException or InvalidDataException or OperationCanceledException;
+        return error is HttpRequestException or IOException or UnauthorizedAccessException or OperationCanceledException;
     }
 }

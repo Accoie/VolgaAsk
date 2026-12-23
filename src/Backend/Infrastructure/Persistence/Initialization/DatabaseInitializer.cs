@@ -6,6 +6,7 @@ using VolgaAsk.Application.Ports.Accounts;
 using VolgaAsk.Domain.Entities;
 using VolgaAsk.Domain.Enums;
 using VolgaAsk.Domain.Services;
+using VolgaAsk.Domain.ValueObjects.Accounts;
 using VolgaAsk.Infrastructure.Persistence.Accounts;
 
 namespace VolgaAsk.Infrastructure.Persistence.Initialization;
@@ -49,6 +50,7 @@ public static class DatabaseInitializer
         Account account = Account.Create(credentials.Login, credentials.Password, Role.Admin, hasher);
         db.Accounts.Add(account);
         AccountProfileWriter profiles = services.GetRequiredService<AccountProfileWriter>();
-        await profiles.CreateProfileAsync(account, Role.Admin, credentials.Name, CancellationToken.None);
+        ProfileRegistration profile = new(credentials.Name, Role.Admin);
+        await profiles.CreateProfileAsync(account, profile, CancellationToken.None);
     }
 }

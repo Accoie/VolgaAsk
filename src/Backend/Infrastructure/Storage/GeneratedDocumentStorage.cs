@@ -1,3 +1,5 @@
+using VolgaAsk.Application.Contracts;
+using VolgaAsk.Application.Contracts.Chat;
 using VolgaAsk.Application.Ports.Documents;
 
 namespace VolgaAsk.Infrastructure.Storage;
@@ -6,21 +8,21 @@ public sealed class GeneratedDocumentStorage(IConfiguration configuration, ILogg
 {
     private readonly string _documentsRoot = configuration["Storage:DocumentsRoot"] ?? throw new InvalidOperationException("Set Storage:DocumentsRoot.");
 
-    public async Task SaveDocumentAsync(Guid chatId, Guid fileId, byte[] content, CancellationToken cancellationToken)
+    public async Task SaveDocumentAsync(ChatFileKey key, byte[] content, CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(GetChatDirectory(chatId));
-        await File.WriteAllBytesAsync(GetDocumentPath(chatId, fileId), content, cancellationToken);
+        Directory.CreateDirectory(GetChatDirectory(key.ChatId));
+        await File.WriteAllBytesAsync(GetDocumentPath(key), content, cancellationToken);
     }
 
-    public void DeleteDocument(Guid chatId, Guid fileId)
+    public void DeleteDocument(ChatFileKey key)
     {
         try
         {
-            File.Delete(GetDocumentPath(chatId, fileId));
+            File.Delete(GetDocumentPath(key));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(error, "Удаление файла {FileId} отложено", fileId);
+            logger.LogWarning(error, "Удаление файла {FileId} отложено", key.FileId);
         }
     }
 
@@ -36,7 +38,7 @@ public sealed class GeneratedDocumentStorage(IConfiguration configuration, ILogg
 
             foreach (Guid fileId in EnumerateChatFiles(folder, DateTime.MaxValue))
             {
-                DeleteDocument(chatId, fileId);
+                DeleteDocument(new ChatFileKey(chatId, fileId));
             }
 
             if (!folder.EnumerateFileSystemInfos().Any())
@@ -50,13 +52,13 @@ public sealed class GeneratedDocumentStorage(IConfiguration configuration, ILogg
         }
     }
 
-    public string? FindFilePath(Guid chatId, Guid fileId)
+    public string? FindFilePath(ChatFileKey key)
     {
-        string path = GetDocumentPath(chatId, fileId);
+        string path = GetDocumentPath(key);
         return File.Exists(path) ? path : null;
     }
 
-    public IEnumerable<(Guid ChatId, Guid FileId)> EnumerateDocumentsOlderThan(DateTime cutoff)
+    public IEnumerable<ChatFileKey> EnumerateDocumentsOlderThan(DateTime cutoff)
     {
         DirectoryInfo storage = new(_documentsRoot);
         if (!storage.Exists)
@@ -73,14 +75,14 @@ public sealed class GeneratedDocumentStorage(IConfiguration configuration, ILogg
 
             foreach (Guid fileId in EnumerateChatFiles(folder, cutoff))
             {
-                yield return (chatId, fileId);
+                yield return new ChatFileKey(chatId, fileId);
             }
         }
     }
 
     private static IEnumerable<Guid> EnumerateChatFiles(DirectoryInfo folder, DateTime cutoff)
     {
-        foreach (FileInfo file in folder.EnumerateFiles("*.docx"))
+        foreach (FileInfo file in folder.EnumerateFiles("*" + DocumentUploadRules.DocxExtension))
         {
             if (file.LastWriteTimeUtc >= cutoff || file.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
@@ -99,8 +101,8 @@ public sealed class GeneratedDocumentStorage(IConfiguration configuration, ILogg
         return Path.Combine(_documentsRoot, chatId.ToString());
     }
 
-    private string GetDocumentPath(Guid chatId, Guid fileId)
+    private string GetDocumentPath(ChatFileKey key)
     {
-        return Path.Combine(GetChatDirectory(chatId), $"{fileId}.docx");
+        return Path.Combine(GetChatDirectory(key.ChatId), key.FileId + DocumentUploadRules.DocxExtension);
     }
 }

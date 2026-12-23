@@ -10,16 +10,26 @@ public sealed class FindSourceFileUseCase(
     IKnowledgeReadRepository knowledgeReadRepository,
     IPdfFileStorage pdfStorage)
 {
-    public async Task<string?> ExecuteAsync(ChatKey key, long turnId, Guid documentId, CancellationToken cancellationToken)
+    public async Task<string?> ExecuteAsync(AnswerSourceQuery query, CancellationToken cancellationToken)
     {
-        AnswerSource[]? saved = await chatAttachmentRepository.FindAnswerSourcesAsync(key.OwnerId, key.ChatId, turnId, cancellationToken);
-        AnswerSource? source = saved?.FirstOrDefault(entry =>
-            !string.IsNullOrWhiteSpace(entry.Title) && Guid.TryParse(entry.DocumentId, out Guid id) && id == documentId);
-        if (source is null || !await knowledgeReadRepository.IsAvailableVersionAsync(documentId, source.Version, cancellationToken))
+        AnswerSource[]? sources = await chatAttachmentRepository.FindAnswerSourcesAsync(query.Chat, query.TurnId, cancellationToken);
+        AnswerSource? source = sources?.FirstOrDefault(entry => MatchesDocument(entry, query.DocumentId));
+        if (source is null)
         {
             return null;
         }
 
-        return pdfStorage.FindFilePath(documentId);
+        bool available = await knowledgeReadRepository.IsAvailableVersionAsync(query.DocumentId, source.Version, cancellationToken);
+        return available ? pdfStorage.FindFilePath(query.DocumentId) : null;
+    }
+
+    private static bool MatchesDocument(AnswerSource source, Guid documentId)
+    {
+        if (string.IsNullOrWhiteSpace(source.Title))
+        {
+            return false;
+        }
+
+        return Guid.TryParse(source.DocumentId, out Guid id) && id == documentId;
     }
 }

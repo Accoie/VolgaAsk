@@ -13,7 +13,8 @@ internal static class AccountSummaryProjections
     internal static IQueryable<Guid> QueryActiveAdministratorIds(this ApplicationDbContext db)
     {
         IQueryable<Guid> admins = db.QueryAdministratorIds();
-        return db.Accounts.Where(account => account.IsActive && account.Type == AccountType.Employee && admins.Contains(account.Id))
+        return db.Accounts.Where(account => account.IsActive && account.Type == AccountType.Employee)
+            .Where(account => admins.Contains(account.Id))
             .Select(account => account.Id);
     }
 

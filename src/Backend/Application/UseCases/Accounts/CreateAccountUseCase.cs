@@ -3,6 +3,7 @@ using VolgaAsk.Application.Ports.Accounts;
 using VolgaAsk.Domain.Entities;
 using VolgaAsk.Domain.Repositories;
 using VolgaAsk.Domain.Services;
+using VolgaAsk.Domain.ValueObjects.Accounts;
 
 namespace VolgaAsk.Application.UseCases.Accounts;
 
@@ -21,7 +22,8 @@ public sealed class CreateAccountUseCase(
         }
 
         Account account = Account.Create(input.Login, input.Password, input.Role, passwordService);
-        if (!await accountRepository.TryCreateAccountAsync(account, input.Role, input.Name, cancellationToken))
+        ProfileRegistration profile = new(input.Name, input.Role);
+        if (!await accountRepository.TryCreateAccountAsync(account, profile, cancellationToken))
         {
             return new AccountCreationResult.Duplicate();
         }

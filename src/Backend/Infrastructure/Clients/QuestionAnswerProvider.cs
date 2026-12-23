@@ -13,15 +13,14 @@ public sealed class QuestionAnswerProvider(HttpClient http) : IQuestionAnswerPro
     private const string EventPrefix = "data: ";
 
     public async IAsyncEnumerable<RagEvent> StreamAnswer(
-        QuestionAnswerPlan plan,
-        ConversationTurn[] history,
-        ChatSource[] sources,
+        AnswerRequest input,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        QuestionAnswerPlan plan = input.Plan;
         using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, "chat")
         {
             Content = JsonContent.Create(
-                new RagRequest(plan.Text, history, plan.SearchQuery, plan.Kind, sources),
+                new RagRequest(plan.Text, input.History, plan.SearchQuery, plan.Kind, input.Sources),
                 options: CoreServiceJson.Options),
         };
         using HttpResponseMessage response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);

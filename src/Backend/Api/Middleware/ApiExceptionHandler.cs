@@ -22,13 +22,13 @@ internal static class ApiExceptionHandler
         return error switch
         {
             BadHttpRequestException request => (request.StatusCode, "Проверьте параметры запроса."),
-            DbUpdateConcurrencyException => (409, "Запись уже изменилась. Обновите страницу."),
-            DbException or DbUpdateException => (503, "База данных временно недоступна."),
-            TimeoutException or OperationCanceledException => (504, "Время ожидания ответа истекло."),
-            HttpRequestException or JsonException or InvalidDataException => (502, "Не удалось получить ответ сервиса."),
-            FileNotFoundException or DirectoryNotFoundException => (404, "Файл не найден."),
-            IOException => (500, "Ошибка при работе с файлом."),
-            _ => (500, "Внутренняя ошибка сервера."),
+            DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "Запись уже изменилась. Обновите страницу."),
+            DbException or DbUpdateException => (StatusCodes.Status503ServiceUnavailable, "База данных временно недоступна."),
+            TimeoutException or OperationCanceledException => (StatusCodes.Status504GatewayTimeout, "Время ожидания ответа истекло."),
+            HttpRequestException or JsonException or InvalidDataException => (StatusCodes.Status502BadGateway, "Не удалось получить ответ сервиса."),
+            FileNotFoundException or DirectoryNotFoundException => (StatusCodes.Status404NotFound, "Файл не найден."),
+            IOException => (StatusCodes.Status500InternalServerError, "Ошибка при работе с файлом."),
+            _ => (StatusCodes.Status500InternalServerError, "Внутренняя ошибка сервера."),
         };
     }
 }

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using VolgaAsk.Domain.Entities;
 using VolgaAsk.Domain.Enums;
 using VolgaAsk.Domain.Rules;
+using VolgaAsk.Domain.ValueObjects.Accounts;
 using VolgaAsk.Infrastructure.Persistence.University;
 
 namespace VolgaAsk.Infrastructure.Persistence.Accounts;
@@ -10,15 +11,15 @@ namespace VolgaAsk.Infrastructure.Persistence.Accounts;
 /// <summary>Изменяет полномочия без удаления ранее заполненных профилей.</summary>
 public sealed class AccountProfileWriter(ApplicationDbContext db)
 {
-    internal async Task CreateProfileAsync(Account account, Role role, string name, CancellationToken cancellationToken)
+    internal async Task CreateProfileAsync(Account account, ProfileRegistration profile, CancellationToken cancellationToken)
     {
-        if (role == Role.Student)
+        if (profile.Role == Role.Student)
         {
-            AddStudentProfile(account, null, name);
+            AddStudentProfile(account, null, profile.Name);
         }
         else
         {
-            await AddEmployeeProfileAsync(account.Id, null, new EmployeeRegistration(name, role), cancellationToken);
+            await AddEmployeeProfileAsync(account.Id, null, profile, cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -41,7 +42,7 @@ public sealed class AccountProfileWriter(ApplicationDbContext db)
         }
 
         StudentRow student = await db.Set<StudentRow>().AsNoTracking().SingleAsync(row => row.AccountId == account.Id, cancellationToken);
-        await AddEmployeeProfileAsync(account.Id, student, new EmployeeRegistration(student.FirstName, role), cancellationToken);
+        await AddEmployeeProfileAsync(account.Id, student, new ProfileRegistration(student.FirstName, role), cancellationToken);
     }
 
     private async Task RestoreStudentProfileAsync(Account account, CancellationToken cancellationToken)
@@ -77,7 +78,7 @@ public sealed class AccountProfileWriter(ApplicationDbContext db)
         });
     }
 
-    private async Task AddEmployeeProfileAsync(Guid id, StudentRow? student, EmployeeRegistration registration, CancellationToken cancellationToken)
+    private async Task AddEmployeeProfileAsync(Guid id, StudentRow? student, ProfileRegistration registration, CancellationToken cancellationToken)
     {
         EmployeeRow employee = new()
         {
@@ -116,6 +117,4 @@ public sealed class AccountProfileWriter(ApplicationDbContext db)
             db.Remove(grant);
         }
     }
-
-    private sealed record EmployeeRegistration(string Name, Role Role);
 }

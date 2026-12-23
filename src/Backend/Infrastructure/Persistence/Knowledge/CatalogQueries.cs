@@ -17,7 +17,8 @@ internal static class CatalogQueries
         {
             Entry = entry,
             InLibrary = db.Documents.Any(row => row.Checksum == entry.Checksum && row.Status != KnowledgeDocument.Failed),
-            OtherCopy = db.Documents.Any(row => row.CatalogId == entry.Id && row.Status == KnowledgeDocument.Ready && row.Checksum != entry.Checksum),
+            OtherCopy = db.Documents.Where(row => row.Status == KnowledgeDocument.Ready)
+                .Any(row => row.CatalogId == entry.Id && row.Checksum != entry.Checksum),
         });
     }
 

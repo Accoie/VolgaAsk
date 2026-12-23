@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace VolgaAsk.Application.Contracts.Templates;
 
 public sealed record TemplateChanges(
-    [Required, MaxLength(500)] string Title,
+    [Required, MaxLength(DocumentUploadRules.MaxTitleLength)] string Title,
     int Revision,
-    [Required, MaxLength(2000)] List<ParagraphEdit> Edits,
+    [Required, MaxLength(TemplateLimits.MaxParagraphEdits)] List<ParagraphEdit> Edits,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<TemplateFieldSettings>? Fields = null);

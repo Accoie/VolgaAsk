@@ -1,26 +1,29 @@
+using VolgaAsk.Application.Contracts.Accounts;
 using VolgaAsk.Domain.Entities;
 using VolgaAsk.Domain.Enums;
 using VolgaAsk.Domain.Repositories;
+using VolgaAsk.Domain.ValueObjects.Accounts;
 
 namespace VolgaAsk.Application.UseCases.Accounts;
 
 public sealed class ChangeAccountAccessUseCase(IAccountRepository accountRepository)
 {
-    public async Task<AccountAccessChangeResult> ExecuteAsync(Guid administratorId, Guid targetAccountId, bool isActive, CancellationToken cancellationToken)
+    public async Task<AccountAccessChangeResult> ExecuteAsync(AccountChangeTarget target, bool isActive, CancellationToken cancellationToken)
     {
-        if (administratorId == targetAccountId)
+        if (target.AdministratorId == target.AccountId)
         {
             return AccountAccessChangeResult.SelfBlock;
         }
 
         await using IAccountAccessTransaction transaction = await accountRepository.BeginAccessChangeAsync(cancellationToken);
-        Account? account = await accountRepository.FindByIdAsync(targetAccountId, cancellationToken);
+        Account? account = await accountRepository.FindByIdAsync(target.AccountId, cancellationToken);
         if (account is null)
         {
             return AccountAccessChangeResult.Missing;
         }
 
         account.SetActive(isActive);
-        return await transaction.CommitAccessChangeAsync(administratorId, account, null, cancellationToken);
+        AccountAccessChange change = new(target.AdministratorId, account);
+        return await transaction.CommitAccessChangeAsync(change, cancellationToken);
     }
 }

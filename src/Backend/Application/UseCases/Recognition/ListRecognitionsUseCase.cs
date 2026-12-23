@@ -30,8 +30,7 @@ public sealed class ListRecognitionsUseCase(
             rows.Add(new RecognitionSummary(document.Id, title, document.CreatedAt, applicantNames.GetValueOrDefault(document.Id)));
         }
 
-        bool isLastPage = rows.Count < criteria.Limit && (criteria.Offset == 0 || rows.Count > 0);
-        int total = isLastPage ? criteria.Offset + rows.Count : await recognitionReadRepository.CountRecognitionsAsync(ownerId, cancellationToken);
+        int total = criteria.InferTotal(rows.Count) ?? await recognitionReadRepository.CountRecognitionsAsync(ownerId, cancellationToken);
         return (rows, total);
     }
 

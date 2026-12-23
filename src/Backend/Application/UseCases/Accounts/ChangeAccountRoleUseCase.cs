@@ -1,16 +1,18 @@
+using VolgaAsk.Application.Contracts.Accounts;
 using VolgaAsk.Domain.Entities;
 using VolgaAsk.Domain.Enums;
 using VolgaAsk.Domain.Repositories;
 using VolgaAsk.Domain.Rules;
+using VolgaAsk.Domain.ValueObjects.Accounts;
 
 namespace VolgaAsk.Application.UseCases.Accounts;
 
 public sealed class ChangeAccountRoleUseCase(IAccountRepository accountRepository)
 {
-    public async Task<AccountAccessChangeResult> ExecuteAsync(Guid administratorId, Guid targetAccountId, Role role, CancellationToken cancellationToken)
+    public async Task<AccountAccessChangeResult> ExecuteAsync(AccountChangeTarget target, Role role, CancellationToken cancellationToken)
     {
         await using IAccountAccessTransaction transaction = await accountRepository.BeginAccessChangeAsync(cancellationToken);
-        Account? account = await accountRepository.FindByIdAsync(targetAccountId, cancellationToken);
+        Account? account = await accountRepository.FindByIdAsync(target.AccountId, cancellationToken);
         if (account is null)
         {
             return AccountAccessChangeResult.Missing;
@@ -21,11 +23,12 @@ public sealed class ChangeAccountRoleUseCase(IAccountRepository accountRepositor
             return AccountAccessChangeResult.InvalidStudentLogin;
         }
 
-        if (!account.ChangeRole(administratorId, role))
+        if (!account.ChangeRole(target.AdministratorId, role))
         {
             return AccountAccessChangeResult.SelfDemotion;
         }
 
-        return await transaction.CommitAccessChangeAsync(administratorId, account, role, cancellationToken);
+        AccountAccessChange change = new(target.AdministratorId, account, role);
+        return await transaction.CommitAccessChangeAsync(change, cancellationToken);
     }
 }

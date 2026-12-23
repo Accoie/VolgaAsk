@@ -45,8 +45,7 @@ public sealed class RecognitionReadRepository(ApplicationDbContext db) : IRecogn
             .Take(criteria.Limit)
             .Select(row => new RecognitionSummary(row.Id, row.Title, row.CreatedAt, row.Applicant))
             .ToListAsync(cancellationToken);
-        bool isLastPage = rows.Count < criteria.Limit && (criteria.Offset == 0 || rows.Count > 0);
-        int total = isLastPage ? criteria.Offset + rows.Count : await matches.CountAsync(cancellationToken);
+        int total = criteria.InferTotal(rows.Count) ?? await matches.CountAsync(cancellationToken);
         return (rows, total);
     }
 

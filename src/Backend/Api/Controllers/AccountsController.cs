@@ -15,6 +15,11 @@ namespace VolgaAsk.Api.Controllers;
 [Route("api/accounts")]
 public sealed class AccountsController : ControllerBase
 {
+    private const string DuplicateLogin = "Этот логин уже занят.";
+    private const string LastAdministrator = "Должен остаться активный администратор.";
+    private const string CannotBlockSelf = "Нельзя заблокировать свой аккаунт.";
+    private const string CannotDemoteSelf = "Нельзя снять роль администратора с себя.";
+
     [HttpGet]
     public Task<AccountPage> SearchAccountsAsync(
         [FromServices] SearchAccountsUseCase searchAccounts,
@@ -41,7 +46,7 @@ public sealed class AccountsController : ControllerBase
         {
             AccountCreationResult.Created created => StatusCode(StatusCodes.Status201Created, created.Account),
             AccountCreationResult.Invalid invalid => BadRequest(invalid.Reason),
-            AccountCreationResult.Duplicate => Conflict("Этот логин уже занят."),
+            AccountCreationResult.Duplicate => Conflict(DuplicateLogin),
             _ => throw new InvalidOperationException("Неизвестный результат регистрации."),
         };
     }
@@ -58,7 +63,8 @@ public sealed class AccountsController : ControllerBase
             return BadRequest();
         }
 
-        AccountAccessChangeResult result = await changeAccountAccess.ExecuteAsync(User.GetAccountId(), id, isActive, cancellationToken);
+        AccountChangeTarget target = new(User.GetAccountId(), id);
+        AccountAccessChangeResult result = await changeAccountAccess.ExecuteAsync(target, isActive, cancellationToken);
         return CreateAccessChangeResponse(result);
     }
 
@@ -74,7 +80,8 @@ public sealed class AccountsController : ControllerBase
             return BadRequest();
         }
 
-        AccountAccessChangeResult result = await changeAccountRole.ExecuteAsync(User.GetAccountId(), id, role, cancellationToken);
+        AccountChangeTarget target = new(User.GetAccountId(), id);
+        AccountAccessChangeResult result = await changeAccountRole.ExecuteAsync(target, role, cancellationToken);
         return CreateAccessChangeResponse(result);
     }
 
@@ -83,11 +90,11 @@ public sealed class AccountsController : ControllerBase
         return result switch
         {
             AccountAccessChangeResult.Revoked => Forbid(),
-            AccountAccessChangeResult.LastAdministrator => Conflict("Должен остаться активный администратор."),
+            AccountAccessChangeResult.LastAdministrator => Conflict(LastAdministrator),
             AccountAccessChangeResult.Applied => NoContent(),
             AccountAccessChangeResult.Missing => NotFound(),
-            AccountAccessChangeResult.SelfBlock => Conflict("Нельзя заблокировать свой аккаунт."),
-            AccountAccessChangeResult.SelfDemotion => Conflict("Нельзя снять роль администратора с себя."),
+            AccountAccessChangeResult.SelfBlock => Conflict(CannotBlockSelf),
+            AccountAccessChangeResult.SelfDemotion => Conflict(CannotDemoteSelf),
             AccountAccessChangeResult.InvalidStudentLogin => Conflict(StudentLogin.Error),
             _ => throw new ArgumentOutOfRangeException(nameof(result)),
         };

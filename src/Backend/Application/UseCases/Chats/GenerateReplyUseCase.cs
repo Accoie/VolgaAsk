@@ -22,8 +22,8 @@ public sealed class GenerateReplyUseCase(
         MessageRoutingContext routingContext = CreateRoutingContext(replyContext, latestTopic);
         ChatRoute route = await routeMessage.ExecuteAsync(routingContext, cancellationToken);
         ConversationContext relevantHistory = latestTopic.SelectContextFor(route.Question?.Kind);
-        AnswerGenerationContext answerContext = new(routingContext.Chat, relevantHistory.ParentTurnId, relevantHistory.Turns);
-        ChatReply reply = await streamAnswer.ExecuteAsync(route, answerContext, responseStream, cancellationToken);
+        AnswerGenerationContext answerContext = new(routingContext.Chat, route, relevantHistory.ParentTurnId, relevantHistory.Turns);
+        ChatReply reply = await streamAnswer.ExecuteAsync(answerContext, responseStream, cancellationToken);
         TurnContent content = new(routingContext.Command.Question, reply.Text, reply.Sources, route.Question?.Kind, relevantHistory.ParentTurnId);
         await turnWriter.SaveTurnAsync(replyContext.Snapshot, route, content, cancellationToken);
         if (route.Question is null)

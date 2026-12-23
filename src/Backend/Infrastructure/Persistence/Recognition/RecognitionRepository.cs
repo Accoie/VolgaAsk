@@ -49,19 +49,19 @@ public sealed class RecognitionRepository(ApplicationDbContext db) : IRecognitio
     private Task<bool> MatchesSavedDocumentAsync(RecognizedDocument document, CancellationToken cancellationToken)
     {
         OriginalFile? source = document.Source;
-        IQueryable<RecognizedDocument> existing = db.RecognizedDocuments.AsNoTracking().Where(
-            row =>
-            row.Id == document.Id && row.CreatedBy == document.CreatedBy && row.TemplateId == document.TemplateId &&
-            row.Revision == document.Revision && row.Values == document.Values);
+        IQueryable<RecognizedDocument> existing = db.RecognizedDocuments.AsNoTracking()
+            .Where(row => row.Id == document.Id && row.CreatedBy == document.CreatedBy)
+            .Where(row => row.TemplateId == document.TemplateId && row.Revision == document.Revision)
+            .Where(row => row.Values == document.Values);
         if (source is null)
         {
             return existing.AnyAsync(row => row.Source == null, cancellationToken);
         }
 
-        return existing.AnyAsync(
-            row => row.Source != null && row.Source.Content == source.Content &&
-                row.Source.Filename == source.Filename && row.Source.ContentType == source.ContentType &&
-                row.Source.Transcript == source.Transcript,
-            cancellationToken);
+        return existing.Where(row => row.Source != null)
+            .Select(row => row.Source!)
+            .Where(file => file.Filename == source.Filename && file.ContentType == source.ContentType)
+            .Where(file => file.Transcript == source.Transcript)
+            .AnyAsync(file => file.Content == source.Content, cancellationToken);
     }
 }

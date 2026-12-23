@@ -1,3 +1,4 @@
+using System.Net.Mime;
 using System.Text.Json;
 
 using VolgaAsk.Application.Contracts.Chat;
@@ -15,7 +16,7 @@ public sealed class ChatResponseStream(HttpResponse response, Guid chatId, ILogg
 
     void IChatResponseStream.Start()
     {
-        response.ContentType = "text/event-stream; charset=utf-8";
+        response.ContentType = MediaTypeNames.Text.EventStream + "; charset=utf-8";
         response.Headers.CacheControl = "no-cache, no-store";
     }
 

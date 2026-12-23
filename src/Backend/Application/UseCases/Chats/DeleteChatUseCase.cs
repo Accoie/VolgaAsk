@@ -8,12 +8,12 @@ namespace VolgaAsk.Application.UseCases.Chats;
 
 public sealed class DeleteChatUseCase(IChatRepository chatRepository, IGeneratedDocumentStorage documentStorage)
 {
-    public async Task<ChatOperationResult> ExecuteAsync(Guid ownerId, Guid id, CancellationToken cancellationToken)
+    public async Task<ChatOperationResult> ExecuteAsync(ChatKey key, CancellationToken cancellationToken)
     {
-        ChatOperationResult result = await chatRepository.DeleteChatAsync(new ChatKey(ownerId, id), cancellationToken);
+        ChatOperationResult result = await chatRepository.DeleteChatAsync(key, cancellationToken);
         if (result == ChatOperationResult.Completed)
         {
-            documentStorage.DeleteChatFiles(id);
+            documentStorage.DeleteChatFiles(key.ChatId);
         }
 
         return result;

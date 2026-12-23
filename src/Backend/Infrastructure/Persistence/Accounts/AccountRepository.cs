@@ -2,8 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 using VolgaAsk.Domain.Entities;
-using VolgaAsk.Domain.Enums;
 using VolgaAsk.Domain.Repositories;
+using VolgaAsk.Domain.ValueObjects.Accounts;
 
 namespace VolgaAsk.Infrastructure.Persistence.Accounts;
 
@@ -19,13 +19,13 @@ public sealed class AccountRepository(ApplicationDbContext db, AccountProfileWri
         return db.Accounts.SingleOrDefaultAsync(account => account.Login == login, cancellationToken);
     }
 
-    public async Task<bool> TryCreateAccountAsync(Account account, Role role, string name, CancellationToken cancellationToken)
+    public async Task<bool> TryCreateAccountAsync(Account account, ProfileRegistration profile, CancellationToken cancellationToken)
     {
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         db.Accounts.Add(account);
         try
         {
-            await profiles.CreateProfileAsync(account, role, name, cancellationToken);
+            await profiles.CreateProfileAsync(account, profile, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return true;
         }

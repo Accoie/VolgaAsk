@@ -8,6 +8,7 @@ using RabbitMQ.Client.Events;
 
 using VolgaAsk.Domain.Enums;
 using VolgaAsk.Infrastructure.Persistence;
+using VolgaAsk.Infrastructure.Persistence.Outbox;
 
 namespace VolgaAsk.Infrastructure.Messaging;
 
@@ -116,12 +117,14 @@ public sealed class ReviewResultConsumer(
         await using AsyncServiceScope scope = scopes.CreateAsyncScope();
         ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         ReviewState state = result.Status == "completed" ? ReviewState.Completed : ReviewState.Failed;
-        await db.Turns.Where(
-            turn => turn.Id == result.TurnId && turn.ChatId == result.ChatId &&
-                turn.FileId == result.FileId && turn.ReviewState == ReviewState.Pending &&
-                db.ReviewOutbox.Any(
-                    message => message.MessageId == result.RequestId && message.TurnId == turn.Id &&
-                    message.ChatId == result.ChatId && message.FileId == result.FileId))
+        IQueryable<ReviewOutboxMessage> requests = db.ReviewOutbox
+            .Where(message => message.MessageId == result.RequestId)
+            .Where(message => message.ChatId == result.ChatId && message.FileId == result.FileId);
+
+        await db.Turns
+            .Where(turn => turn.Id == result.TurnId && turn.ReviewState == ReviewState.Pending)
+            .Where(turn => turn.ChatId == result.ChatId && turn.FileId == result.FileId)
+            .Where(turn => requests.Any(message => message.TurnId == turn.Id))
             .ExecuteUpdateAsync(
                 update => update
                     .SetProperty(turn => turn.ReviewState, state)
@@ -140,10 +143,22 @@ public sealed class ReviewResultConsumer(
     {
         public bool IsValid()
         {
-            bool hasRequest = MessageId != Guid.Empty && RequestId != Guid.Empty;
-            bool hasDocument = TurnId > 0 && ChatId != Guid.Empty && FileId != Guid.Empty;
-            bool hasResult = Status is "completed" or "failed" && !string.IsNullOrWhiteSpace(Report);
-            return hasRequest && hasDocument && hasResult;
+            if (MessageId == Guid.Empty || RequestId == Guid.Empty)
+            {
+                return false;
+            }
+
+            if (ChatId == Guid.Empty || FileId == Guid.Empty)
+            {
+                return false;
+            }
+
+            if (TurnId <= 0 || string.IsNullOrWhiteSpace(Report))
+            {
+                return false;
+            }
+
+            return Status is "completed" or "failed";
         }
     }
 }

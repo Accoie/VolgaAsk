@@ -19,11 +19,18 @@ internal static class PostgresTransactionLock
             throw new InvalidOperationException("Для блокировки требуется транзакция.");
         }
 
-        IQueryable<bool> attempt = db.Set<SchemaName>().Where(row => row.Name == "pg_catalog").Select(row => TryAcquire(key));
-        while (!await attempt.SingleAsync(cancellationToken))
+        while (!await TryAcquireLockAsync(db, key, cancellationToken))
         {
             await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
         }
+    }
+
+    private static Task<bool> TryAcquireLockAsync(DbContext db, long key, CancellationToken cancellationToken)
+    {
+        return db.Set<SchemaName>()
+            .Where(schema => schema.Name == "pg_catalog")
+            .Select(schema => TryAcquire(key))
+            .SingleAsync(cancellationToken);
     }
 
     private static bool TryAcquire(long key)

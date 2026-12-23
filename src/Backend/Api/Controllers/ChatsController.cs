@@ -1,3 +1,5 @@
+using System.Net.Mime;
+
 using Microsoft.AspNetCore.Mvc;
 
 using VolgaAsk.Api.Authentication;
@@ -15,6 +17,10 @@ namespace VolgaAsk.Api.Controllers;
 [Route("api/chats")]
 public sealed class ChatsController(ILogger<ChatResponseStream> logger) : ControllerBase
 {
+    private const string ChatBusy = "Дождитесь завершения ответа в этом чате.";
+    private const string StaleChoice = "Этот вариант больше недоступен. Обновите чат и проверьте последний вопрос.";
+    private const string RevisionRequired = "Укажите документ, который хотите исправить.";
+
     [HttpGet("suggestions")]
     public Task<SuggestionTopics> GetChatSuggestionsAsync(
         [FromServices] GetChatSuggestionsUseCase suggestions,
@@ -55,7 +61,7 @@ public sealed class ChatsController(ILogger<ChatResponseStream> logger) : Contro
     }
 
     [HttpPost("{id:guid}/messages")]
-    [ProducesResponseType(typeof(string), 200, "text/event-stream")]
+    [ProducesResponseType(typeof(string), StatusCodes.Status200OK, MediaTypeNames.Text.EventStream)]
     public async Task<IActionResult> SendMessageAsync(
         [FromServices] SendMessageUseCase sendMessage,
         Guid id,
@@ -81,7 +87,8 @@ public sealed class ChatsController(ILogger<ChatResponseStream> logger) : Contro
         Guid id,
         CancellationToken cancellationToken)
     {
-        ChatOperationResult outcome = await deleteChat.ExecuteAsync(User.GetAccountId(), id, cancellationToken);
+        ChatKey key = new(User.GetAccountId(), id);
+        ChatOperationResult outcome = await deleteChat.ExecuteAsync(key, cancellationToken);
         return CreateChatResponse(outcome, NoContent());
     }
 
@@ -90,10 +97,10 @@ public sealed class ChatsController(ILogger<ChatResponseStream> logger) : Contro
         return outcome switch
         {
             ChatOperationResult.Completed => success,
-            ChatOperationResult.Busy => Conflict("Дождитесь завершения ответа в этом чате."),
+            ChatOperationResult.Busy => Conflict(ChatBusy),
             ChatOperationResult.Missing => NotFound(),
-            ChatOperationResult.StaleChoice => Conflict("Этот вариант больше недоступен. Обновите чат и проверьте последний вопрос."),
-            ChatOperationResult.RevisionRequired => BadRequest("Укажите документ, который хотите исправить."),
+            ChatOperationResult.StaleChoice => Conflict(StaleChoice),
+            ChatOperationResult.RevisionRequired => BadRequest(RevisionRequired),
             _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
         };
     }

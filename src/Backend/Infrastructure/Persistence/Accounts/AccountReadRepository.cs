@@ -18,7 +18,8 @@ public sealed class AccountReadRepository(ApplicationDbContext db) : IAccountRea
     public Task<AccountSummary?> FindActiveSessionAsync(AccountSessionKey key, AccountType type, CancellationToken cancellationToken)
     {
         return db.QueryAccounts(type)
-            .Where(row => row.Id == key.AccountId && row.IsActive && row.SessionVersion == key.Version)
+            .Where(row => row.IsActive)
+            .Where(row => row.Id == key.AccountId && row.SessionVersion == key.Version)
             .SelectSummaries()
             .SingleOrDefaultAsync(cancellationToken);
     }

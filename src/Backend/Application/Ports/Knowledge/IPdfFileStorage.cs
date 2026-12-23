@@ -2,8 +2,6 @@ namespace VolgaAsk.Application.Ports.Knowledge;
 
 public interface IPdfFileStorage
 {
-    const int MaxPdfSizeBytes = 48 * 1024 * 1024;
-
     IEnumerable<Guid> EnumerateOriginalsOlderThan(DateTime cutoff);
 
     Stream OpenPdf(Guid id);

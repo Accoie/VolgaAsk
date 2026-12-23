@@ -11,7 +11,8 @@ public sealed class RequestDocumentReviewUseCase(
 {
     public Task<DocumentReviewStatus?> ExecuteAsync(ChatKey key, Guid fileId, CancellationToken cancellationToken)
     {
-        if (documentStorage.FindFilePath(key.ChatId, fileId) is null)
+        ChatFileKey file = new(key.ChatId, fileId);
+        if (documentStorage.FindFilePath(file) is null)
         {
             return Task.FromResult<DocumentReviewStatus?>(null);
         }

@@ -11,11 +11,11 @@ namespace VolgaAsk.Application.UseCases.Chats;
 public sealed class StreamAnswerUseCase(IQuestionAnswerProvider answerProvider, IChatAttachmentRepository chatAttachmentRepository)
 {
     public async Task<ChatReply> ExecuteAsync(
-        ChatRoute route,
         AnswerGenerationContext context,
         IChatResponseStream responseStream,
         CancellationToken cancellationToken)
     {
+        ChatRoute route = context.Route;
         if (route.Question is not { } plan)
         {
             if (string.IsNullOrWhiteSpace(route.Answer))
@@ -30,12 +30,13 @@ public sealed class StreamAnswerUseCase(IQuestionAnswerProvider answerProvider, 
         AnswerSource[]? sources = null;
         if (shouldReuseSources && context.ParentTurnId is long parentTurnId)
         {
-            sources = await chatAttachmentRepository.FindAnswerSourcesAsync(context.Chat.OwnerId, context.Chat.ChatId, parentTurnId, cancellationToken);
+            sources = await chatAttachmentRepository.FindAnswerSourcesAsync(context.Chat, parentTurnId, cancellationToken);
         }
 
         ChatSource[] references = AnswerSourceGrouper.GroupByDocument(sources);
 
-        IAsyncEnumerable<RagEvent> events = answerProvider.StreamAnswer(plan, context.History, references, cancellationToken);
+        AnswerRequest request = new(plan, context.History, references);
+        IAsyncEnumerable<RagEvent> events = answerProvider.StreamAnswer(request, cancellationToken);
         ChatReply reply = await StreamAndCollectAnswerAsync(events, responseStream, cancellationToken);
         if (shouldReuseSources)
         {

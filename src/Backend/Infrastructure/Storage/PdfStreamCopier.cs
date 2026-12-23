@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-using VolgaAsk.Application.Ports.Knowledge;
+using VolgaAsk.Application.Contracts;
 
 namespace VolgaAsk.Infrastructure.Storage;
 
@@ -16,7 +16,7 @@ internal static class PdfStreamCopier
         while ((bytesRead = await pdf.ReadAsync(buffer, cancellationToken)) != 0)
         {
             totalBytes += bytesRead;
-            if (totalBytes > IPdfFileStorage.MaxPdfSizeBytes)
+            if (totalBytes > DocumentUploadRules.MaxKnowledgePdfBytes)
             {
                 throw new InvalidDataException("Слишком большой файл PDF.");
             }

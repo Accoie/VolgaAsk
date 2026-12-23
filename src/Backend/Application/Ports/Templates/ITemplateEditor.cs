@@ -8,7 +8,7 @@ public interface ITemplateEditor
 
     Task<TemplateResponse> GetTemplateCatalogAsync(CancellationToken cancellationToken);
 
-    Task<TemplateResponse> UploadTemplateAsync(Stream stream, string filename, string title, CancellationToken cancellationToken);
+    Task<TemplateResponse> UploadTemplateAsync(TemplateUpload upload, CancellationToken cancellationToken);
 
     Task<TemplateResponse> DeleteTemplateAsync(string id, CancellationToken cancellationToken);
 
