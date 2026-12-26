@@ -18,18 +18,18 @@ def test_search_hides_deleting_documents_before_index_cleanup():
     vector = [1.0] * 768
     try:
         with engine.begin() as connection:
-            connection.exec_driver_sql("CREATE TEMP TABLE kb_documents (id uuid PRIMARY KEY, status text, title text, checksum text, document_date date, effective_date date) ON COMMIT PRESERVE ROWS")
-            connection.exec_driver_sql("CREATE TEMP TABLE kb_document_relations (document_id uuid, target_document_id uuid)")
+            connection.exec_driver_sql("CREATE TEMP TABLE kb_document (id uuid PRIMARY KEY, status text, title text, checksum text, document_date date, effective_date date) ON COMMIT PRESERVE ROWS")
+            connection.exec_driver_sql("CREATE TEMP TABLE kb_document_relation (document_id uuid, target_document_id uuid)")
             connection.exec_driver_sql("""
-                CREATE TEMP TABLE chunks (
+                CREATE TEMP TABLE kb_document_chunk (
                     id integer, document_id text, document_date text, chunk_index integer, amendant boolean,
                     headings varchar[], page_numbers integer[], text text, embedding vector(768)
                 ) ON COMMIT PRESERVE ROWS
                 """)
-            connection.execute(text("INSERT INTO kb_documents (id, status) VALUES (:deleting, 'deleting'), (:visible, 'ready')"),
+            connection.execute(text("INSERT INTO kb_document (id, status) VALUES (:deleting, 'deleting'), (:visible, 'ready')"),
                                {"deleting": deleting, "visible": visible})
             statement = text("""
-                INSERT INTO chunks VALUES (:id, :document, '2026-01-01', 0, false, '{}', '{}',
+                INSERT INTO kb_document_chunk VALUES (:id, :document, '2026-01-01', 0, false, '{}', '{}',
                     'Справка об обучении', CAST(:vector AS vector))
                 """)
             connection.execute(statement, [
@@ -44,7 +44,7 @@ def test_search_hides_deleting_documents_before_index_cleanup():
         excerpts = search.find_recent_excerpts("справка", set(), 5)
 
         with engine.begin() as connection:
-            connection.execute(text("UPDATE kb_documents SET status='deleting' WHERE id=:visible"), {"visible": visible})
+            connection.execute(text("UPDATE kb_document SET status='deleting' WHERE id=:visible"), {"visible": visible})
         sources = search.get_document_sources([str(visible)])
 
         # Assert

@@ -18,7 +18,7 @@ public interface IKnowledgeReadRepository
 
     Task<PortalSync?> FindLastPortalSyncAsync(CancellationToken cancellationToken);
 
-    Task<PortalDocument?> FindAvailableCatalogDocumentAsync(Guid catalogId, CancellationToken cancellationToken);
+    Task<PortalDocument?> FindAvailableCatalogDocumentAsync(Guid catalogDocumentId, CancellationToken cancellationToken);
 
     Task<string?> FindFileNameAsync(Guid id, CancellationToken cancellationToken);
 }

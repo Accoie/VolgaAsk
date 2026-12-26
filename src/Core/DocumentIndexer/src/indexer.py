@@ -1,10 +1,10 @@
 import logging
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from sqlalchemy import delete, exists, insert, select
+from sqlalchemy import delete, exists, insert, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from database.models import Chunk, Document, DocumentAmendment
+from database.models import Chunk, Document, DocumentAmendment, DocumentUpdate, OutboxMessage
 from pipeline import DocumentError, DocumentFailure, process_pdf
 from storage import original_pdf_path, resolve_pdf_path, uploaded_pdf_path
 
@@ -58,11 +58,31 @@ class DocumentIndexer:
             if document is None or document.status not in INDEXABLE_STATUSES:
                 return
 
+            self._replace_previous_version(db, document)
             self._save_chunks(db, document, chunks)
 
             document.status = "ready"
             document.ocr_applied = ocr_applied
             document.error_code = None
+
+    @staticmethod
+    def _replace_previous_version(db: Session, document: Document) -> None:
+        pending = db.get(DocumentUpdate, document.id)
+        if pending is None:
+            return
+
+        previous = db.get(Document, pending.previous_id, with_for_update=True)
+        if previous is None or previous.status != "ready" or previous.catalog_document_id != document.catalog_document_id:
+            raise ValueError("Исходный документ для обновления недоступен")
+
+        links = update(DocumentAmendment)
+        db.execute(links.where(DocumentAmendment.document_id == previous.id).values(document_id=document.id))
+        db.execute(links.where(DocumentAmendment.target_document_id == previous.id).values(target_document_id=document.id))
+        db.execute(delete(Chunk).where(Chunk.document_id == str(previous.id)))
+        db.delete(pending)
+        db.flush()
+        db.delete(previous)
+        db.add(OutboxMessage(message_id=uuid4(), message_type="delete_document", document_id=previous.id))
 
     def delete_document(self, document_id: UUID) -> None:
         """Удаляет документ и его индекс, затем удаляет PDF после коммита."""
@@ -95,6 +115,7 @@ class DocumentIndexer:
             document = db.get(Document, document_id, with_for_update=True)
             if document is None or document.status not in expected:
                 return
+            db.execute(delete(DocumentUpdate).where(DocumentUpdate.document_id == document_id))
             document.status = "failed"
             document.error_code = error_code.value
         logger.warning("Документ %s не прошёл обработку: %s", document_id, error_code)

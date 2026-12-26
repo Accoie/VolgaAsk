@@ -9,7 +9,7 @@ class KnowledgeBase(DeclarativeBase):
 
 
 class KnowledgeDocument(KnowledgeBase):
-    __tablename__ = "kb_documents"
+    __tablename__ = "kb_document"
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     title: Mapped[str]
@@ -20,7 +20,7 @@ class KnowledgeDocument(KnowledgeBase):
 
 
 class DocumentAmendment(KnowledgeBase):
-    __tablename__ = "kb_document_relations"
+    __tablename__ = "kb_document_relation"
 
     document_id: Mapped[UUID] = mapped_column(primary_key=True)
     target_document_id: Mapped[UUID] = mapped_column(primary_key=True)

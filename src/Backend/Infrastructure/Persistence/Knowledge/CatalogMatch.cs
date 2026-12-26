@@ -2,7 +2,7 @@ namespace VolgaAsk.Infrastructure.Persistence.Knowledge;
 
 internal sealed class CatalogMatch
 {
-    public required CatalogEntry Entry { get; init; }
+    public required CatalogDocument Entry { get; init; }
 
     public bool OtherCopy { get; init; }
 

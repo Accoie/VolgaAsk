@@ -16,7 +16,7 @@ class Base(DeclarativeBase):
 class CatalogDocument(Base):
     """Запись каталога документов портала."""
 
-    __tablename__ = "kb_catalog"
+    __tablename__ = "kb_catalog_document"
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
     url: Mapped[str] = mapped_column(Text, unique=True)
@@ -30,7 +30,7 @@ class CatalogDocument(Base):
 class CatalogSync(Base):
     """Результат последней попытки обновления каталога."""
 
-    __tablename__ = "kb_sync"
+    __tablename__ = "kb_catalog_sync"
 
     id: Mapped[bool] = mapped_column(Boolean, primary_key=True)
     refreshed: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -50,3 +50,13 @@ def record_sync_outcome(db: Session, error: str | None, *, refreshed: bool) -> N
         status["refreshed"] = func.now()
     upsert = insert(CatalogSync).values(id=True, **status)
     db.execute(upsert.on_conflict_do_update(index_elements=[CatalogSync.id], set_=status))
+
+
+class LibraryDocument(Base):
+    """Поля, по которым выбираются опубликованные документы для сверки."""
+
+    __tablename__ = "kb_document"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    catalog_document_id: Mapped[UUID | None]
+    status: Mapped[str]

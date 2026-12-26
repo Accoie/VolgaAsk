@@ -12,6 +12,10 @@ public sealed record KnowledgeItem
 
     public bool CanImport { get; init; }
 
+    public Guid? CatalogDocumentId { get; init; }
+
+    public string? UpdateChecksum { get; init; }
+
     public bool OtherCopy { get; init; }
 
     public DateOnly? Date { get; init; }

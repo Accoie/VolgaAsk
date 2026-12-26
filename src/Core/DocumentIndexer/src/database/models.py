@@ -10,8 +10,8 @@ class Base(DeclarativeBase):
     pass
 
 
-class CatalogEntry(Base):
-    __tablename__ = "kb_catalog"
+class CatalogDocument(Base):
+    __tablename__ = "kb_catalog_document"
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
     url: Mapped[str] = mapped_column(Text, unique=True)
@@ -23,10 +23,10 @@ class CatalogEntry(Base):
 
 
 class Document(Base):
-    __tablename__ = "kb_documents"
+    __tablename__ = "kb_document"
     __table_args__ = (
-        CheckConstraint("status IN ('queued','indexing','ready','failed','deleting')", name="kb_documents_status_check"),
-        Index("kb_documents_catalog_id", "catalog_id"),
+        CheckConstraint("status IN ('queued','indexing','ready','failed','deleting')", name="kb_document_status_check"),
+        Index("kb_document_catalog_document_id", "catalog_document_id"),
         Index("kb_active_checksum", "checksum", unique=True, postgresql_where=text("status <> 'failed'")),
     )
 
@@ -41,22 +41,31 @@ class Document(Base):
     ocr_applied: Mapped[bool] = mapped_column(server_default=text("false"))
     document_date: Mapped[date | None]
     effective_date: Mapped[date | None]
-    catalog_id: Mapped[UUID | None] = mapped_column(ForeignKey("kb_catalog.id"))
+    catalog_document_id: Mapped[UUID | None] = mapped_column(ForeignKey("kb_catalog_document.id"))
+
+
+class DocumentUpdate(Base):
+    """Связывает новую редакцию с оригиналом только на время индексации."""
+
+    __tablename__ = "kb_document_update"
+
+    document_id: Mapped[UUID] = mapped_column(ForeignKey("kb_document.id", ondelete="CASCADE"), primary_key=True)
+    previous_id: Mapped[UUID] = mapped_column(ForeignKey("kb_document.id"), unique=True)
 
 
 class DocumentAmendment(Base):
-    __tablename__ = "kb_document_relations"
+    __tablename__ = "kb_document_relation"
     __table_args__ = (
-        CheckConstraint("document_id <> target_document_id", name="kb_document_relations_check"),
-        Index("kb_relations_target", "target_document_id"),
+        CheckConstraint("document_id <> target_document_id", name="kb_document_relation_check"),
+        Index("kb_document_relation_target", "target_document_id"),
     )
 
-    document_id: Mapped[UUID] = mapped_column(ForeignKey("kb_documents.id", ondelete="CASCADE"), primary_key=True)
-    target_document_id: Mapped[UUID] = mapped_column(ForeignKey("kb_documents.id", ondelete="CASCADE"), primary_key=True)
+    document_id: Mapped[UUID] = mapped_column(ForeignKey("kb_document.id", ondelete="CASCADE"), primary_key=True)
+    target_document_id: Mapped[UUID] = mapped_column(ForeignKey("kb_document.id", ondelete="CASCADE"), primary_key=True)
 
 
 class CatalogSync(Base):
-    __tablename__ = "kb_sync"
+    __tablename__ = "kb_catalog_sync"
 
     id: Mapped[bool] = mapped_column(primary_key=True, server_default=text("true"))
     refreshed: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -64,7 +73,7 @@ class CatalogSync(Base):
 
 
 class Chunk(Base):
-    __tablename__ = "chunks"
+    __tablename__ = "kb_document_chunk"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     document_id: Mapped[str] = mapped_column(String(255), index=True)
@@ -78,7 +87,7 @@ class Chunk(Base):
 
 
 class OutboxMessage(Base):
-    __tablename__ = "kb_outbox"
+    __tablename__ = "kb_outbox_message"
     __table_args__ = (
         CheckConstraint("message_type IN ('index_document','delete_document')", name="kb_outbox_message_type_check"),
         Index("kb_outbox_pending", "created_at", "message_id", postgresql_where=text("published_at IS NULL")),

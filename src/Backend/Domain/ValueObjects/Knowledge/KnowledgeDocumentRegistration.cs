@@ -8,4 +8,5 @@ public sealed record KnowledgeDocumentRegistration(
     DateOnly? Date,
     DateOnly? EffectiveDate,
     Guid[]? TargetIds,
-    PortalDocument? Catalog = null);
+    PortalDocument? Catalog = null,
+    Guid? ReplacesId = null);

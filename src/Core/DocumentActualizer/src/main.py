@@ -2,12 +2,11 @@ import logging
 from time import sleep
 
 import requests
-from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from catalog_database import CatalogDocument, create_sessions, record_sync_outcome
-from catalog_update import PortalPdf, update_catalog
+from catalog_update import list_imported_documents, record_version, update_catalog
 from portal import PAGE, fetch_portal_pdf, parse_document_listing
 
 
@@ -48,38 +47,29 @@ def sync_portal_catalog(sessions: sessionmaker[Session]) -> str | None:
     if not portal_entries:
         raise ValueError("На странице не найдено документов")
 
-    previous_versions = load_previous_versions(sessions)
-    scanned_documents = {}
-    for url, (title, filename) in portal_entries.items():
-        scanned_documents[url] = inspect_portal_pdf(url, title, filename, previous_versions.get(url))
-
     with sessions.begin() as db:
-        update_catalog(db, scanned_documents)
+        update_catalog(db, portal_entries)
+    with sessions() as db:
+        imported = list_imported_documents(db)
 
-    failed = [pdf.filename for pdf in scanned_documents.values() if pdf.checksum is None]
+    failed = [entry.filename for entry in imported if not check_version(sessions, entry)]
     if not failed:
         return None
-    return "При последней синхронизации не удалось проверить PDF на портале: " + ", ".join(failed)
+    return "Не удалось проверить обновления: " + ", ".join(failed)
 
 
-def load_previous_versions(sessions: sessionmaker[Session]) -> dict[str, tuple[str | None, str | None]]:
-    """Читает сохранённые контрольные суммы и ETag по URL."""
-    query = select(CatalogDocument.url, CatalogDocument.checksum, CatalogDocument.etag)
-    with sessions() as db:
-        return {url: (checksum, etag) for url, checksum, etag in db.execute(query)}
-
-
-def inspect_portal_pdf(
-    url: str, title: str, filename: str, previous: tuple[str | None, str | None] | None,
-) -> PortalPdf:
-    """Проверяет PDF и записывает ошибку скачивания в журнал."""
+def check_version(sessions: sessionmaker[Session], entry: CatalogDocument) -> bool:
+    previous = entry.checksum, entry.etag
     try:
-        checksum, etag = fetch_with_timeout_retry(url, previous)
+        version = fetch_with_timeout_retry(entry.url, previous)
     except (requests.RequestException, ValueError, OSError):
-        logging.exception("Не удалось проверить PDF: %s", url)
-        checksum, etag = None, None
+        logging.exception("Не удалось проверить PDF: %s", entry.url)
+        return False
 
-    return PortalPdf(title, filename, checksum, etag)
+    if version != previous:
+        with sessions.begin() as db:
+            record_version(db, entry, *version)
+    return True
 
 
 def fetch_with_timeout_retry(

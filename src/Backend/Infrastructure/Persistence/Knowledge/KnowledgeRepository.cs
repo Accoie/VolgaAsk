@@ -16,6 +16,12 @@ public sealed class KnowledgeRepository(KnowledgeDbContext db, IPdfFileStorage p
     public async Task<int> EnqueueDeletionAsync(Guid documentId, CancellationToken cancellationToken)
     {
         await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await PostgresTransactionLock.AcquireTransactionLockAsync(db, documentId, cancellationToken);
+        if (await db.Updates.AnyAsync(update => update.PreviousId == documentId, cancellationToken))
+        {
+            return 0;
+        }
+
         int markedDocumentCount = await db.Documents.Where(row => row.Id == documentId && row.Status != KnowledgeDocument.Deleting)
             .ExecuteUpdateAsync(
                 update => update.SetProperty(row => row.Status, KnowledgeDocument.Deleting)
@@ -41,12 +47,25 @@ public sealed class KnowledgeRepository(KnowledgeDbContext db, IPdfFileStorage p
             throw new FileNotFoundException("Сохранённый PDF недоступен для регистрации.");
         }
 
-        if (!await IsCatalogEntryAvailableAsync(pdf.Catalog, cancellationToken) || !await TryLinkAmendmentTargetsAsync(pdf, cancellationToken))
+        if (!await IsCatalogDocumentAvailableAsync(pdf, cancellationToken))
         {
             return false;
         }
 
-        return await TryInsertAndEnqueueIndexingAsync(pdf, transaction, cancellationToken);
+        KnowledgeDocument document = CreateKnowledgeDocument(pdf);
+        if (pdf.ReplacesId is Guid previousId)
+        {
+            if (!await PrepareUpdateAsync(document, previousId, cancellationToken))
+            {
+                return false;
+            }
+        }
+        else if (!await TryLinkAmendmentTargetsAsync(pdf, cancellationToken))
+        {
+            return false;
+        }
+
+        return await TryInsertAndEnqueueIndexingAsync(document, transaction, cancellationToken);
     }
 
     private static KnowledgeDocument CreateKnowledgeDocument(KnowledgeDocumentRegistration pdf)
@@ -62,16 +81,16 @@ public sealed class KnowledgeRepository(KnowledgeDbContext db, IPdfFileStorage p
             CreatedAt = DateTime.UtcNow,
             DocumentDate = pdf.Date,
             EffectiveDate = pdf.EffectiveDate,
-            CatalogId = pdf.Catalog?.Id,
+            CatalogDocumentId = pdf.Catalog?.Id,
         };
     }
 
     private async Task<bool> TryInsertAndEnqueueIndexingAsync(
-        KnowledgeDocumentRegistration pdf,
+        KnowledgeDocument pdf,
         IDbContextTransaction transaction,
         CancellationToken cancellationToken)
     {
-        db.Documents.Add(CreateKnowledgeDocument(pdf));
+        db.Documents.Add(pdf);
         try
         {
             await SaveWithOutboxMessageAsync(pdf.Id, IndexingOutboxMessage.IndexDocument, cancellationToken);
@@ -84,15 +103,46 @@ public sealed class KnowledgeRepository(KnowledgeDbContext db, IPdfFileStorage p
         }
     }
 
-    private async Task<bool> IsCatalogEntryAvailableAsync(PortalDocument? catalog, CancellationToken cancellationToken)
+    private async Task<bool> IsCatalogDocumentAvailableAsync(KnowledgeDocumentRegistration pdf, CancellationToken cancellationToken)
     {
+        PortalDocument? catalog = pdf.Catalog;
         if (catalog == null)
         {
             return true;
         }
 
+        await PostgresTransactionLock.AcquireTransactionLockAsync(db, catalog.Id, cancellationToken);
+        if (pdf.ReplacesId is null)
+        {
+            bool imported = await db.Documents.AnyAsync(
+                row => row.CatalogDocumentId == catalog.Id && row.Status != KnowledgeDocument.Failed, cancellationToken);
+            if (imported)
+            {
+                return false;
+            }
+        }
+
         return await db.Catalog.Where(row => row.Available)
             .AnyAsync(row => row.Id == catalog.Id && row.Checksum == catalog.Checksum, cancellationToken);
+    }
+
+    private async Task<bool> PrepareUpdateAsync(KnowledgeDocument document, Guid previousId, CancellationToken cancellationToken)
+    {
+        await PostgresTransactionLock.AcquireTransactionLockAsync(db, previousId, cancellationToken);
+        KnowledgeDocument? previous = await db.Documents.AsNoTracking()
+            .Where(row => row.Id == previousId && row.CatalogDocumentId == document.CatalogDocumentId)
+            .Where(row => row.Status == KnowledgeDocument.Ready && row.Checksum != document.Checksum)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (previous is null)
+        {
+            return false;
+        }
+
+        document.Title = previous.Title;
+        document.DocumentDate = previous.DocumentDate;
+        document.EffectiveDate = previous.EffectiveDate;
+        db.Updates.Add(new DocumentUpdate { DocumentId = document.Id, PreviousId = previousId });
+        return true;
     }
 
     private async Task<bool> TryLinkAmendmentTargetsAsync(

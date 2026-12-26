@@ -10,7 +10,7 @@ from sqlalchemy import event, select
 from sqlalchemy.exc import DBAPIError
 
 import indexer as indexer_module
-from database.models import Chunk, Document, DocumentAmendment
+from database.models import Chunk, Document, DocumentAmendment, DocumentUpdate, OutboxMessage
 from pipeline import DocumentError, DocumentFailure
 from storage import original_pdf_path
 
@@ -218,3 +218,40 @@ def test_manual_upload_is_indexed_and_deleted(indexer, tmp_path, monkeypatch):
         session.get(Document, document_id).status = "deleting"
     indexer.delete_document(document_id)
     assert not upload.exists()
+
+
+@pytest.mark.parametrize("fails", [True, False])
+def test_manual_update_preserves_original_until_publish(indexer, monkeypatch, fails):
+    candidate, path = register_pdf(indexer)
+    old, target, amendment = uuid4(), uuid4(), uuid4()
+    with indexer.sessions.begin() as db:
+        for key in (old, target, amendment):
+            db.add(Document(id=key, title="Original", filename="old.pdf", checksum=str(key), status="ready"))
+        db.flush()
+        db.add(DocumentUpdate(document_id=candidate, previous_id=old))
+        db.add(DocumentAmendment(document_id=old, target_document_id=target))
+        db.add(DocumentAmendment(document_id=amendment, target_document_id=old))
+        db.add(Chunk(document_id=str(old), **fixture_chunk()))
+
+    def process(_):
+        with indexer.sessions() as db:
+            assert db.get(Document, old).status == "ready"
+        if fails:
+            raise ValueError("Invalid PDF")
+        return [fixture_chunk()], False
+
+    monkeypatch.setattr(indexer_module, "process_pdf", process)
+    indexer.index_document(candidate, path)
+    published = old if fails else candidate
+    with indexer.sessions() as db:
+        assert db.get(DocumentUpdate, candidate) is None
+        assert db.get(Document, published).status == "ready"
+        assert db.get(DocumentAmendment, (published, target))
+        assert db.get(DocumentAmendment, (amendment, published))
+        assert db.scalars(select(Chunk.document_id)).one() == str(published)
+        cleanup = db.scalar(select(OutboxMessage))
+        if fails:
+            assert cleanup is None
+        else:
+            assert db.get(Document, old) is None
+            assert cleanup.message_type == "delete_document" and cleanup.document_id == old

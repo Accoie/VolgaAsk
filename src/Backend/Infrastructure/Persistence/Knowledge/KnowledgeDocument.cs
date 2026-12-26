@@ -29,5 +29,5 @@ internal sealed class KnowledgeDocument
 
     public DateOnly? EffectiveDate { get; set; }
 
-    public Guid? CatalogId { get; set; }
+    public Guid? CatalogDocumentId { get; set; }
 }

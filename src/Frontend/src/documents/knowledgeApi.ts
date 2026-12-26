@@ -17,10 +17,13 @@ export function uploadDocument(body: FormData) {
   if (typeof date === 'string') body.set('effectiveDate', date)
   return requestJson('kb/upload', { method: 'POST', body })
 }
-export function importPortalDocument(catalogId: string, form: FormData) {
+export function importPortalDocument(catalogDocumentId: string, form: FormData) {
   const date = form.get('date') || null
   const targetIds = form.getAll('targetIds')
-  return requestJson('kb/import', buildPostOptions({ catalogId, date, effectiveDate: date, targetIds }))
+  return requestJson('kb/import', buildPostOptions({ catalogDocumentId, date, effectiveDate: date, targetIds }))
+}
+export function updatePortalDocument(catalogDocumentId: string, replacesId: string, expectedChecksum: string) {
+  return requestJson('kb/import', buildPostOptions({ catalogDocumentId, replacesId, expectedChecksum }))
 }
 export function deleteDocument(id: string) {
   return requestJson(`kb/documents/${id}`, { method: 'DELETE' })

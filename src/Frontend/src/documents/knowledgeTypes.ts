@@ -1,6 +1,8 @@
 export type DocumentTitle = { id: string; title: string; filename: string }
 export type LibraryDocumentEntry = DocumentTitle & {
   fromPortal: false
+  catalogDocumentId?: string
+  updateChecksum?: string
   date?: string
   effectiveDate?: string
   targetTitles: string[]

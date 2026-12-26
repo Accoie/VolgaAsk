@@ -16,6 +16,7 @@ import {
   fetchAmendmentTargets,
   uploadDocument,
   importPortalDocument,
+  updatePortalDocument,
   deleteDocument,
 } from './knowledgeApi'
 import { FilterTabs } from '../shared/FilterTabs'
@@ -108,6 +109,13 @@ function useDocumentActions(onUploaded: () => void, reload: () => void) {
       onUploaded()
     })
   }
+  function updateDocument({ id, catalogDocumentId, updateChecksum }: LibraryDocumentEntry) {
+    if (!catalogDocumentId || !updateChecksum) return
+    void execute(async () => {
+      await updatePortalDocument(catalogDocumentId, id, updateChecksum)
+      reload()
+    })
+  }
   function confirmDocumentDeletion(id: string) {
     void execute(async () => {
       await deleteDocument(id)
@@ -115,7 +123,7 @@ function useDocumentActions(onUploaded: () => void, reload: () => void) {
       setPendingDeletionId('')
     })
   }
-  return { busy, error, pendingDeletionId, setPendingDeletionId, dialog, submitDocumentUpload, confirmDocumentDeletion }
+  return { busy, error, pendingDeletionId, setPendingDeletionId, dialog, updateDocument, submitDocumentUpload, confirmDocumentDeletion }
 }
 type DocumentActions = ReturnType<typeof useDocumentActions>
 
@@ -131,10 +139,33 @@ function LibraryDocument({ documentEntry, state }: { documentEntry: LibraryDocum
       key={'library:' + documentEntry.id}
       title={documentEntry.title}
       onOpen={openPreview}
-      details={<DocumentDetails documentEntry={documentEntry} />}
+      details={
+        <>
+          <DocumentDetails documentEntry={documentEntry} />
+          {documentEntry.updateChecksum && (
+            <small>
+              <button
+                className="import-pdf"
+                onClick={() => setPreview({ path: `kb/catalog/${documentEntry.catalogDocumentId}/file`, title: documentEntry.title })}
+              >
+                Новая версия на портале
+              </button>
+            </small>
+          )}
+        </>
+      }
       titleActions={
         ['ready', 'failed'].includes(documentEntry.status) && (
           <>
+            {documentEntry.updateChecksum && (
+              <button
+                className="import-pdf"
+                disabled={busy || pendingDeletionId === documentEntry.id}
+                onClick={() => state.updateDocument(documentEntry)}
+              >
+                Обновить
+              </button>
+            )}
             {openPreview && <DocumentAction icon="preview" label="Просмотреть документ" onClick={openPreview} />}
             <DocumentAction
               icon="delete"

@@ -79,7 +79,7 @@ public sealed class KnowledgeBaseController(ILogger<KnowledgeBaseController> log
         }
         catch (Exception error) when (IsPortalUnavailable(error, cancellationToken))
         {
-            logger.LogWarning(error, "Не удалось открыть документ каталога {CatalogId}", id);
+            logger.LogWarning(error, "Не удалось открыть документ каталога {CatalogDocumentId}", id);
             return StatusCode(StatusCodes.Status503ServiceUnavailable, PortalFileUnavailable);
         }
     }
@@ -90,7 +90,7 @@ public sealed class KnowledgeBaseController(ILogger<KnowledgeBaseController> log
         ImportPortalDocumentRequest input,
         CancellationToken cancellationToken)
     {
-        if (input.CatalogId == Guid.Empty)
+        if (input.CatalogDocumentId == Guid.Empty)
         {
             return BadRequest(UploadErrors.MissingCatalogDocument);
         }
@@ -102,7 +102,7 @@ public sealed class KnowledgeBaseController(ILogger<KnowledgeBaseController> log
         }
         catch (Exception error) when (IsPortalUnavailable(error, cancellationToken))
         {
-            logger.LogWarning(error, "Недоступен документ каталога {CatalogId}", input.CatalogId);
+            logger.LogWarning(error, "Недоступен документ каталога {CatalogDocumentId}", input.CatalogDocumentId);
             return StatusCode(StatusCodes.Status503ServiceUnavailable, PortalFileUnavailable);
         }
     }

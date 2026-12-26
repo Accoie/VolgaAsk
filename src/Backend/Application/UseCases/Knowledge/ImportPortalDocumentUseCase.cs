@@ -13,15 +13,15 @@ public sealed class ImportPortalDocumentUseCase(
 {
     public async Task<Guid?> ExecuteAsync(ImportPortalDocumentRequest input, CancellationToken cancellationToken)
     {
-        PortalDocument? catalog = await knowledgeReadRepository.FindAvailableCatalogDocumentAsync(input.CatalogId, cancellationToken);
-        if (catalog?.Checksum is null || catalog.InLibrary)
+        PortalDocument? catalog = await knowledgeReadRepository.FindAvailableCatalogDocumentAsync(input.CatalogDocumentId, cancellationToken);
+        if (catalog is null || !CanImport(input, catalog))
         {
             return null;
         }
 
         Guid documentId = Guid.NewGuid();
-        bool saved = await actualizer.ImportAsync(catalog.Id, documentId, catalog.Checksum, cancellationToken);
-        if (!saved)
+        string? checksum = await actualizer.ImportAsync(catalog.Id, documentId, input.ExpectedChecksum, cancellationToken);
+        if (checksum is null)
         {
             return null;
         }
@@ -30,11 +30,22 @@ public sealed class ImportPortalDocumentUseCase(
             documentId,
             catalog.Title,
             pdfStorage.GetMetadataFileName(catalog.Filename),
-            catalog.Checksum,
+            checksum,
             input.Date,
             input.EffectiveDate,
             input.TargetIds,
-            catalog);
+            catalog with { Checksum = checksum },
+            input.ReplacesId);
         return await registrar.RegisterDocumentAsync(registration, cancellationToken);
+    }
+
+    private static bool CanImport(ImportPortalDocumentRequest input, PortalDocument catalog)
+    {
+        if (input.ReplacesId is null)
+        {
+            return !catalog.InLibrary && input.ExpectedChecksum is null;
+        }
+
+        return catalog.OtherCopy && input.ExpectedChecksum == catalog.Checksum && input.TargetIds is null;
     }
 }

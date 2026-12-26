@@ -1,7 +1,9 @@
 namespace VolgaAsk.Application.Contracts.Knowledge;
 
 public sealed record ImportPortalDocumentRequest(
-    Guid CatalogId,
+    Guid CatalogDocumentId,
     DateOnly? Date = null,
     DateOnly? EffectiveDate = null,
-    Guid[]? TargetIds = null);
+    Guid[]? TargetIds = null,
+    Guid? ReplacesId = null,
+    string? ExpectedChecksum = null);

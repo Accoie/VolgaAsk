@@ -30,7 +30,7 @@ class PortalStorageTest(unittest.TestCase):
     def test_preview_returns_bytes_and_import_saves_only_selected_document(self):
         self.assertEqual(preview_pdf(URL), PDF)
         self.assertEqual(list(self.directory.iterdir()), [])
-        import_pdf(URL, CHECKSUM, self.directory, self.key)
+        self.assertEqual(import_pdf(URL, None, self.directory, self.key), (CHECKSUM, None))
         path = self.directory / f"{self.key}.pdf"
         self.assertEqual(list(self.directory.iterdir()), [path])
         self.assertEqual(path.read_bytes(), PDF)

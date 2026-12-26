@@ -8,7 +8,7 @@ class Base(DeclarativeBase):
 
 
 class Chunk(Base):
-    __tablename__ = "chunks"
+    __tablename__ = "kb_document_chunk"
 
     id: Mapped[int] = mapped_column(primary_key=True)
 

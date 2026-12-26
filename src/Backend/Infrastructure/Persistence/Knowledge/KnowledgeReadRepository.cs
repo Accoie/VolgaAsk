@@ -56,8 +56,7 @@ public sealed class KnowledgeReadRepository(KnowledgeDbContext db, KnowledgeDocu
 
     public async Task<List<PortalDocument>> GetPortalCatalogAsync(PaginationOptions window, CancellationToken cancellationToken)
     {
-        IQueryable<Guid> catalogEntryIds = db.QueryCatalogRepresentatives();
-        return await db.QueryCatalog().Where(item => catalogEntryIds.Contains(item.Entry.Id))
+        return await db.QueryCatalog()
             .OrderBy(item => item.Entry.Title).ThenBy(item => item.Entry.Id)
             .Skip(window.Offset).Take(window.Limit).SelectPortalDocuments().ToListAsync(cancellationToken);
     }
@@ -69,8 +68,8 @@ public sealed class KnowledgeReadRepository(KnowledgeDbContext db, KnowledgeDocu
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public Task<PortalDocument?> FindAvailableCatalogDocumentAsync(Guid catalogId, CancellationToken cancellationToken)
+    public Task<PortalDocument?> FindAvailableCatalogDocumentAsync(Guid catalogDocumentId, CancellationToken cancellationToken)
     {
-        return db.QueryCatalog().Where(item => item.Entry.Id == catalogId).SelectPortalDocuments().SingleOrDefaultAsync(cancellationToken);
+        return db.QueryCatalog().Where(item => item.Entry.Id == catalogDocumentId).SelectPortalDocuments().SingleOrDefaultAsync(cancellationToken);
     }
 }

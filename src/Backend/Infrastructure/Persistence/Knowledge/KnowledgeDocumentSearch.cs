@@ -55,6 +55,11 @@ public sealed class KnowledgeDocumentSearch(KnowledgeDbContext db)
             FromPortal = false,
             CanImport = false,
             OtherCopy = false,
+            CatalogDocumentId = row.CatalogDocumentId,
+            UpdateChecksum = db.Catalog
+                .Where(entry => entry.Id == row.CatalogDocumentId && entry.Available && row.Status == KnowledgeDocument.Ready)
+                .Where(entry => entry.Checksum != row.Checksum && !db.Updates.Any(update => update.PreviousId == row.Id))
+                .Select(entry => entry.Checksum).FirstOrDefault(),
             Date = row.DocumentDate,
             EffectiveDate = row.EffectiveDate,
             Status = row.Status,
@@ -64,16 +69,17 @@ public sealed class KnowledgeDocumentSearch(KnowledgeDbContext db)
 
     private IQueryable<KnowledgeItem> QueryPortal()
     {
-        IQueryable<Guid> libraryDocumentIds = db.QueryCatalogRepresentatives();
-        return db.QueryCatalog().Where(item => libraryDocumentIds.Contains(item.Entry.Id) && !item.InLibrary)
+        return db.QueryCatalog().Where(item => !item.InLibrary)
             .Select(item => new KnowledgeItem
             {
                 Id = item.Entry.Id,
                 Title = item.Entry.Title,
                 Filename = item.Entry.Filename,
                 FromPortal = true,
-                CanImport = item.Entry.Checksum != null,
+                CanImport = true,
                 OtherCopy = item.OtherCopy,
+                CatalogDocumentId = null,
+                UpdateChecksum = null,
                 Date = null,
                 EffectiveDate = null,
                 Status = null,

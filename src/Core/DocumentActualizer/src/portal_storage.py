@@ -15,16 +15,17 @@ def preview_pdf(url: str) -> bytes:
         return preview.getvalue()
 
 
-def import_pdf(url: str, checksum: str, directory: Path, document_id: UUID) -> None:
+def import_pdf(url: str, checksum: str | None, directory: Path, document_id: UUID) -> tuple[str, str | None]:
     """Сохраняет только выбранную редакцию. Регистрация в БД идёт после закрытия файла."""
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{document_id}.pdf"
     output = path.open("xb")
     try:
         with output:
-            actual, _ = fetch_portal_pdf(url, output)
-            if actual != checksum:
+            actual, etag = fetch_portal_pdf(url, output)
+            if checksum is not None and actual != checksum:
                 raise PortalVersionChanged
+            return actual, etag
     except Exception:
         path.unlink(missing_ok=True)
         raise

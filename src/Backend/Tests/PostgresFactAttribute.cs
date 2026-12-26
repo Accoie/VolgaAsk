@@ -4,11 +4,11 @@ namespace VolgaAsk.Backend.Tests;
 
 public sealed class PostgresFactAttribute : FactAttribute
 {
-    public PostgresFactAttribute()
+    public PostgresFactAttribute(string variable = "TEST_ARCHIVE_DATABASE")
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TEST_ARCHIVE_DATABASE")))
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(variable)))
         {
-            Skip = "Set TEST_ARCHIVE_DATABASE to a dedicated PostgreSQL database.";
+            Skip = $"Set {variable} to a dedicated PostgreSQL database.";
         }
     }
 }

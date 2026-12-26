@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 
 using VolgaAsk.Application.Ports.Knowledge;
 
@@ -8,21 +9,26 @@ public sealed class DocumentActualizerClient(IHttpClientFactory clients) : IDocu
 {
     private readonly HttpClient _client = clients.CreateClient("document-actualizer");
 
-    public Task<Stream> OpenPreviewAsync(Guid catalogId, CancellationToken cancellationToken)
+    public Task<Stream> OpenPreviewAsync(Guid catalogDocumentId, CancellationToken cancellationToken)
     {
-        return _client.GetStreamAsync($"documents/{catalogId}/preview", cancellationToken);
+        return _client.GetStreamAsync($"documents/{catalogDocumentId}/preview", cancellationToken);
     }
 
-    public async Task<bool> ImportAsync(Guid catalogId, Guid documentId, string checksum, CancellationToken cancellationToken)
+    public async Task<string?> ImportAsync(Guid catalogDocumentId, Guid documentId, string? checksum, CancellationToken cancellationToken)
     {
-        string path = $"documents/{catalogId}/imports/{documentId}?checksum={Uri.EscapeDataString(checksum)}";
+        string path = $"documents/{catalogDocumentId}/imports/{documentId}";
+        if (checksum != null)
+        {
+            path += $"?checksum={Uri.EscapeDataString(checksum)}";
+        }
+
         using HttpResponseMessage response = await _client.PostAsync(path, null, cancellationToken);
         if (response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.NotFound)
         {
-            return false;
+            return null;
         }
 
         response.EnsureSuccessStatusCode();
-        return true;
+        return await response.Content.ReadFromJsonAsync<string>(cancellationToken);
     }
 }

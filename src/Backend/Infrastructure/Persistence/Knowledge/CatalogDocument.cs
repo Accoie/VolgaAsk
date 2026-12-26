@@ -1,6 +1,6 @@
 namespace VolgaAsk.Infrastructure.Persistence.Knowledge;
 
-internal sealed class CatalogEntry
+internal sealed class CatalogDocument
 {
     public Guid Id { get; set; }
 
