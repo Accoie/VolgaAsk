@@ -9,6 +9,9 @@ export function buildCatalogPath(section: KnowledgeSection, search: string, offs
 export function fetchKnowledgeCatalog(path: string, signal: AbortSignal) {
   return requestJson<KnowledgeCatalog>(path, { signal })
 }
+export function refreshPortalCatalog() {
+  return requestJson('kb/catalog/refresh', buildPostOptions())
+}
 export function fetchAmendmentTargets(offset: number, signal: AbortSignal) {
   return requestJson<DocumentTitle[]>(`kb/targets?offset=${offset}&limit=${pageSize}`, { signal })
 }

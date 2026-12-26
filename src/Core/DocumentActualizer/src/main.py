@@ -1,45 +1,76 @@
 import logging
-from time import sleep
+from threading import Event, Lock, Thread
+from time import monotonic
 
 import requests
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
-from catalog_database import CatalogDocument, create_sessions, record_sync_outcome
+from catalog_database import CatalogDocument, record_sync_outcome
 from catalog_update import list_imported_documents, record_version, update_catalog
 from portal import PAGE, fetch_portal_pdf, parse_document_listing
 
 
-SYNC_INTERVAL_SECONDS = 3600
+LISTING_INTERVAL_SECONDS = 300
+PDF_INTERVAL_SECONDS = 3600
+REFRESH_COOLDOWN_SECONDS = 15
 PORTAL_TIMEOUT_SECONDS = 30
 
 
-def main() -> None:
-    """Периодически обновляет каталог."""
-    logging.basicConfig(level=logging.INFO)
-    sessions = create_sessions()
-    while True:
-        try:
-            refresh_catalog(sessions)
-        except SQLAlchemyError:
-            logging.exception("Не удалось обновить каталог PDF в базе")
-        sleep(SYNC_INTERVAL_SECONDS)
+class CatalogMonitor:
+    """Объединяет ручные и плановые проверки в одном процессе актуализатора."""
+
+    def __init__(self, sessions: sessionmaker[Session]):
+        self.sessions = sessions
+        self.stop = Event()
+        self._lock = Lock()
+        self._next_request = 0.0
+        self._listing_ok = False
+        self._pdf_warning = None
+
+    def refresh_listing(self) -> bool:
+        with self._lock:
+            if monotonic() < self._next_request:
+                return self._listing_ok
+            try:
+                sync_portal_catalog(self.sessions)
+            except (ValueError, requests.RequestException):
+                logging.exception("Ошибка обновления каталога")
+                self._listing_ok = False
+            else:
+                self._listing_ok = True
+            self._save_status(refreshed=self._listing_ok)
+            self._next_request = monotonic() + REFRESH_COOLDOWN_SECONDS
+            return self._listing_ok
+
+    def _save_status(self, *, refreshed: bool) -> None:
+        error = self._pdf_warning if self._listing_ok else "Портал временно недоступен"
+        with self.sessions.begin() as db:
+            record_sync_outcome(db, error, refreshed=refreshed)
+
+    def run(self) -> None:
+        worker = Thread(target=self._monitor_versions, daemon=True)
+        while not self.stop.is_set():
+            try:
+                if self.refresh_listing() and worker.ident is None:
+                    worker.start()
+            except SQLAlchemyError:
+                logging.exception("Не удалось обновить каталог в базе")
+            self.stop.wait(LISTING_INTERVAL_SECONDS)
+
+    def _monitor_versions(self) -> None:
+        while not self.stop.is_set():
+            try:
+                warning = check_imported_versions(self.sessions)
+                with self._lock:
+                    self._pdf_warning = warning
+                    self._save_status(refreshed=False)
+            except SQLAlchemyError:
+                logging.exception("Не удалось сверить версии PDF")
+            self.stop.wait(PDF_INTERVAL_SECONDS)
 
 
-def refresh_catalog(sessions: sessionmaker[Session]) -> None:
-    """Обновляет каталог и записывает результат попытки."""
-    try:
-        warning = sync_portal_catalog(sessions)
-    except (ValueError, requests.RequestException):
-        logging.exception("Ошибка обновления каталога")
-        with sessions.begin() as db:
-            record_sync_outcome(db, "Портал временно недоступен", refreshed=False)
-    else:
-        with sessions.begin() as db:
-            record_sync_outcome(db, warning, refreshed=True)
-
-
-def sync_portal_catalog(sessions: sessionmaker[Session]) -> str | None:
+def sync_portal_catalog(sessions: sessionmaker[Session]) -> None:
     """Сверяет каталог с доступными документами портала."""
     page = requests.get(PAGE, timeout=PORTAL_TIMEOUT_SECONDS)
     page.raise_for_status()
@@ -49,6 +80,9 @@ def sync_portal_catalog(sessions: sessionmaker[Session]) -> str | None:
 
     with sessions.begin() as db:
         update_catalog(db, portal_entries)
+
+
+def check_imported_versions(sessions: sessionmaker[Session]) -> str | None:
     with sessions() as db:
         imported = list_imported_documents(db)
 
@@ -81,7 +115,3 @@ def fetch_with_timeout_retry(
     except requests.Timeout:
         logging.info("Повторная проверка PDF после тайм-аута: %s", url)
         return fetch_portal_pdf(url, previous=previous)
-
-
-if __name__ == "__main__":
-    main()

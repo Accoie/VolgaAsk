@@ -8,11 +8,6 @@ public sealed class GetKnowledgePageUseCase(IKnowledgeReadRepository knowledgeRe
     public async Task<KnowledgePage> ExecuteAsync(KnowledgeFilter filter, CancellationToken cancellationToken)
     {
         KnowledgePage page = await knowledgeReadRepository.GetKnowledgePageAsync(filter, cancellationToken);
-        if (filter.Section == KnowledgeSection.Library)
-        {
-            return page;
-        }
-
         PortalSync? sync = await knowledgeReadRepository.FindLastPortalSyncAsync(cancellationToken);
         return page with { Sync = sync };
     }

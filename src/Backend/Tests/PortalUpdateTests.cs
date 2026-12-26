@@ -40,7 +40,7 @@ public sealed class PortalUpdateTests
         ImportPortalDocumentUseCase import = new(reader, client.Object, files.Object, registrar);
         ImportPortalDocumentRequest request = new(_catalogDocumentId, ReplacesId: _originalId, ExpectedChecksum: "v2");
         Assert.Null(await import.ExecuteAsync(new ImportPortalDocumentRequest(_catalogDocumentId), default));
-        Assert.Null(await import.ExecuteAsync(request with { ExpectedChecksum = "stale" }, default));
+        await Assert.ThrowsAsync<PortalVersionChangedException>(() => import.ExecuteAsync(request with { ExpectedChecksum = "stale" }, default));
 
         client.Setup(api => api.ImportAsync(_catalogDocumentId, It.IsAny<Guid>(), "v2", default)).ReturnsAsync("v2");
         Assert.NotNull(await import.ExecuteAsync(request, default));

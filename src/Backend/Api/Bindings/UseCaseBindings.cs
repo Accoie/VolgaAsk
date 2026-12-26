@@ -136,6 +136,7 @@ internal static class UseCaseBindings
         services.AddScoped<GetKnowledgePageUseCase>();
         services.AddScoped<ListKnowledgeDocumentsUseCase>();
         services.AddScoped<GetPortalCatalogUseCase>();
+        services.AddScoped<RefreshPortalCatalogUseCase>();
         services.AddScoped<PreviewPortalDocumentUseCase>();
         services.AddScoped<OpenKnowledgeDocumentUseCase>();
         services.AddScoped<RequestKnowledgeDocumentDeletionUseCase>();

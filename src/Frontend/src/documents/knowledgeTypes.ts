@@ -15,6 +15,6 @@ export type KnowledgeCatalog = {
   items: (LibraryDocumentEntry | PortalDocumentEntry)[]
   libraryCount: number
   portalCount: number
-  sync?: { error?: string }
+  sync?: { refreshed?: string; error?: string }
 }
 export type KnowledgeSection = 'library' | 'portal' | 'all'

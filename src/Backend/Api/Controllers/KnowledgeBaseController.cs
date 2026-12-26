@@ -48,6 +48,23 @@ public sealed class KnowledgeBaseController(ILogger<KnowledgeBaseController> log
         return listKnowledgeDocuments.ExecuteAsync(window, cancellationToken);
     }
 
+    [HttpPost("catalog/refresh")]
+    public async Task<IActionResult> RefreshPortalCatalogAsync(
+        [FromServices] RefreshPortalCatalogUseCase refreshCatalog,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await refreshCatalog.ExecuteAsync(cancellationToken);
+            return NoContent();
+        }
+        catch (Exception error) when (IsPortalUnavailable(error, cancellationToken))
+        {
+            logger.LogWarning(error, "Ошибка проверки каталога портала");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Не удалось проверить портал. Попробуйте позже.");
+        }
+    }
+
     [HttpGet("catalog")]
     public async Task<IActionResult> GetPortalCatalogAsync(
         [FromServices] GetPortalCatalogUseCase getPortalCatalog,
@@ -99,6 +116,10 @@ public sealed class KnowledgeBaseController(ILogger<KnowledgeBaseController> log
         {
             Guid? id = await importPortalDocument.ExecuteAsync(input, cancellationToken);
             return id.HasValue ? Accepted(new { id }) : Conflict(ImportConflict);
+        }
+        catch (PortalVersionChangedException)
+        {
+            return Conflict("Документ на портале изменился. Откройте новую версию перед обновлением.");
         }
         catch (Exception error) when (IsPortalUnavailable(error, cancellationToken))
         {

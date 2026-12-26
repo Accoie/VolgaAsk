@@ -9,6 +9,14 @@
 .management-heading .management-tabs { display: grid; grid-template-columns: repeat(2, 1fr); align-items: stretch }
 .management-heading .management-tabs button { white-space: nowrap; min-width: max-content }
 .document-tools { margin-bottom: 18px; gap: 14px; font-size: 14px }
+.check-portal {
+  display: grid; place-items: center; width: var(--action-height); height: var(--action-height);
+  padding: 0; color: var(--blue); flex: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .check-portal[aria-busy="true"] svg { animation: spin 1s linear infinite }
+}
+.catalog-time { margin-bottom: 10px }
 .document-tools .history-search { flex: 1; min-width: 0 }
 .document-tools .primary { min-height: 44px; justify-content: center; font-weight: 500 }
 .document-workspace .library-tabs { margin-bottom: 16px }
@@ -33,6 +41,8 @@
   .management-tabs svg, .knowledge-list .file-mark { display: none }
   .management-heading { margin-bottom: 16px }
   .document-tools { flex-direction: column; align-items: stretch; gap: 10px }
+  .kb .document-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto }
+  .kb .document-tools .primary { grid-column: 1 / -1 }
   .knowledge-list .document-list-row { padding: 14px; grid-template-columns: minmax(0,1fr) }
   .knowledge-list .document-list-heading { flex-wrap: wrap }
   .knowledge-list .expandable-title { flex-basis: min(100%, 200px) }

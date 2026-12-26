@@ -8,6 +8,11 @@ from portal import fetch_portal_pdf
 class PortalVersionChanged(Exception):
     """Файл на портале изменился после синхронизации."""
 
+    def __init__(self, checksum: str, etag: str | None):
+        super().__init__("Редакция PDF изменилась")
+        self.checksum = checksum
+        self.etag = etag
+
 
 def preview_pdf(url: str) -> bytes:
     with BytesIO() as preview:
@@ -24,7 +29,7 @@ def import_pdf(url: str, checksum: str | None, directory: Path, document_id: UUI
         with output:
             actual, etag = fetch_portal_pdf(url, output)
             if checksum is not None and actual != checksum:
-                raise PortalVersionChanged
+                raise PortalVersionChanged(actual, etag)
             return actual, etag
     except Exception:
         path.unlink(missing_ok=True)

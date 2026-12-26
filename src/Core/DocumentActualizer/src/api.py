@@ -11,18 +11,30 @@ from sqlalchemy import select
 
 from catalog_database import CatalogDocument, create_sessions
 from catalog_update import record_version
-from main import main as synchronize_catalog
+from main import CatalogMonitor
 from portal_storage import PortalVersionChanged, import_pdf, preview_pdf
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.sessions = create_sessions()
-    Thread(target=synchronize_catalog, daemon=True).start()
-    yield
+    monitor = CatalogMonitor(app.state.sessions)
+    app.state.monitor = monitor
+    Thread(target=monitor.run, daemon=True).start()
+    try:
+        yield
+    finally:
+        monitor.stop.set()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.post("/catalog/refresh", status_code=204)
+def refresh_listing() -> Response:
+    if not app.state.monitor.refresh_listing():
+        raise HTTPException(503)
+    return Response(status_code=204)
 
 
 def find_document(catalog_document_id: UUID) -> CatalogDocument:
@@ -52,7 +64,11 @@ def save_document(catalog_document_id: UUID, document_id: UUID, checksum: str | 
     directory = Path(os.environ["KB_ROOT"]) / "uploads"
     try:
         actual, etag = import_pdf(document.url, checksum, directory, document_id)
-    except (PortalVersionChanged, FileExistsError) as error:
+    except PortalVersionChanged as error:
+        with app.state.sessions.begin() as db:
+            record_version(db, document, error.checksum, error.etag)
+        raise HTTPException(409) from error
+    except FileExistsError as error:
         raise HTTPException(409) from error
     except (OSError, ValueError) as error:
         logging.exception("Ошибка импорта PDF %s", catalog_document_id)

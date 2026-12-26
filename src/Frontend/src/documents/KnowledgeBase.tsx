@@ -13,6 +13,7 @@ import {
   buildCatalogPath,
   pageSize,
   fetchKnowledgeCatalog,
+  refreshPortalCatalog,
   fetchAmendmentTargets,
   uploadDocument,
   importPortalDocument,
@@ -21,6 +22,7 @@ import {
 } from './knowledgeApi'
 import { FilterTabs } from '../shared/FilterTabs'
 import { usePolling } from '../shared/usePolling'
+import { HttpError } from '../shared/http/errors'
 import { useOperation } from '../shared/useOperation'
 import { DocumentAction, DocumentRow } from './DocumentList'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
@@ -31,6 +33,7 @@ const EDITABLE_DOCUMENT_REQUIRED = 'Выберите хотя бы один из
 const DOCUMENT_PROCESSING_FAILED = 'Не удалось обработать документ.'
 
 const retryDelayMs = 5000
+const catalogPollMs = 60_000
 const states: Record<string, string> = {
   queued: 'В очереди',
   indexing: 'Обрабатывается',
@@ -70,6 +73,7 @@ function useKnowledgeBase(storageKey: string) {
     load: fetchKnowledgeCatalog,
     pending: hasPendingDocuments,
     intervalMs: retryDelayMs,
+    idleIntervalMs: catalogPollMs,
     delayMs: query ? searchDelayMs : 0,
   })
   useEffect(() => {
@@ -89,6 +93,7 @@ function useKnowledgeBase(storageKey: string) {
 
 function useDocumentActions(onUploaded: () => void, reload: () => void) {
   const { busy, error, setError, execute } = useOperation()
+  const [checkingPortal, setCheckingPortal] = useState(false)
   const [pendingDeletionId, setPendingDeletionId] = useState('')
   const dialog = useDocumentDialog(setError)
 
@@ -112,8 +117,24 @@ function useDocumentActions(onUploaded: () => void, reload: () => void) {
   function updateDocument({ id, catalogDocumentId, updateChecksum }: LibraryDocumentEntry) {
     if (!catalogDocumentId || !updateChecksum) return
     void execute(async () => {
-      await updatePortalDocument(catalogDocumentId, id, updateChecksum)
+      try {
+        await updatePortalDocument(catalogDocumentId, id, updateChecksum)
+      } catch (error) {
+        if (error instanceof HttpError && error.status === 409) reload()
+        throw error
+      }
       reload()
+    })
+  }
+  function checkPortal() {
+    void execute(async () => {
+      setCheckingPortal(true)
+      try {
+        await refreshPortalCatalog()
+        reload()
+      } finally {
+        setCheckingPortal(false)
+      }
     })
   }
   function confirmDocumentDeletion(id: string) {
@@ -123,7 +144,10 @@ function useDocumentActions(onUploaded: () => void, reload: () => void) {
       setPendingDeletionId('')
     })
   }
-  return { busy, error, pendingDeletionId, setPendingDeletionId, dialog, updateDocument, submitDocumentUpload, confirmDocumentDeletion }
+  return {
+    busy, error, pendingDeletionId, setPendingDeletionId, dialog,
+    checkingPortal, checkPortal, updateDocument, submitDocumentUpload, confirmDocumentDeletion,
+  }
 }
 type DocumentActions = ReturnType<typeof useDocumentActions>
 
@@ -261,11 +285,27 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
             }}
           />
         </div>
+        <button
+          type="button"
+          className="check-portal"
+          aria-label="Проверить портал"
+          title="Проверить портал"
+          aria-busy={actions.checkingPortal}
+          disabled={actions.busy}
+          onClick={actions.checkPortal}
+        >
+          <Icon name="refresh" />
+        </button>
         <button className="primary" disabled={actions.busy} onClick={() => openUploadDialog('upload')}>
           <Icon name="plus" />
           Добавить PDF
         </button>
       </div>
+      {page.value?.sync?.refreshed && (
+        <small className="catalog-time" role="status">
+          Список на портале проверен {new Date(page.value.sync.refreshed).toLocaleString('ru-RU')}
+        </small>
+      )}
       <FilterTabs label="Источник документов" items={tabs} selected={section} onChange={changeSection} />
       {actions.error && !uploadSource && <p role="alert">{actions.error}</p>}
       <DocumentUploadDialog state={actions} />

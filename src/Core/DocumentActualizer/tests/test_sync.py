@@ -11,7 +11,8 @@ from sqlalchemy.orm import sessionmaker
 
 from api import app, save_document
 from catalog_database import Base, CatalogDocument, CatalogSync, LibraryDocument
-from main import fetch_with_timeout_retry, refresh_catalog, sync_portal_catalog
+from main import CatalogMonitor, check_imported_versions, fetch_with_timeout_retry, sync_portal_catalog
+from fastapi import HTTPException
 
 OLD = "https://www.volgatech.net/old.pdf"
 NEW = "https://www.volgatech.net/new.pdf"
@@ -29,7 +30,8 @@ class SynchronizationTest(unittest.TestCase):
     def sync(self, documents):
         html = "".join(f'<a href="{url}">{title}</a>' for url, title in documents.items())
         with patch("main.requests.get", return_value=Mock(content=html)):
-            return sync_portal_catalog(self.sessions)
+            sync_portal_catalog(self.sessions)
+            return check_imported_versions(self.sessions)
 
     def catalog(self):
         with self.sessions() as db:
@@ -103,7 +105,7 @@ class SynchronizationTest(unittest.TestCase):
             db.add(CatalogSync(id=True, refreshed=last_success))
 
         with patch("main.requests.get", return_value=Mock(content="<html></html>")), self.assertLogs(level="ERROR"):
-            refresh_catalog(self.sessions)
+            CatalogMonitor(self.sessions).refresh_listing()
 
         self.assertTrue(self.catalog()[OLD].available)
         with self.sessions() as db:
@@ -113,7 +115,7 @@ class SynchronizationTest(unittest.TestCase):
 
         page = Mock(content=f'<a href="{OLD}">{ORDER}</a>')
         with patch("main.requests.get", return_value=page), patch("main.fetch_portal_pdf", return_value=("v2", None)):
-            refresh_catalog(self.sessions)
+            CatalogMonitor(self.sessions).refresh_listing()
 
         with self.sessions() as db:
             status = db.get(CatalogSync, True)
@@ -132,3 +134,31 @@ class SynchronizationTest(unittest.TestCase):
 
         # Assert
         self.assertTrue(self.catalog()[OLD].available)
+
+
+    def test_conflict_records_new_version_and_discards_download(self):
+        from pathlib import Path
+
+        self.register()
+        entry = self.catalog()[OLD]
+        with TemporaryDirectory() as root, patch.dict(os.environ, KB_ROOT=root):
+            with patch.object(app.state, "sessions", self.sessions, create=True):
+                with patch("portal_storage.fetch_portal_pdf", return_value=("v2", "tag2")) as fetch:
+                    with self.assertRaises(HTTPException) as error:
+                        save_document(entry.id, uuid4(), "v1")
+                    self.assertEqual(error.exception.status_code, 409)
+                    fetch.assert_called_once()
+            self.assertFalse(list(Path(root).rglob("*.pdf")))
+        updated = self.catalog()[OLD]
+        self.assertEqual((updated.checksum, updated.etag), ("v2", "tag2"))
+
+    def test_manual_refresh_only_loads_html_and_coalesces_repeated_requests(self):
+        self.register()
+        monitor = CatalogMonitor(self.sessions)
+        page = Mock(content=f'<a href="{OLD}">{ORDER}</a><a href="{NEW}">Новый приказ</a>')
+        with patch("main.requests.get", return_value=page) as get, patch("main.fetch_portal_pdf") as fetch:
+            self.assertTrue(monitor.refresh_listing())
+            self.assertTrue(monitor.refresh_listing())
+            get.assert_called_once()
+            fetch.assert_not_called()
+        self.assertTrue(self.catalog()[NEW].available)

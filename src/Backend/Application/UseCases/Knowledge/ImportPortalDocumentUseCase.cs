@@ -14,6 +14,11 @@ public sealed class ImportPortalDocumentUseCase(
     public async Task<Guid?> ExecuteAsync(ImportPortalDocumentRequest input, CancellationToken cancellationToken)
     {
         PortalDocument? catalog = await knowledgeReadRepository.FindAvailableCatalogDocumentAsync(input.CatalogDocumentId, cancellationToken);
+        if (catalog != null && input.ExpectedChecksum != null && input.ExpectedChecksum != catalog.Checksum)
+        {
+            throw new PortalVersionChangedException();
+        }
+
         if (catalog is null || !CanImport(input, catalog))
         {
             return null;
@@ -46,6 +51,6 @@ public sealed class ImportPortalDocumentUseCase(
             return !catalog.InLibrary && input.ExpectedChecksum is null;
         }
 
-        return catalog.OtherCopy && input.ExpectedChecksum == catalog.Checksum && input.TargetIds is null;
+        return catalog.OtherCopy && input.ExpectedChecksum != null && input.TargetIds is null;
     }
 }
