@@ -151,3 +151,20 @@ test('история запрашивает сообщения до первог
   expect(screen.getAllByText('Вопрос 2')).toHaveLength(1)
   expect(screen.queryByText('Предыдущие сообщения')).toBeNull()
 })
+
+
+test('у готового документа скачивание и доработка доступны без автоматической загрузки файла', () => {
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const onRevise = vi.fn()
+  const turn = { fileId: 'doc', question: '', answer: '', documentTitle: 'Заявление на материальную помощь' }
+  render(<DocumentCard chatId="chat" turn={turn} busy={false} canRevise onRevise={onRevise} />)
+
+  expect(screen.getByRole('button', { name: 'Предпросмотр' })).toBeTruthy()
+  const download = screen.getByRole('link', { name: 'Скачать DOCX' })
+  expect(download.getAttribute('href')).toBe('/api/chats/chat/files/doc')
+  expect(download.hasAttribute('download')).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Доработать' }))
+  expect(onRevise).toHaveBeenCalledOnce()
+  expect(fetch).not.toHaveBeenCalled()
+})

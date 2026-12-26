@@ -6,57 +6,91 @@ import type { Turn } from './chatTypes'
 import { DocumentPreview } from '../documents/DocumentPreview'
 import { MarkdownText } from './MarkdownText'
 
+import { WorkspaceIcon } from '../shared/WorkspaceIcon'
+import './DocumentCard.css'
+
 type DocumentCardProps = { chatId: string; turn: Turn; busy: boolean; canRevise: boolean; onRevise: () => void }
+type Review = ReturnType<typeof useDocumentReview>
+
 export function DocumentCard({ chatId, turn, busy, canRevise, onRevise }: DocumentCardProps) {
   const [preview, setPreview] = useState(false)
   const path = `chats/${chatId}/files/${turn.fileId}`
   const review = useDocumentReview(path + '/review', turn)
+  const title = turn.documentTitle || 'Документ'
   return (
     <section className="document-card">
-      <h3>{turn.documentTitle}</h3>
-      <small>DOCX · Готов к скачиванию</small>
-      <button className="preview-button" onClick={() => setPreview(true)}>
-        Предпросмотр
-      </button>
-      {preview && (
-        <DocumentPreview path={path} title={turn.documentTitle || 'Документ'} onClose={() => setPreview(false)} />
-      )}
-      {review.report && (
-        <>
-          <h4>Результат проверки</h4>
-          <MarkdownText text={review.report} />
-        </>
-      )}
-      {review.pending && (
-        <div className="loading" role="status">
-          <span className="spinner" />
-          Проверяем документ…
+      <div className="document-summary">
+        <DocumentThumbnail title={title} onOpen={() => setPreview(true)} />
+        <div className="document-info">
+          <h3>{title}</h3>
+          <small className="document-meta">
+            <span><WorkspaceIcon name="check" />Документ готов</span>
+            DOCX
+          </small>
+          <div className="actions">
+            <a href={'/api/' + path} download>
+              <WorkspaceIcon name="download" />Скачать DOCX
+            </a>
+            {canRevise && (
+              <button type="button" disabled={busy} onClick={onRevise}>
+                <WorkspaceIcon name="edit" />Доработать
+              </button>
+            )}
+            {review.available && (
+              <button type="button" className="document-check" onClick={review.submitReviewRequest}>
+                <WorkspaceIcon name="auto" />
+                {review.failed ? 'Повторить проверку в GigaChat' : 'Проверить в GigaChat'}
+              </button>
+            )}
+          </div>
+          {review.available && (
+            <small className="document-privacy">
+              <WorkspaceIcon name="shield" />В GigaChat будет отправлена обезличенная копия документа
+            </small>
+          )}
         </div>
-      )}
-      {review.error && (
-        <div role="alert">
-          {review.error}
-          {review.retry && <button onClick={review.retry}>Повторить запрос статуса</button>}
-        </div>
-      )}
-      <div className="actions">
-        <a href={'/api/' + path} download>
-          Скачать DOCX
-        </a>
-        {canRevise && (
-          <button disabled={busy} onClick={onRevise}>
-            Доработать
-          </button>
-        )}
-        {review.available && (
-          <button type="button" onClick={review.submitReviewRequest}>
-            {review.failed ? 'Повторить проверку в GigaChat' : 'Проверить в GigaChat'}
-          </button>
-        )}
       </div>
-      {review.available && <small>Для проверки в GigaChat будет отправлена обезличенная копия документа.</small>}
-      {review.report && <small>Замечания ИИ носят предварительный характер.</small>}
+      <ReviewResult review={review} />
+      {preview && <DocumentPreview path={path} title={title} onClose={() => setPreview(false)} />}
     </section>
+  )
+}
+
+function DocumentThumbnail({ title, onOpen }: { title: string; onOpen: () => void }) {
+  return (
+    <button type="button" className="document-thumbnail" aria-label="Предпросмотр" title="Предпросмотр" onClick={onOpen}>
+      <span className="document-sheet" aria-hidden="true">
+        <strong>{title}</strong>
+      </span>
+      <WorkspaceIcon name="preview" />
+    </button>
+  )
+}
+
+function ReviewResult({ review }: { review: Review }) {
+  if (review.pending) {
+    return (
+      <div className="document-review loading" role="status">
+        <span className="spinner" />
+        Проверяем документ…
+      </div>
+    )
+  }
+  if (review.error) {
+    return (
+      <div className="document-review" role="alert">
+        {review.error}
+        {review.retry && <button onClick={review.retry}>Повторить запрос статуса</button>}
+      </div>
+    )
+  }
+  if (!review.report) return null
+  return (
+    <div className="document-review">
+      <h4>Результат проверки</h4>
+      <MarkdownText text={review.report} />
+      <small>Замечания ИИ носят предварительный характер.</small>
+    </div>
   )
 }
 
