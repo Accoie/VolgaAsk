@@ -39,7 +39,6 @@ public sealed class GenerateReplyUseCase(
         SendMessageCommand command = replyContext.Command with { Question = replyContext.Command.Question.Trim() };
         Chat chat = replyContext.Snapshot.Chat;
         ChatKey key = new(chat.OwnerId, chat.Id);
-        Guid? activeFileId = replyContext.Draft.IsEmpty ? chat.ActiveFileId : null;
-        return new MessageRoutingContext(key, command, replyContext.Draft, activeFileId, latestTopic.Turns);
+        return new MessageRoutingContext(key, command, replyContext.Draft, latestTopic.Turns);
     }
 }

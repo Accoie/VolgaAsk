@@ -60,8 +60,6 @@ public sealed class SendMessageUseCase(
             {
                 return ChatOperationResult.StaleChoice;
             }
-
-            command = command with { Mode = ChatMode.Revise };
         }
 
         await StreamReplyAsync(new ReplyGenerationContext(snapshot, command, draft), responseStream, cancellationToken);

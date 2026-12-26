@@ -22,7 +22,4 @@ public enum IntentAction
 
     /// <summary>Вернуться к черновику.</summary>
     Resume,
-
-    /// <summary>Исправить документ.</summary>
-    Revise,
 }

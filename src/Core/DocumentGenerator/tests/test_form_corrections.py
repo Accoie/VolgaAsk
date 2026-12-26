@@ -47,24 +47,20 @@ def test_manual_retry_renders_the_latest_corrections(generator, renderer, templa
     assert request_json.call_count == 3
 
 
-def test_partial_revision_and_restore(generator, renderer, request_json, session):
-    # Arrange
-    session.state = DialogState.GENERATED
-    session.values = {"person": "Иванов Иван Сергеевич", "code": "012"}
+def test_partial_revision_and_restore(generator, renderer, request_json, aid_session):
     request_json.side_effect = [
-        decision("update", replacements=[{"key": "person", "old": "Иван", "new": "Пётр"}], reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
-        decision("restore", restore_fields=["person"], reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
+        decision("update", replacements=[{"key": "reason", "old": "лечения", "new": "проживания"}],
+                 reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
+        decision("restore", restore_fields=["reason"], reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
     ]
-    # Act
-    generator.process_message(session, "Поменяй только имя на Пётр", revise=True)
-    # Assert
-    assert session.values["person"] == "Иванов Пётр Сергеевич"
-    assert session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
-    # Act
-    generator.process_message(session, "Верни имя как было")
-    # Assert
-    assert session.values == {"person": "Иванов Иван Сергеевич", "code": "012"}
-    assert not session.changes
+
+    generator.process_message(aid_session, "В причине обращения замени «лечения» на «проживания»", revise=True)
+    assert aid_session.values["reason"] == "оплата проживания"
+    assert aid_session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
+
+    generator.process_message(aid_session, "Верни прежнюю причину обращения")
+    assert aid_session.values == {"person": "Тестов Иван Иванович", "reason": "оплата лечения"}
+    assert not aid_session.changes
     renderer.render.assert_not_called()
     assert request_json.call_count == 2
 
@@ -259,25 +255,35 @@ def test_cancel_action_clears_draft_and_history(session):
     assert session.recent_messages == session.changes == []
 
 
-@pytest.mark.parametrize("response", [
-    decision("update", updates={"person": "Вася"}),
-    decision("reply", reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
-])
+def test_aid_revision_changes_only_reason(generator, renderer, template_catalog_client, request_json, aid_template, aid_session):
+    request_json.return_value = decision(
+        "update", updates={"reason": "покупка лекарств"},
+        reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION",
+    )
+
+    generator.process_message(aid_session, "Смени причину обращения на «покупка лекарств»", revise=True)
+
+    expected = {"person": "Тестов Иван Иванович", "reason": "покупка лекарств"}
+    assert aid_session.values == expected
+    assert aid_session.changes == [{"reason": "оплата лечения"}]
+    assert aid_session.state == DialogState.AWAITING_GENERATION_CONFIRMATION
+    renderer.render.assert_not_called()
+    generator.process_message(aid_session, "Создать документ", confirm=True)
+    renderer.render.assert_called_once_with(aid_template, expected)
+
+
 def test_unchanged_revision_never_exposes_summary_or_reopens_generation(
-    generator, renderer, request_json, feedback, session, response
+    generator, renderer, request_json, feedback, aid_session
 ):
-    session.state = DialogState.GENERATED
-    session.values = {"person": "Иван", "code": "123"}
-    session.profile_keys = ["person"]
-    request_json.return_value = response
+    request_json.return_value = decision("reply", reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION")
     feedback.side_effect = None
     feedback.return_value = {"reply": "Изменения не внесены."}
 
-    document = generator.process_message(session, "Имя поменяй на Вася", revise=True)
+    document = generator.process_message(aid_session, "Оставь прежнюю причину обращения", revise=True)
 
-    assert document is None and not session.ready_to_render
-    assert session.state == DialogState.GENERATED
-    assert session.values == {"person": "Иван", "code": "123"}
-    assert session.message == "Изменения не внесены."
+    assert document is None and not aid_session.ready_to_render
+    assert aid_session.state == DialogState.GENERATED
+    assert aid_session.values == {"person": "Тестов Иван Иванович", "reason": "оплата лечения"}
+    assert aid_session.message == "Изменения не внесены."
     assert "Иван" not in feedback.call_args.args[1]
     renderer.render.assert_not_called()

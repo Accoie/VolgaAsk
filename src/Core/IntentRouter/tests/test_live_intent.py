@@ -42,13 +42,24 @@ def test_refusing_an_offer(live_predictor):
 
 @pytest.mark.parametrize(("question", "expected"), [
     ("Хочу сменить ФИО", "document"),
+    ("фио сменить надо", "document"),
     ("Я хотел ФИО сменить, а не помощь материальную оформить", "document"),
-    ("Имя поменяй на Вася", "revise"),
     ("Как мне на 4 сдать, как можно баллов добрать?", "question"),
 ])
 def test_new_goal_after_completed_file(question, expected, live_predictor):
-    request = IntentRequest(question=question, has_previous_document=True)
+    request = IntentRequest(
+        question=question,
+        history=[dict(question="Оформи материальную помощь", answer="Заявление на материальную помощь создано.")],
+    )
     assert classify_intent(request, live_predictor).action == expected
+
+
+def test_financial_aid_reason_cannot_change_without_revision_button(live_predictor):
+    request = IntentRequest(
+        question="Смени причину обращения на «покупка лекарств»",
+        history=[dict(question="Оформи материальную помощь", answer="Заявление на материальную помощь создано.")],
+    )
+    assert classify_intent(request, live_predictor).action != "revise"
 
 
 def test_unrelated_question_skips_university_search(live_predictor):

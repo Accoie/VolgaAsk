@@ -7,10 +7,9 @@ namespace VolgaAsk.Application.UseCases.Documents;
 
 public sealed class ReviseDocumentUseCase(IChatRepository chatRepository, DocumentFormFiller formFiller)
 {
-    public async Task<ChatRoute> ExecuteAsync(MessageRoutingContext context, CancellationToken cancellationToken)
+    public async Task<ChatRoute> ExecuteAsync(MessageRoutingContext context, Guid fileId, CancellationToken cancellationToken)
     {
-        Guid activeFileId = context.ActiveFileId ?? throw new DocumentConflictException("Документ больше не активен.");
-        DocumentSession revision = await chatRepository.FindActiveDocumentRevisionAsync(context.Chat.ChatId, activeFileId, cancellationToken)
+        DocumentSession revision = await chatRepository.FindActiveDocumentRevisionAsync(context.Chat.ChatId, fileId, cancellationToken)
             ?? throw new DocumentConflictException("Документ недоступен для правки.");
 
         DocumentGenerationRequest request = new(context.Command.Question, revision, DocumentMode.Revise);

@@ -78,7 +78,7 @@ public sealed class ChatUseCaseTests
     public async Task ExecuteAsync_WhenSameTemplateIsSelected_PreservesDraftWithoutReloadingProfile()
     {
         ChatDraft draft = CreateDraft();
-        MessageRoutingContext context = new(new ChatKey(_chat.OwnerId, _chat.Id), new SendMessageCommand("Заявление"), draft, null, []);
+        MessageRoutingContext context = new(new ChatKey(_chat.OwnerId, _chat.Id), new SendMessageCommand("Заявление"), draft, []);
         Mock<IDocumentGenerator> generator = new(MockBehavior.Strict);
         DocumentSession selected = new() { TemplateId = draft.TemplateId };
         generator.Setup(service => service.GenerateStepAsync(It.Is<DocumentGenerationRequest>(request => request.PrepareOnly), default))
@@ -101,6 +101,47 @@ public sealed class ChatUseCaseTests
 
         Assert.Equal(7, topic.ParentTurnId);
         Assert.Equal("Да", Assert.Single(topic.Turns).Answer);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RouteMessage_AfterGeneration_OnlySelectedFileEntersRevision(bool revise)
+    {
+        Guid fileId = GenerateDocumentFile();
+        ChatKey key = new(_chat.OwnerId, _chat.Id);
+        string text = revise ? "Смени причину обращения на покупку лекарств" : "фио сменить надо";
+        SendMessageCommand command = new(text, ReviseFile: revise ? fileId : null);
+        MessageRoutingContext context = new(key, command, new ChatDraft(), []);
+        Mock<IChatIntentClassifier> classifier = new(MockBehavior.Strict);
+        Mock<IChatRepository> chats = new(MockBehavior.Strict);
+        DocumentSession previous = new() { State = DialogState.Generated };
+        if (revise)
+        {
+            chats.Setup(repo => repo.FindActiveDocumentRevisionAsync(key.ChatId, fileId, default)).ReturnsAsync(previous);
+        }
+        else
+        {
+            classifier.Setup(service => service.ClassifyAsync(It.IsAny<IntentRequest>(), default))
+                .ReturnsAsync(new IntentDecision(IntentAction.Document, ""));
+        }
+
+        Mock<IDocumentGenerator> generator = new(MockBehavior.Strict);
+        DocumentMode mode = revise ? DocumentMode.Revise : DocumentMode.Start;
+        DocumentGenerationRequest expected = new(text, revise ? previous : null, mode);
+        DocumentSession next = new() { State = DialogState.CollectingData };
+        generator.Setup(service => service.GenerateStepAsync(expected, default))
+            .ReturnsAsync(new DocumentGenerationStep("Вопрос", next, next.State, null));
+        DocumentFormFiller filler = new(generator.Object, Mock.Of<IDocumentProfileRepository>());
+        RouteMessageUseCase route = new(
+            classifier.Object,
+            new StartDocumentUseCase(generator.Object, filler),
+            new ContinueDocumentUseCase(filler),
+            new ReviseDocumentUseCase(chats.Object, filler));
+
+        await route.ExecuteAsync(context, default);
+
+        generator.Verify(service => service.GenerateStepAsync(expected, default), Times.Once);
     }
 
     private static ChatDraft CreateDraft()

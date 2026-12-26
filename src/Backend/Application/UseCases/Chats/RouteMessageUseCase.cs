@@ -16,6 +16,11 @@ public sealed class RouteMessageUseCase(
 {
     public async Task<ChatRoute> ExecuteAsync(MessageRoutingContext context, CancellationToken cancellationToken)
     {
+        if (context.Command.ReviseFile is Guid fileId)
+        {
+            return await reviseDocument.ExecuteAsync(context, fileId, cancellationToken);
+        }
+
         IntentDecision decision = await ClassifyAsync(context, cancellationToken);
         switch (decision.Action)
         {
@@ -26,8 +31,6 @@ public sealed class RouteMessageUseCase(
                 return await startDocument.ExecuteAsync(context, question, cancellationToken);
             case IntentAction.Continue when context.Draft.Document != null:
                 return await continueDocument.ExecuteAsync(context, cancellationToken);
-            case IntentAction.Revise when context.ActiveFileId.HasValue:
-                return await reviseDocument.ExecuteAsync(context, cancellationToken);
             default:
                 return ApplyDecision(context, decision);
         }
@@ -39,11 +42,6 @@ public sealed class RouteMessageUseCase(
         if (command.Mode is ChatMode.Select or ChatMode.Confirm)
         {
             return Task.FromResult(new IntentDecision(IntentAction.Continue, ""));
-        }
-
-        if (command.Mode == ChatMode.Revise)
-        {
-            return Task.FromResult(new IntentDecision(IntentAction.Revise, ""));
         }
 
         ChatDraft draft = context.Draft;
@@ -58,8 +56,7 @@ public sealed class RouteMessageUseCase(
             draft.State,
             prompt,
             draft.Paused,
-            draft.RoutingQuestion,
-            context.ActiveFileId.HasValue);
+            draft.RoutingQuestion);
         return intentClassifier.ClassifyAsync(request, cancellationToken);
     }
 

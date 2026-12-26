@@ -6,7 +6,6 @@ public sealed record MessageRoutingContext(
     ChatKey Chat,
     SendMessageCommand Command,
     ChatDraft Draft,
-    Guid? ActiveFileId,
     ConversationTurn[] History)
 {
     public string BuildQuestionWithTopic(string topic)

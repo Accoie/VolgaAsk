@@ -19,7 +19,6 @@ class ChatMode(StrEnum):
     AUTO = "auto"
     DOCUMENT = "document"
     QUESTION = "question"
-    REVISE = "revise"
 
 
 class ChatChoice(StrEnum):
@@ -36,4 +35,3 @@ class IntentRequest(BaseModel):
     document_message: str = ""
     paused: bool = False
     routing_question: str = ""
-    has_previous_document: bool = False

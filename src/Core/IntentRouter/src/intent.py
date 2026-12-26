@@ -21,7 +21,6 @@ class IntentAction(StrEnum):
     CANCEL = "cancel"
     PAUSE = "pause"
     RESUME = "resume"
-    REVISE = "revise"
 
 
 class IntentDecision(BaseModel):
@@ -42,7 +41,6 @@ ACTION_DESCRIPTIONS = {
     IntentAction.CANCEL: "Отказывается от предложения оформить документ, прекращает заполнение или отказывается от обоих сценариев.",
     IntentAction.PAUSE: "Хочет пока перейти к обычному чату, но ещё не задал вопрос.",
     IntentAction.RESUME: "Просит вернуться к отложенному заполнению.",
-    IntentAction.REVISE: "Просит исправить уже созданный файл.",
 }
 
 INTENT_INSTRUCTION = """Определи намерение по последней реплике пользователя. Не отвечай на сам вопрос.
@@ -50,15 +48,14 @@ INTENT_INSTRUCTION = """Определи намерение по последн�
 document — пользователь хочет получить документ или совершить административное действие для себя.
 Достаточно назвать желаемый результат от первого лица. Не требуй слов «оформить», «заявление» или «документ».
 Если пользователь отвергает прошлый выбор и называет другую цель, начни новый документ. Не добавляй старую тему.
-revise — только конкретная правка содержимого готового файла, например просьба заменить значение на другое.
-Не путай изменение сведений в университете с редактированием текста в файле.
+Готовый файл закрыт для правок в обычном чате. Просьба изменить сведения в университете означает новую цель.
 question — просит объяснить порядок действий, задаёт вопрос или уточняет ответ, в том числе разговорно,
 с опечатками, вне тематики университета или когда ты не знаешь ответ. Категорию вопроса указывай только в kind.
 Если назван только вид документа без понятной цели, выбери clarify.
 Само предложение ассистента оформить документ не означает согласия пользователя.
 Для короткого ответа учти последний вопрос открытого черновика. Отказ начать означает cancel.
 Только для открытого черновика согласие продолжить, ответ на вопрос о поле и правка текущих данных означают continue.
-Если пользователь сменил цель, document имеет приоритет над continue и revise, даже если упомянуто поле формы.
+Если пользователь сменил цель, document имеет приоритет над continue, даже если упомянуто поле формы.
 Если на этапе AWAITING_DOCUMENT генератор спросил, какой документ нужен, название документа в ответ означает continue.
 Если чат ждёт выбора сценария, интерпретируй ответ по сохранённой теме. «Получить ответ» означает question,
 «оформить» означает document, отказ от обоих — cancel.
@@ -109,8 +106,6 @@ def build_question_decision(request: IntentRequest) -> IntentDecision:
 
 
 def resolve_explicit_action(request: IntentRequest, mode: ChatMode) -> IntentAction | None:
-    if mode == ChatMode.REVISE:
-        return IntentAction.REVISE
     if mode == ChatMode.QUESTION and (request.choice or request.routing_question):
         return IntentAction.QUESTION
     if mode != ChatMode.DOCUMENT:
@@ -147,7 +142,6 @@ def build_classification_prompt(request: IntentRequest, actions: list[IntentActi
         "последний вопрос по черновику": request.document_message[:DOCUMENT_MESSAGE_MAX_CHARS],
         "черновик отложен": request.paused,
         "тема ожидающего уточнения": request.routing_question,
-        "есть готовый документ": request.has_previous_document,
         "последняя реплика пользователя": request.question,
     }, ensure_ascii=False)
     schema = {
@@ -225,6 +219,4 @@ def list_available_actions(request: IntentRequest) -> list[IntentAction]:
         actions.extend((IntentAction.CONTINUE, IntentAction.PAUSE))
         if request.paused:
             actions.append(IntentAction.RESUME)
-    if request.has_previous_document:
-        actions.append(IntentAction.REVISE)
     return actions

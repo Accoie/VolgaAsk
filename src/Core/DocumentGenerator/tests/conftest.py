@@ -17,6 +17,29 @@ def template():
 
 
 @pytest.fixture
+def aid_template():
+    return DocumentTemplate.model_validate({
+        "id": "aid", "title": "Заявление на материальную помощь", "description": "Материальная помощь",
+        "fields": [
+            {"key": "person", "profile_key": "full_name", "label": "ФИО", "type": "string"},
+            {"key": "reason", "label": "Причина обращения", "type": "string"},
+        ],
+    })
+
+
+@pytest.fixture
+def aid_session(aid_template, template_catalog_client):
+    template_catalog_client.get_template_metadata.return_value = aid_template
+    template_catalog_client.get_template.return_value = aid_template
+    return DialogSession(
+        state=DialogState.GENERATED,
+        template_id=aid_template.id,
+        values={"person": "Тестов Иван Иванович", "reason": "оплата лечения"},
+        profile_keys=["person"],
+    )
+
+
+@pytest.fixture
 def template_catalog_client(template):
     template_catalog_client = Mock()
     template_catalog_client.get_template_metadata.return_value = template

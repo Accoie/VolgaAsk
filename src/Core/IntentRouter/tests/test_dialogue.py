@@ -7,18 +7,17 @@ from intent_router.state import ChatChoice, ChatMode, DocumentState, IntentReque
 from llm.volgatech import VolgatechInvalidResponse, VolgatechTimeout
 
 
-@pytest.mark.parametrize(("action", "state", "paused", "has_previous"), [
-    ("continue", DocumentState.AWAITING_DOCUMENT, False, False),
-    ("question", DocumentState.COLLECTING_DATA, False, False),
-    ("document", DocumentState.COLLECTING_DATA, False, False),
-    ("cancel", DocumentState.COLLECTING_DATA, False, False),
-    ("pause", DocumentState.COLLECTING_DATA, False, False),
-    ("resume", DocumentState.COLLECTING_DATA, True, False),
-    ("revise", None, False, True),
+@pytest.mark.parametrize(("action", "state", "paused"), [
+    ("continue", DocumentState.AWAITING_DOCUMENT, False),
+    ("question", DocumentState.COLLECTING_DATA, False),
+    ("document", DocumentState.COLLECTING_DATA, False),
+    ("cancel", DocumentState.COLLECTING_DATA, False),
+    ("pause", DocumentState.COLLECTING_DATA, False),
+    ("resume", DocumentState.COLLECTING_DATA, True),
 ])
-def test_classifies_available_actions_in_one_request(action, state, paused, has_previous):
+def test_classifies_available_actions_in_one_request(action, state, paused):
     # Arrange
-    request = IntentRequest(question="Реплика", document_state=state, paused=paused, has_previous_document=has_previous)
+    request = IntentRequest(question="Реплика", document_state=state, paused=paused)
     predict = Mock(return_value={"action": action, "topic": "", "reply": "Ответ модели"})
 
     # Act
@@ -51,7 +50,6 @@ def test_invalid_model_response_is_not_a_valid_clarification():
 @pytest.mark.parametrize(("mode", "choice", "paused", "expected"), [
     (ChatMode.QUESTION, None, False, "question"),
     (ChatMode.DOCUMENT, None, False, "document"),
-    (ChatMode.REVISE, None, False, "revise"),
     (ChatMode.AUTO, ChatChoice.QUESTION, False, "question"),
     (ChatMode.AUTO, ChatChoice.DOCUMENT, False, "document"),
     (ChatMode.AUTO, ChatChoice.DOCUMENT, True, "document"),
@@ -146,7 +144,7 @@ def test_clarification_button_searches_original_question():
 
 @pytest.mark.parametrize("kind", ["out_of_scope", "follow_up", "new_question"])
 def test_question_category_in_action_is_recovered_without_changing_document(kind):
-    request = IntentRequest(question="А сколько ещё нужно?", has_previous_document=True)
+    request = IntentRequest(question="А сколько ещё нужно?")
     decision = classify_intent(request, Mock(return_value={"action": kind}))
 
     assert decision.action == "question"
@@ -157,3 +155,17 @@ def test_document_mode_answers_current_form_without_an_intent_prompt():
     request = IntentRequest(question="Ответ на вопрос", mode=ChatMode.DOCUMENT,
                             document_state=DocumentState.COLLECTING_DATA)
     assert classify_intent(request, Mock()).action == "continue"
+
+
+def test_previous_document_cannot_be_revised_by_model():
+    request = IntentRequest(
+        question="фио сменить надо",
+        history=[dict(question="Оформи материальную помощь", answer="Документ создан.")],
+    )
+    predict = Mock(return_value={"action": "revise"})
+
+    result = classify_intent(request, predict)
+
+    assert "revise" not in predict.call_args.args[2]["properties"]["action"]["enum"]
+    assert result.action == "question"
+    assert result.search_query == request.question

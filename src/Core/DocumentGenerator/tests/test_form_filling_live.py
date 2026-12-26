@@ -16,7 +16,6 @@ pytestmark = pytest.mark.skipif(os.getenv("RUN_GENERATOR_LIVE") != "1", reason="
 
 
 @pytest.mark.parametrize(("message", "action", "state"), [
-    ("Замени только имя на Алексей", "update", DialogState.COLLECTING_DATA),
     ("Что указать в поле группы?", "reply", DialogState.COLLECTING_DATA),
     ("Больше не хочу заполнять заявление", "cancel", DialogState.COLLECTING_DATA),
 ])
@@ -38,8 +37,13 @@ def test_volgatech_understands_synthetic_form(message, action, state):
 
     # Assert
     assert decision.action == action
-    if action == "update":
-        assert [(edit.key, edit.old, edit.new) for edit in decision.replacements] == [("person", "Иван", "Алексей")]
+
+
+def test_volgatech_revises_aid_reason(aid_template, aid_session):
+    load_dotenv(".env")
+    dispatcher = FormStateDispatcher(FormMessageInterpreter(VolgatechProvider()))
+    dispatcher.dispatch_state(aid_session, aid_template, "Смени причину обращения на «покупка лекарств»")
+    assert aid_session.values == {"person": "Тестов Иван Иванович", "reason": "покупка лекарств"}
 
 
 def test_volgatech_normalizes_values_before_rendering():

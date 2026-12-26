@@ -28,7 +28,6 @@ public sealed class ChatIntentClassifier(IHttpClientFactory clients) : IChatInte
             document_message = request.DocumentMessage,
             request.Paused,
             routing_question = request.RoutingQuestion,
-            has_previous_document = request.HasPreviousDocument,
         };
         using HttpResponseMessage response = await client.PostAsJsonAsync("intent", payload, CoreServiceJson.Options, cancellationToken);
         if (response.StatusCode == HttpStatusCode.ServiceUnavailable)
