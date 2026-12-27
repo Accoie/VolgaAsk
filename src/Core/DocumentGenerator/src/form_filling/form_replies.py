@@ -45,7 +45,7 @@ class FormReplyWriter:
         if field:
             context["field"] = {
                 "caption": field.caption, "type": field.type.value,
-                "hint": field.question, "buttons": bool(field.options),
+                "description": field.description, "buttons": bool(field.options),
             }
         try:
             model_response = self._provider.request_json(
@@ -58,7 +58,7 @@ class FormReplyWriter:
             pass
         fallback = list(errors)
         if field:
-            fallback.append(field.question or inline_code(field.caption))
+            fallback.append(inline_code(field.caption))
         return "\n".join(fallback)
 
 

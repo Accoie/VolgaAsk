@@ -8,6 +8,19 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from template_management import api, template_repository
+from template_management.component_service import build_field_definition
+from template_management.template_requests import ComponentInput
+
+
+@pytest.mark.parametrize("settings", [{}, {"description": "  "}, {"description": None}])
+def test_component_can_be_saved_without_description(settings):
+    previous = {"key": "reason", "type": "string", "description": "Основание обращения"}
+    component = ComponentInput(label="Причина", **settings)
+
+    saved = build_field_definition(Mock(), previous, component)
+
+    assert saved["description"] is None
+    assert saved["required"] is True
 
 
 @pytest.mark.parametrize(("filename", "content", "limit", "expected"), [

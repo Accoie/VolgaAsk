@@ -1,5 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { test, expect, vi } from 'vitest'
+import { FieldPanel } from '../src/templates/FieldPanel'
 import TemplateEditor from '../src/templates/TemplateEditor'
 import type { TemplateEditorData } from '../src/templates/templateTypes'
 import { useDocumentEdits } from '../src/templates/editor/useDocumentEdits'
@@ -10,7 +11,7 @@ import { decorateFields } from '../src/templates/editor/fieldDecoration'
 import { readWordSelection } from '../src/templates/editor/wordSelection'
 import { createDeferred, jsonResponse } from './support'
 
-const shared = { key: 'name', type: 'string', required: true, label: 'Имя', question: 'Общий вопрос' } as const
+const shared = { key: 'name', type: 'string', required: true, label: 'Имя', description: 'Общее пояснение' } as const
 const initial: TemplateEditorData = {
   id: 'form',
   title: 'Заявление',
@@ -18,9 +19,78 @@ const initial: TemplateEditorData = {
   revision: 1,
   profile_sources: [],
   blocks: [{ text: '{{ name }}' }],
-  components: [{ ...shared, question: 'Локальный вопрос' }],
+  components: [{ ...shared, description: 'Локальное пояснение' }],
   library_components: [shared],
 }
+
+function TestFieldPanel({ bound = true }: { bound?: boolean }) {
+  const library = useFieldLibrary(initial, null)
+  return <FieldPanel library={library} sources={[]} usedComponentKeys={new Set(bound ? [shared.key] : [])} />
+}
+
+test('свёрнутые ограничения сохраняют значения при создании поля', async () => {
+  const save = vi.fn(async (_url: string, _request: RequestInit) => jsonResponse(shared))
+  vi.stubGlobal('fetch', save)
+  render(<TestFieldPanel />)
+  fireEvent.click(screen.getByText('Добавить поле'))
+  fireEvent.change(screen.getByLabelText('Название поля'), { target: { value: 'Серия' } })
+  const summary = screen.getByText('Ограничения')
+  expect(summary.closest('details')?.open).toBe(false)
+  fireEvent.click(summary)
+  fireEvent.change(screen.getByLabelText('Минимум символов'), { target: { value: '4' } })
+  fireEvent.click(summary)
+  expect(summary.closest('details')?.open).toBe(false)
+  fireEvent.click(screen.getByText('Создать в библиотеке'))
+  await screen.findByText('Поля документа')
+  expect(JSON.parse(String(save.mock.calls[0]?.[1].body)).constraints.min).toBe(4)
+})
+
+test('обязательные варианты выбора видны сразу', () => {
+  render(<TestFieldPanel />)
+  fireEvent.click(screen.getByText('Добавить поле'))
+  fireEvent.change(screen.getByLabelText('Тип поля'), { target: { value: 'choice' } })
+  expect(screen.getByLabelText(/Варианты/).closest('details')).toBeNull()
+})
+
+test('черновики шаблона и библиотеки не смешиваются при переключении и сохранении', async () => {
+  const save = vi.fn(async (_path: string, _options: RequestInit) =>
+    jsonResponse({ ...shared, description: 'Обновлено' }),
+  )
+  vi.stubGlobal('fetch', save)
+  render(<TestFieldPanel />)
+  const description = () => screen.getByLabelText(/Пояснение к полю/) as HTMLInputElement
+  fireEvent.click(screen.getByText('Свои настройки'))
+  expect(description().value).toBe('Локальное пояснение')
+  fireEvent.change(description(), { target: { value: 'Только здесь' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Библиотека' }))
+  expect(description().value).toBe(shared.description)
+  fireEvent.change(description(), { target: { value: 'Обновлено' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Этот шаблон' }))
+  expect(description().value).toBe('Только здесь')
+  fireEvent.click(screen.getByText('Применить к шаблону'))
+  await screen.findByText('Сохранить в библиотеке')
+  expect(save).not.toHaveBeenCalled()
+  expect(description().value).toBe('Обновлено')
+  fireEvent.click(screen.getByText('Сохранить в библиотеке'))
+  await screen.findByText('Поля документа')
+  expect(save).toHaveBeenCalledTimes(1)
+  expect(JSON.parse(String(save.mock.calls[0]?.[1].body)).description).toBe('Обновлено')
+  fireEvent.click(screen.getByText('Свои настройки'))
+  expect(description().value).toBe('Только здесь')
+  fireEvent.click(screen.getByText('Вернуть настройки библиотеки'))
+  expect(description().value).toBe('Обновлено')
+  fireEvent.click(screen.getByText('Применить к шаблону'))
+  await screen.findByText('Из библиотеки')
+  expect(save).toHaveBeenCalledTimes(1)
+})
+
+test('поле вне документа можно редактировать только в библиотеке', () => {
+  render(<TestFieldPanel bound={false} />)
+  fireEvent.click(screen.getByRole('button', { name: /Настроить поле/ }))
+  const local = screen.getByRole('button', { name: 'Этот шаблон' }) as HTMLButtonElement
+  expect(local.disabled).toBe(true)
+  expect(screen.getByRole('button', { name: 'Библиотека' }).getAttribute('aria-pressed')).toBe('true')
+})
 
 test('редактор блокирует правки при публикации и сохраняет черновик при ошибке', async () => {
   const publication = createDeferred<Response>()
@@ -39,10 +109,12 @@ test('редактор блокирует правки при публикаци
   expect(close).not.toHaveBeenCalled()
 })
 
-test('после удаления поля из документа локальный вопрос не перезаписывает библиотеку', async () => {
-  const save = vi.fn(async (_path: string, _options: RequestInit) => jsonResponse({ ...shared, label: 'Новое название' }))
+test('после удаления поля из документа локальное пояснение не перезаписывает библиотеку', async () => {
+  const save = vi.fn(async (_path: string, _options: RequestInit) =>
+    jsonResponse({ ...shared, label: 'Новое название' }),
+  )
   vi.stubGlobal('fetch', (path: string, options: RequestInit) =>
-    path.endsWith('/layout') ? new Response() : save(path, options)
+    path.endsWith('/layout') ? new Response() : save(path, options),
   )
   const { result } = renderHook(() => {
     const edits = useDocumentEdits(initial, null, showError)
@@ -50,20 +122,22 @@ test('после удаления поля из документа локаль�
     return { ...library, edits }
   })
   act(() => result.current.selectFieldTarget({ scope: 'template', key: 'name' }))
-  await act(() => result.current.saveField({ ...shared, question: 'Только в шаблоне' }))
-  act(() => result.current.edits.applyDocumentEdit({ paragraph: 0, start: 0, end: 10, text: '', deleteParagraph: true }))
+  await act(() => result.current.saveField({ ...shared, description: 'Только в шаблоне' }))
+  act(() =>
+    result.current.edits.applyDocumentEdit({ paragraph: 0, start: 0, end: 10, text: '', deleteParagraph: true }),
+  )
   expect(result.current.edits.usedComponentKeys.has(shared.key)).toBe(false)
   expect(save).not.toHaveBeenCalled()
   act(() => result.current.selectFieldTarget({ scope: 'library', key: 'name' }))
   const field = result.current.selectedField
   if (!field) throw new Error('Компонент отсутствует')
-  expect(field.question).toBe(shared.question)
+  expect(field.description).toBe(shared.description)
   await act(() => result.current.saveField({ ...field, label: 'Новое название' }))
   expect(save).toHaveBeenCalledWith(
     '/api/templates/components/name',
-    expect.objectContaining({ method: 'PUT', body: expect.stringContaining(shared.question) })
+    expect.objectContaining({ method: 'PUT', body: expect.stringContaining(shared.description) }),
   )
-  expect(result.current.local.get('name')?.question).toBe('Только в шаблоне')
+  expect(result.current.local.get('name')?.description).toBe('Только в шаблоне')
 })
 
 test('отмена и повтор восстанавливают поле, удалённое из абзаца', async () => {

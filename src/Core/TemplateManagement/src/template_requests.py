@@ -8,7 +8,7 @@ class ComponentInput(BaseModel):
     profile_key: Identifier | None = None
     label: str = Field(min_length=1, max_length=160)
     required: bool = True
-    question: str | None = Field(default=None, max_length=500)
+    description: str | None = Field(default=None, max_length=500)
     type: FieldType | None = None
     options: list[Text] | None = Field(default=None, max_length=100)
     constraints: FieldConstraints | None = None

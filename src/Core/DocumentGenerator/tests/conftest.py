@@ -11,8 +11,8 @@ from template_contracts.template_models import DocumentTemplate
 def template():
     return DocumentTemplate.model_validate({
         "id": "form", "title": "Анкета", "description": "Бланк",
-        "fields": [{"key": "person", "profile_key": "full_name", "label": "ФИО", "type": "string", "question": "Укажи ФИО."},
-                   {"key": "code", "profile_key": "room_number", "label": "Код", "type": "string", "question": "Укажи код.", "constraints": {"pattern": "[0-9]{3}"}}],
+        "fields": [{"key": "person", "profile_key": "full_name", "label": "ФИО", "type": "string", "description": "Укажи ФИО."},
+                   {"key": "code", "profile_key": "room_number", "label": "Код", "type": "string", "description": "Укажи код.", "constraints": {"pattern": "[0-9]{3}"}}],
     })
 
 

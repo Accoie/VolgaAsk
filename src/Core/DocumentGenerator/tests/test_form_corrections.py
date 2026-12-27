@@ -97,7 +97,7 @@ def test_generation_confirmation_with_missing_field_returns_to_collection(
     # Assert
     assert document is None
     assert session.state == DialogState.COLLECTING_DATA
-    assert session.message == "Укажи код."
+    assert session.message == "`Код`"
     renderer.render.assert_not_called()
     request_json.assert_called_once()
 
@@ -105,7 +105,7 @@ def test_generation_confirmation_with_missing_field_returns_to_collection(
 @pytest.mark.parametrize(("response", "message", "notice"), [
     (decision("reply", reply="Код состоит из трёх цифр."), "Что за код?", "трёх цифр"),
     (decision("update", updates={"code": "абв"}), "абв", "формату"),
-    (decision("generate"), "Создавай", "Укажи ФИО"),
+    (decision("generate"), "Создавай", "`ФИО`"),
 ])
 def test_unfinished_form_waits_for_data(generator, renderer, request_json, session, response, message, notice):
     # Arrange

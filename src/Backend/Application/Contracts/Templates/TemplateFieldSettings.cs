@@ -7,7 +7,7 @@ public sealed record TemplateFieldSettings(
     string Key,
     string Label,
     bool Required,
-    string? Question,
+    [MaxLength(TemplateLimits.MaxDescriptionLength)] string? Description = null,
     FieldType? Type = null,
     string[]? Options = null,
     ComponentBounds? Constraints = null,

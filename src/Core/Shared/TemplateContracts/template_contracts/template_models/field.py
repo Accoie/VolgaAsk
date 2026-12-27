@@ -12,7 +12,7 @@ class TemplateField(BaseModel):
     label: Text | None = None
     type: FieldType
     required: bool = True
-    question: Text | None = None
+    description: Text | None = None
     options: list[Text] = Field(default_factory=list)
     constraints: FieldConstraints = Field(default_factory=FieldConstraints)
     default: FieldValue | None = None

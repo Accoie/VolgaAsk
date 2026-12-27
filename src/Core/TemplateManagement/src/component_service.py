@@ -48,7 +48,7 @@ def remove_component(key: str):
 def build_field_definition(db: Session, existing_definition: dict, field_settings: ComponentInput) -> dict:
     """Проверяет тип и ограничения существующего поля."""
     updated_settings = field_settings.model_dump(exclude_none=True, exclude={"key"})
-    values = {**existing_definition, **updated_settings, "question": field_settings.question or None}
+    values = {**existing_definition, **updated_settings, "description": field_settings.description or None}
     if "profile_key" in field_settings.model_fields_set:
         values["profile_key"] = field_settings.profile_key
     try:

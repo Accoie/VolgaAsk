@@ -219,7 +219,7 @@ def test_generator_checks_normalized_date_before_rendering(client, catalog, requ
 
 
 def test_prepare_only_does_not_render_a_template_without_profile_keys(client, catalog):
-    publish(catalog, TemplateField(key="reason", type=FieldType.STRING, question="Причина?"))
+    publish(catalog, TemplateField(key="reason", type=FieldType.STRING, description="Причина обращения"))
 
     first = send(client, "Справка", mode="start", prepareOnly=True)
 

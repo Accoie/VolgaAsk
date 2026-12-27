@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { WorkspaceIcon } from '../shared/WorkspaceIcon'
 import { errorMessage } from '../shared/http/errors'
 import { type FieldType } from './fieldTypes'
 import type { ProfileSource, TemplateField, FieldOptions, TemplateFormValues } from './templateTypes'
@@ -11,6 +12,8 @@ const types: Record<FieldType, string> = {
 }
 
 type ComponentFormProps = {
+  busy: boolean
+  submitLabel: string
   sources: ProfileSource[]
   values?: TemplateFormValues
   onDraftChange: (values: TemplateFormValues) => void
@@ -18,27 +21,33 @@ type ComponentFormProps = {
   onSave: (options: FieldOptions) => Promise<void>
   onCancel: () => void
 }
-export function ComponentForm({ initial, sources, values, onDraftChange, onSave, onCancel }: ComponentFormProps) {
+export function ComponentForm({
+  busy,
+  submitLabel,
+  initial,
+  sources,
+  values,
+  onDraftChange,
+  onSave,
+  onCancel,
+}: ComponentFormProps) {
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
 
   const [type, setType] = useState<FieldType>((values?.type as FieldType | undefined) ?? initial?.type ?? 'string')
   async function handleComponentSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const formData = new FormData(event.currentTarget)
-    setBusy(true)
     setError('')
     try {
       await onSave(readFieldOptions(formData, type))
     } catch (error) {
       setError(errorMessage(error))
-    } finally {
-      setBusy(false)
     }
   }
   return (
     <form
       className="component-form"
+      inert={busy}
       onSubmit={handleComponentSubmit}
       onChange={(event) => onDraftChange(Object.fromEntries(new FormData(event.currentTarget)) as TemplateFormValues)}
     >
@@ -48,7 +57,7 @@ export function ComponentForm({ initial, sources, values, onDraftChange, onSave,
       {error && <p role="alert">{error}</p>}
       <div className="actions">
         <button disabled={busy} className="primary">
-          {initial ? 'Применить' : 'Создать'}
+          {submitLabel}
         </button>
         <button disabled={busy} type="button" onClick={onCancel}>
           Отмена
@@ -67,7 +76,7 @@ function readFieldOptions(formData: FormData, type: FieldType): FieldOptions {
   return {
     label: String(formData.get('label')),
     required: formData.has('required'),
-    question: String(formData.get('question') ?? ''),
+    description: String(formData.get('description') ?? '').trim(),
     type,
     profile_key: String(formData.get('profile_key') ?? ''),
     constraints: {
@@ -85,14 +94,19 @@ function readFieldOptions(formData: FormData, type: FieldType): FieldOptions {
 function FieldIdentity({ initial, values }: FieldDefaults) {
   return (
     <>
-      {' '}
       <label>
         Название поля
-        <input name="label" required maxLength={160} defaultValue={values?.label ?? initial?.label} autoFocus />
+        <input
+          name="label"
+          required
+          maxLength={160}
+          defaultValue={values?.label ?? initial?.label}
+          autoFocus={!initial}
+        />
       </label>
       <label>
-        Вопрос заявителю (необязательно)
-        <input name="question" maxLength={500} defaultValue={values?.question ?? initial?.question ?? ''} />
+        Пояснение к полю (необязательно)
+        <input name="description" maxLength={500} defaultValue={values?.description ?? initial?.description ?? ''} />
       </label>
       <label className="check-field">
         <input
@@ -117,7 +131,6 @@ function FieldTypePicker({
   const compatibleSources = sources.filter((source) => source.type === sourceType)
   return (
     <>
-      {' '}
       <label>
         Тип поля
         <select name="type" value={type} onChange={(event) => setType(event.target.value as FieldType)}>
@@ -145,13 +158,27 @@ function FieldTypePicker({
 
 type FieldDefaults = Pick<ComponentFormProps, 'initial' | 'values'>
 function FieldConstraints({ initial, values, type }: FieldDefaults & { type: FieldType }) {
-  const allowOptions = type === 'choice'
-  const allowBounds = type === 'string' || type === 'integer'
-  if (!allowBounds && !allowOptions) return null
+  if (type === 'choice') {
+    return (
+      <label>
+        Варианты, по одному на строку
+        <textarea name="options" rows={3} required defaultValue={values?.options ?? initial?.options?.join('\n')} />
+      </label>
+    )
+  }
+  if (type !== 'string' && type !== 'integer') return null
+
   return (
-    <fieldset>
-      <legend>Ограничения</legend>
-      {allowBounds && (
+    <details
+      className="field-constraints"
+      onInvalidCapture={(event) => {
+        event.currentTarget.open = true
+      }}
+    >
+      <summary>
+        Ограничения <WorkspaceIcon name="next" />
+      </summary>
+      <div className="constraint-inputs">
         <div className="field-bounds">
           <label>
             Минимум{type === 'string' && ' символов'}
@@ -162,19 +189,13 @@ function FieldConstraints({ initial, values, type }: FieldDefaults & { type: Fie
             <input type="number" name="max" step="1" defaultValue={values?.max ?? initial?.constraints?.max} />
           </label>
         </div>
-      )}
-      {type === 'string' && (
-        <label>
-          Формат (регулярное выражение)
-          <input name="pattern" maxLength={300} defaultValue={values?.pattern ?? initial?.constraints?.pattern} />
-        </label>
-      )}
-      {allowOptions && (
-        <label>
-          Варианты, по одному на строку
-          <textarea name="options" rows={3} required defaultValue={values?.options ?? initial?.options?.join('\n')} />
-        </label>
-      )}
-    </fieldset>
+        {type === 'string' && (
+          <label>
+            Формат (регулярное выражение)
+            <input name="pattern" maxLength={300} defaultValue={values?.pattern ?? initial?.constraints?.pattern} />
+          </label>
+        )}
+      </div>
+    </details>
   )
 }

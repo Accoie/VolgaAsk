@@ -8,6 +8,7 @@ export type LibraryDraft = {
   componentSearch: string
   target?: FieldTarget
   formValues?: TemplateFormValues
+  otherScopeValues?: TemplateFormValues
 }
 
 function indexFieldsByKey(fields: TemplateField[]) {
@@ -20,24 +21,39 @@ export function useFieldLibrary(initial: TemplateEditorData, saved: LibraryDraft
   const [componentSearch, setComponentSearch] = useState(saved?.componentSearch ?? '')
   const [target, setTarget] = useState(saved?.target)
   const [formValues, setFormValues] = useState(saved?.formValues)
+  const [otherScopeValues, setOtherScopeValues] = useState(saved?.otherScopeValues)
   const [pendingDeletion, setPendingDeletion] = useState<TemplateField>()
   const [deleting, setDeleting] = useState(false)
   const { local, labels } = useMemo(
     () => resolveTemplateFields(initial, shared, templateFieldOverrides),
-    [initial, shared, templateFieldOverrides]
+    [initial, shared, templateFieldOverrides],
   )
   const query = componentSearch.trim().toLocaleLowerCase()
   const visible = useMemo(
     () =>
       Array.from(shared.values()).filter((field) =>
-        [field.label, field.key, field.question].join(' ').toLocaleLowerCase().includes(query)
+        [field.label, field.key, field.description].join(' ').toLocaleLowerCase().includes(query),
       ),
-    [query, shared]
+    [query, shared],
   )
   function selectFieldTarget(next?: FieldTarget) {
-    setTarget(next)
-    setFormValues(undefined)
+    if (!next && otherScopeValues && target && target.scope !== 'new') {
+      setTarget(oppositeScope(target))
+      setFormValues(otherScopeValues)
+    } else {
+      setTarget(next)
+      setFormValues(undefined)
+    }
+    setOtherScopeValues(undefined)
   }
+
+  function switchScope() {
+    if (!target || target.scope === 'new') return
+    setTarget(oppositeScope(target))
+    setOtherScopeValues(formValues)
+    setFormValues(otherScopeValues)
+  }
+
   const actions = createFieldCommands({
     target,
     setShared,
@@ -46,7 +62,7 @@ export function useFieldLibrary(initial: TemplateEditorData, saved: LibraryDraft
     setDeleting,
     setPendingDeletion,
   })
-  const draft = { templateFieldOverrides, componentSearch, target, formValues }
+  const draft = { templateFieldOverrides, componentSearch, target, formValues, otherScopeValues }
   const selectedField = resolveField(target, shared, local)
   return {
     draft,
@@ -54,6 +70,8 @@ export function useFieldLibrary(initial: TemplateEditorData, saved: LibraryDraft
     labels,
     visible,
     selectedField,
+    shared,
+    switchScope,
     setComponentSearch,
     selectFieldTarget,
     setFormValues,
@@ -64,10 +82,14 @@ export function useFieldLibrary(initial: TemplateEditorData, saved: LibraryDraft
   }
 }
 
+function oppositeScope(target: Exclude<FieldTarget, { scope: 'new' }>): FieldTarget {
+  return { key: target.key, scope: target.scope === 'template' ? 'library' : 'template' }
+}
+
 function resolveField(
   target: FieldTarget | undefined,
   shared: Map<string, TemplateField>,
-  local: Map<string, TemplateField>
+  local: Map<string, TemplateField>,
 ) {
   if (!target || target.scope === 'new') return
   if (target.scope === 'library') return shared.get(target.key)
@@ -129,7 +151,7 @@ function createFieldCommands({
 function resolveTemplateFields(
   initial: TemplateEditorData,
   shared: Map<string, TemplateField>,
-  overrides: LibraryDraft['templateFieldOverrides']
+  overrides: LibraryDraft['templateFieldOverrides'],
 ) {
   const bound = collectFieldKeys(initial.blocks)
   const published = indexFieldsByKey(initial.components.filter((field) => bound.has(field.key)))

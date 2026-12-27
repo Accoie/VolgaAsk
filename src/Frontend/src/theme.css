@@ -10,7 +10,7 @@
   --blue-border: #504b68;
   --inline-code-bg: #403668;
   --inline-code-text: #e3dcff;
-  --line: #3a394d;
+  --line: #3a394d80;
   --hover: #302f43;
   --shadow: 0 12px 40px #08080e42;
   --user-message: var(--blue-light);

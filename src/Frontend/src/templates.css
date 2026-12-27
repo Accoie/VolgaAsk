@@ -75,7 +75,18 @@
 .editor-toolbar button[aria-label] { width: var(--action-height); padding: 0; font-size: 20px }
 .template-details .document-icon-action { height: var(--action-height); width: var(--action-height) }
 .component-form { display: grid; gap: 10px }
-.component-form fieldset { display: grid; gap: 8px; margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px }
+.field-panel-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px }
+.field-panel-heading button, .field-constraints summary {
+  display: flex; align-items: center; gap: 6px; min-height: var(--button-height); font-weight: 500;
+}
+.field-panel-heading button { padding: 8px 10px; font-size: .875rem; color: var(--blue); background: var(--blue-soft); border: none }
+.field-constraints { border: 1px solid var(--line); border-radius: 10px; min-width: 0 }
+.field-constraints summary { justify-content: space-between; padding: 10px 12px; cursor: pointer; list-style: none; border-radius: inherit }
+.field-constraints summary::-webkit-details-marker { display: none }
+.field-constraints summary:hover { background: var(--blue-soft) }
+.field-constraints summary svg { color: var(--muted) }
+.field-constraints[open] summary svg { transform: rotate(90deg) }
+.constraint-inputs { display: grid; gap: 12px; padding: 8px 12px 14px }
 .component-form textarea { background: var(--surface); padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; resize: vertical }
 .field-bounds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
 .component-form .check-field { display: flex; align-items: center; gap: 6px }
@@ -127,6 +138,39 @@
 .bound-fields button { justify-content: space-between; border: none; text-align: left; background: var(--blue-soft); color: var(--blue) }
 .component-panel { min-width: 0; overflow-wrap: anywhere; border-radius: 18px; gap: 14px }
 .component-panel p { line-height: 1.45 }
+.component-panel { container-type: inline-size; grid-template-columns: minmax(0, 1fr) }
+.field-scope { display: grid; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--line) }
+.field-scope-options { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--blue-soft); border-radius: 12px }
+.field-scope-options button, .component-panel .restore-field {
+  display: flex; align-items: center; justify-content: center; gap: 6px; border: 0;
+  background: transparent; padding: 8px 4px; font-size: .875rem; font-weight: 550; color: var(--muted);
+  white-space: nowrap; min-height: 40px;
+}
+.field-scope-options button[aria-pressed=true]:enabled {
+  background: var(--surface); color: var(--blue); box-shadow: 0 1px 5px #17173514; border-radius: 9px;
+}
+.field-scope small, .component-panel .restore-field { color: var(--blue) }
+.component-panel .restore-field { justify-self: start; min-height: 32px; padding-block: 4px; white-space: normal }
+.component-panel .workspace-icon { width: 17px; height: 17px; flex: none }
+.component-panel .component-form { animation: none; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 14px }
+.component-form .actions {
+  position: sticky; bottom: 0; z-index: 1; background: var(--surface);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch;
+  border-top: 1px solid var(--line); padding: 12px 0; margin-bottom: -12px;
+}
+.component-form :is(input, select, textarea, summary) { scroll-margin-block-end: 96px }
+.component-form .actions button { padding-inline: 8px }
+.component-form label, .component-form select, .component-form textarea { min-width: 0; max-width: 100% }
+.bound-fields button { display: flex; align-items: center; gap: 8px; padding-inline: 10px }
+.bound-fields button small { margin-left: auto; font-size: .75rem; color: var(--muted); white-space: nowrap }
+@container (max-width: 305px) {
+  .field-scope-options svg { display: none }
+  .field-scope-options button { font-size: .82rem }
+  .bound-fields button { display: grid; grid-template-columns: 1fr auto; gap: 2px }
+  .bound-fields button small { grid-row: 2; margin-left: 0 }
+  .bound-fields button svg { grid-column: 2; grid-row: 1 / 3 }
+}
+
 .component-panel .component-search { padding-top: 14px; border-top: 1px solid var(--line) }
 .editor-layout { grid-template-columns: minmax(0,1fr) minmax(280px,32%); gap: 20px }
 @media (min-width: 761px) {

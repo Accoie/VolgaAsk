@@ -17,28 +17,28 @@
       "label": "Учебная группа",
       "type": "string",
       "required": true,
-      "question": "Какая у тебя учебная группа?"
+      "description": "Какая у тебя учебная группа?"
     },
     {
       "key": "faculty",
       "label": "Факультет / институт",
       "type": "string",
       "required": true,
-      "question": "На каком факультете или в каком институте ты учишься?"
+      "description": "На каком факультете или в каком институте ты учишься?"
     },
     {
       "key": "full_name",
       "label": "ФИО полностью",
       "type": "string",
       "required": true,
-      "question": "Напиши свои фамилию, имя и отчество полностью."
+      "description": "Напиши свои фамилию, имя и отчество полностью."
     },
     {
       "key": "inn",
       "label": "ИНН",
       "type": "string",
       "required": true,
-      "question": "Укажи свой ИНН.",
+      "description": "Укажи свой ИНН.",
       "validation_hint": "Для физического лица обычно 12 цифр"
     },
     {
@@ -46,28 +46,28 @@
       "label": "Контактный телефон",
       "type": "string",
       "required": true,
-      "question": "Укажи контактный номер телефона."
+      "description": "Укажи контактный номер телефона."
     },
     {
       "key": "reason",
       "label": "Причина обращения",
       "type": "string",
       "required": true,
-      "question": "Почему ты обращаешься за материальной помощью? Укажи формулировку для заявления."
+      "description": "Почему ты обращаешься за материальной помощью? Укажи формулировку для заявления."
     },
     {
       "key": "supporting_document",
       "label": "Подтверждающий документ",
       "type": "string",
       "required": true,
-      "question": "Какой документ подтверждает указанную причину обращения?"
+      "description": "Какой документ подтверждает указанную причину обращения?"
     },
     {
       "key": "date",
       "label": "Дата заявления",
       "type": "date",
       "required": true,
-      "question": "Какую дату поставить в заявлении?",
+      "description": "Какую дату поставить в заявлении?",
       "default": "today",
       "format_in_docx": "DD.MM.YYYY"
     }

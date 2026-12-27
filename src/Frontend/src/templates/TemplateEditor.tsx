@@ -46,9 +46,13 @@ function useTemplateEditor({ initial, storageKey, onClose }: TemplateEditorProps
   const document = useDocumentEdits(initial, saved, setError)
   const library = useFieldLibrary(initial, saved)
   const { history, cursor, edits } = document
-  const { templateFieldOverrides, componentSearch, target, formValues } = library.draft
+  const { templateFieldOverrides, componentSearch, target, formValues, otherScopeValues } = library.draft
   const hasChanges =
-    cursor > 0 || title !== initial.title || Object.keys(templateFieldOverrides).length > 0 || !!formValues
+    cursor > 0 ||
+    title !== initial.title ||
+    Object.keys(templateFieldOverrides).length > 0 ||
+    !!formValues ||
+    !!otherScopeValues
   useLayoutEffect(() => {
     writeSession<EditorDraft>(draftKey, {
       title,
@@ -58,8 +62,9 @@ function useTemplateEditor({ initial, storageKey, onClose }: TemplateEditorProps
       componentSearch,
       target,
       formValues,
+      otherScopeValues,
     })
-  }, [draftKey, title, history, cursor, templateFieldOverrides, componentSearch, target, formValues])
+  }, [draftKey, title, history, cursor, templateFieldOverrides, componentSearch, target, formValues, otherScopeValues])
   function closeDraft() {
     writeSession(draftKey, null)
     onClose()
@@ -170,7 +175,8 @@ function restoreTemplateDraft(key: string, initial: TemplateEditorData): EditorD
   const templateFieldOverrides = saved.templateFieldOverrides ?? saved.configured ?? {}
   const target = saved.target ?? resolveLegacyFieldTarget(saved, initial)
   const available = target?.scope === 'new' || initial.library_components.some((field) => field.key === target?.key)
-  if (!available) return { ...saved, templateFieldOverrides, target: undefined, formValues: undefined }
+  if (!available)
+    return { ...saved, templateFieldOverrides, target: undefined, formValues: undefined, otherScopeValues: undefined }
   return { ...saved, templateFieldOverrides, target }
 }
 

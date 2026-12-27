@@ -1,5 +1,4 @@
 .application-workspace {
-  --soft-border: color-mix(in srgb, var(--blue) 13%, transparent);
 }
 .application-workspace {
   --panel: var(--surface); --inset: var(--blue-soft); --secondary: var(--muted);
@@ -13,7 +12,7 @@
 .application-content { width: min(100%, 1160px); margin-inline: auto; }
 .application-content h1 { font-size: clamp(26px, 3vw, 36px); line-height: 1.3; margin: 0 0 22px; }
 .application-content h2 { font-size: 1.08rem; margin: 0; }
-.application-content button:where(:not(.library-tabs button, .management-tabs button, .application-drop-hint)) { border: 1px solid var(--soft-border); box-shadow: none; }
+.application-content button:where(:not(.library-tabs button, .management-tabs button, .application-drop-hint)) { border: 1px solid var(--line); box-shadow: none; }
 .application-workspace .application-content .action-primary { background: var(--action); color: white; border: 0; font-weight: 600; }
 .application-workspace .application-content .action-primary:hover:enabled { background: color-mix(in srgb, var(--action), black 12%); }
 .application-content button:disabled { cursor: default; opacity: .48; }
@@ -34,7 +33,7 @@
 }
 .application-content .clear-applications, .application-content .delete-application { color: var(--document-delete); }
 .application-search { display: flex; align-items: center; gap: 10px; padding: 7px 12px; margin-block: 16px; color: var(--secondary); }
-.application-search, .application-list:not(:empty) { background: var(--panel); border: 1px solid var(--soft-border); border-radius: 10px; }
+.application-search, .application-list:not(:empty) { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .application-workspace .application-content .application-search > input[type=search] {
   width: 100%; background: transparent; color: inherit; border: 0; min-width: 0; padding: 3px 0;
 }
@@ -80,7 +79,7 @@
 .application-row time, .application-row span { color: var(--secondary); font-size: .92em; }
 .application-content .needs-review, .review-warnings { color: var(--warning); }
 .application-content .is-checked { color: var(--success); }
-.application-panel { border: 1px solid var(--soft-border); border-radius: 16px; background: var(--panel); padding: clamp(16px,3vw,26px); }
+.application-panel { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); padding: clamp(16px,3vw,26px); }
 .application-panel h1 { font-size: 1.22rem; margin: 0; }
 .upload-panel, .review-panel, .saved-application { display: grid; gap: 16px; }
 .application-panel p { margin: 0; }
@@ -111,7 +110,7 @@
   width: 52px; height: 52px; margin-bottom: 4px; background: var(--blue);
   mask: url('./assets/upload-photo.png') center / contain no-repeat;
 }
-.photo-drop button, .attached-photo { padding: 12px 16px; background: var(--inset); border: 1px solid var(--soft-border); border-radius: 10px; }
+.photo-drop button, .attached-photo { padding: 12px 16px; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; }
 .attached-photo { display: flex; align-items: center; gap: 12px; }
 .attached-photo div { min-width: 0; overflow-wrap: anywhere; }
 .attached-photo .is-checked { margin-left: auto; }
@@ -119,7 +118,7 @@
 .review-panel h1 { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .review-panel label:not(.staff-check) { display: grid; gap: 6px; font-size: .87rem; font-weight: 600; }
 .review-panel input:not([type=checkbox]), .review-panel select {
-  min-width: 0; width: 100%; background: var(--inset); color: inherit; border: 1px solid var(--soft-border);
+  min-width: 0; width: 100%; background: var(--inset); color: inherit; border: 1px solid var(--line);
   padding: 7px 12px; border-radius: 10px; font-weight: 400;
 }
 .review-panel .template-picker select { padding: 10px 12px; border-radius: 8px; }

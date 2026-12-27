@@ -7,7 +7,7 @@ export type TemplateField = {
   profile_key?: string | null
   label: string
   required: boolean
-  question?: string
+  description?: string
   type: FieldType
   constraints?: TemplateFieldConstraints
   options?: string[]
