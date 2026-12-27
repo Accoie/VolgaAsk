@@ -11,6 +11,8 @@ from template_management import api, template_repository
 
 
 @pytest.mark.parametrize(("filename", "content", "limit", "expected"), [
+    ("form.PDF", b"%PDF-1.7", 100, 422),
+    ("form.docx", b"%PDF-1.7", 100, 422),
     ("form.txt", b"wrong type", 100, 422),
     ("form.docx", b"broken zip", 100, 422),
     ("form.docx", b"12345", 4, 413),

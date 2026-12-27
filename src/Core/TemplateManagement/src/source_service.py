@@ -4,7 +4,6 @@ from template_contracts.docx_parts import read_docx_parts
 from . import source_repository
 from .catalog_errors import InvalidEdit, MissingRecord, PortalUnavailable
 from .models import sessions
-from .pdf_form import convert_pdf_to_docx
 from .portal import PortalCatalog, download_portal_file
 
 MAX_FORM_BYTES = 12 * 1024 * 1024
@@ -57,17 +56,9 @@ def read_source(item):
 
 def ingest_template(item, content):
     """Сохраняет загруженный файл как черновик."""
-    draft = prepare_form(item["filename"], content)
-    with sessions().begin() as db:
-        return source_repository.save_source(db, item, content, draft)
-
-
-def prepare_form(filename, content):
-    """Проверяет DOCX или конвертирует исходный PDF."""
     try:
-        if filename.casefold().endswith(".pdf"):
-            return convert_pdf_to_docx(content)
         read_docx_parts(content)
     except ValueError as error:
         raise InvalidEdit(str(error)) from error
-    return None
+    with sessions().begin() as db:
+        return source_repository.save_source(db, item, content)

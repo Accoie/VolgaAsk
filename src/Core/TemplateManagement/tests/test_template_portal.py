@@ -4,7 +4,7 @@ from template_management.portal import parse_template_catalog, resolve_universit
 
 
 class TemplatePortalTest(unittest.TestCase):
-    def test_catalog_lists_word_and_pdf_forms_with_service_titles(self):
+    def test_catalog_lists_only_docx_forms_with_service_titles(self):
         # Arrange
         page = """
         <details><summary>Академический отпуск</summary>
@@ -20,7 +20,6 @@ class TemplatePortalTest(unittest.TestCase):
         # Assert
         self.assertEqual([(form["filename"], form["title"]) for form in items.values()], [
             ("form.docx", "Академический отпуск"),
-            ("consent.pdf", "Академический отпуск — Согласие"),
         ])
 
     def test_download_redirect_cannot_leave_university_hosts(self):

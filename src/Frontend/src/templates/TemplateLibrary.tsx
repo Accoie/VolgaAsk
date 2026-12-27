@@ -239,6 +239,11 @@ function useTemplateActions({
     event.preventDefault()
     const form = event.currentTarget
     const body = new FormData(form)
+    const file = body.get('file')
+    if (!(file instanceof File) || !file.name.toLowerCase().endsWith('.docx')) {
+      setError('Выберите бланк в формате DOCX.')
+      return
+    }
     void executeTemplateAction(async () => {
       const uploaded = await uploadTemplate(body)
       uploadDialog.current?.close()
@@ -362,8 +367,8 @@ function TemplateUploadDialog({ actions }: { actions: TemplateState['actions'] }
           <input name="title" maxLength={500} required />
         </label>
         <label>
-          DOCX или PDF до 12 МБ
-          <input name="file" type="file" accept=".docx,.pdf" required />
+          DOCX до 12 МБ
+          <input name="file" type="file" accept=".docx" required />
         </label>
         {error && <p role="alert">{error}</p>}
         <div className="actions">

@@ -80,15 +80,10 @@ def extract_form_filename(url, link):
     address = urlsplit(url)
     names = [link.get("download", ""), unquote(address.path)]
     names.extend(name for values in parse_qs(address.query).values() for name in values)
-    label = link.get_text(" ", strip=True).casefold()
-    words = {word.strip(".,:;()«»") for word in label.split()}
-    is_form = not words.isdisjoint(PORTAL["pdf_form_labels"])
     for name in names:
-        filename = PurePosixPath(name).name
-        if filename.casefold().endswith(".docx"):
-            return filename
-        if filename.casefold().endswith(".pdf") and is_form:
-            return filename
+        path = PurePosixPath(name)
+        if path.suffix.casefold() == ".docx":
+            return path.name
     return None
 
 

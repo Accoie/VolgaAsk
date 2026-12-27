@@ -1,3 +1,2 @@
-caption_suffixes = ["Форма · DOCX", "Форма · PDF", "DOCX", "PDF"]
+caption_suffixes = ["Форма · DOCX", "DOCX"]
 generic_captions = ["", "заявление", "скачать"]
-pdf_form_labels = ["форма", "бланк", "заявление", "согласие"]

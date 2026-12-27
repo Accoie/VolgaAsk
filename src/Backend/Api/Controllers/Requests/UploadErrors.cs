@@ -11,7 +11,7 @@ internal static class UploadErrors
     public const string InvalidTranscript = "В распознанном тексте есть недопустимый символ.";
 
     public static readonly string InvalidTemplate = WithSizeLimit(
-        "Укажите название и выберите DOCX или PDF", DocumentUploadRules.MaxTemplateBytes);
+        "Укажите название и выберите DOCX", DocumentUploadRules.MaxTemplateBytes);
 
     public static readonly string InvalidKnowledgePdf = WithSizeLimit(
         "Выберите PDF размером", DocumentUploadRules.MaxKnowledgePdfBytes);

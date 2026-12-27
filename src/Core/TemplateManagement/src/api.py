@@ -47,9 +47,9 @@ async def upload_template(request: Request, title: str = Query(min_length=1, max
     normalized_path = filename.replace("\\", "/")
     file_path = PurePosixPath(normalized_path)
     clean_title = title.strip()
-    supported_extension = file_path.suffix.casefold() in {".docx", ".pdf"}
-    if not clean_title or not supported_extension:
-        raise HTTPException(422, "Укажите название и выберите DOCX или PDF.")
+    is_docx = file_path.suffix.casefold() == ".docx"
+    if not clean_title or not is_docx:
+        raise HTTPException(422, "Укажите название и выберите DOCX.")
 
     content = bytearray()
     async for block in request.stream():
@@ -70,6 +70,7 @@ def download_template_source(key: str):
     if not row:
         raise HTTPException(404, "Бланк не найден.")
     filename = row["filename"]
+    # Ранее импортированные шаблоны могут иметь оригинал в PDF.
     is_pdf = filename.casefold().endswith(".pdf")
     mime = "application/pdf" if is_pdf else DOCX
     return Response(read_file(row["file_key"]), media_type=mime)

@@ -18,7 +18,6 @@ api = [
     "beautifulsoup4>=4.12,<5",
     "fastapi>=0.115,<1",
     "uvicorn>=0.30,<1",
-    "pdf2docx>=0.5.8,<0.6",
     # FastAPI 0.165 вызывает get_logger с прежней сигнатурой.
     "opentelemetry-api<1.46",
 ]

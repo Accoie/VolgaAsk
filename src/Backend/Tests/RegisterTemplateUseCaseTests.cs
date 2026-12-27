@@ -13,7 +13,8 @@ public sealed class RegisterTemplateUseCaseTests
 {
     [Theory]
     [InlineData("file.docx.exe", 1)]
-    [InlineData("file.pdf", 0)]
+    [InlineData("file.docx", 0)]
+    [InlineData("file.pdf", 1)]
     [InlineData("bad\nname.docx", 1)]
     [InlineData("file.docx", DocumentUploadRules.MaxTemplateBytes + 1)]
     public async Task ExecuteAsync_WhenFileIsInvalid_SkipsTemplateUpload(string filename, long length)
@@ -31,7 +32,7 @@ public sealed class RegisterTemplateUseCaseTests
     {
         RegisterTemplateUseCase register = new(new Mock<ITemplateEditor>(MockBehavior.Strict).Object);
         string title = new('a', DocumentUploadRules.MaxTitleLength + 1);
-        TemplateUpload upload = new("form.pdf", title, 1, Stream.Null);
+        TemplateUpload upload = new("form.docx", title, 1, Stream.Null);
 
         Assert.Null(await register.ExecuteAsync(upload, default));
     }

@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from .file_registry import save_template_file
-from .models import Form, FormVersion, sessions
+from .models import Form, sessions
 
 
 def load_imported_form_keys() -> dict[str, str]:
@@ -37,8 +37,8 @@ def find_source(key: str):
         return files.one_or_none()
 
 
-def save_source(db: Session, item: dict, content: bytes, draft: bytes | None) -> dict:
-    """Связывает оригинал бланка с редактируемой копией."""
+def save_source(db: Session, item: dict, content: bytes) -> dict:
+    """Сохраняет исходный DOCX нового шаблона."""
     source_url = item["url"]
     title = item["title"]
     prefix = "form_" if source_url else "upload_"
@@ -56,7 +56,4 @@ def save_source(db: Session, item: dict, content: bytes, draft: bytes | None) ->
     if saved_id is None:
         existing_form = select(Form.id).where(Form.source_url == source_url)
         return {"id": db.scalar(existing_form)}
-    if draft:
-        draft_version = FormVersion(template_id=saved_id, revision=0, title=title, file_key=save_template_file(db, draft))
-        db.add(draft_version)
     return {"id": saved_id}

@@ -19,7 +19,7 @@ public sealed class RegisterTemplateUseCase(ITemplateEditor editor)
             return null;
         }
 
-        if (!DocumentUploadRules.IsValidFileName(filename) || !IsSupported(filename))
+        if (!DocumentUploadRules.IsValidFileName(filename) || !IsDocx(filename))
         {
             return null;
         }
@@ -28,8 +28,8 @@ public sealed class RegisterTemplateUseCase(ITemplateEditor editor)
         return await editor.UploadTemplateAsync(normalized, cancellationToken);
     }
 
-    private static bool IsSupported(string filename)
+    private static bool IsDocx(string filename)
     {
-        return DocumentUploadRules.IsPdf(filename) || filename.EndsWith(DocumentUploadRules.DocxExtension, StringComparison.OrdinalIgnoreCase);
+        return filename.EndsWith(DocumentUploadRules.DocxExtension, StringComparison.OrdinalIgnoreCase);
     }
 }
