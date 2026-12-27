@@ -8,7 +8,7 @@ import numpy as np
 from configs.config import ModelsConfig
 from database.models import Chunk
 from database.search import Source
-from processing.retriever import PassageRetriever
+from processing.retriever import DocumentFragmentRetriever
 
 DATA = Path(__file__).parent / "data"
 DATASET = DATA / "rag_eval.json"
@@ -55,7 +55,7 @@ class FixtureSearch:
 
 
 def build_retriever(search_repository):
-    return PassageRetriever(search_repository, ModelsConfig.RERANKER)
+    return DocumentFragmentRetriever(search_repository, ModelsConfig.RERANKER)
 
 
 def load_gold(search_repository, documents, cases):

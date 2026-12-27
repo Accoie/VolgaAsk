@@ -7,7 +7,7 @@ from llm.volgatech import VolgatechProvider
 from configs.config import ModelsConfig
 from database.search import PostgresKnowledgeSearchRepository
 from knowledge_database import create_db_engine
-from processing.retriever import PassageRetriever
+from processing.retriever import DocumentFragmentRetriever
 from processing.generator import AnswerGenerator
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 async def main(top_k: int):
     engine = create_db_engine()
-    retriever = PassageRetriever(PostgresKnowledgeSearchRepository(engine), ModelsConfig.RERANKER)
+    retriever = DocumentFragmentRetriever(PostgresKnowledgeSearchRepository(engine), ModelsConfig.RERANKER)
     generator = AnswerGenerator(VolgatechProvider())
 
     try:
@@ -25,7 +25,7 @@ async def main(top_k: int):
         engine.dispose()
 
 
-async def run_chat_loop(retriever: PassageRetriever, generator: AnswerGenerator, top_k: int):
+async def run_chat_loop(retriever: DocumentFragmentRetriever, generator: AnswerGenerator, top_k: int):
     while True:
         try:
             question = await asyncio.to_thread(input, "\nВы: ")
@@ -50,7 +50,7 @@ async def run_chat_loop(retriever: PassageRetriever, generator: AnswerGenerator,
 async def process_question(
     question: str, 
     top_k: int, 
-    retriever: PassageRetriever,
+    retriever: DocumentFragmentRetriever,
     generator: AnswerGenerator
 ):
     print(f"\nВопрос: {question}")

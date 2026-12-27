@@ -1,24 +1,31 @@
 """Извлечение ссылок на фрагменты из потока ответа."""
 import re
 
-from .retriever import Passage
+from .retriever import DocumentFragment
 
 
 CITATION = re.compile(r"\[\[(\d{1,6})\]\]")
 
 
-def extract_citations(word: str, passages: list[Passage], cited: dict[int, Passage]) -> str:
+def extract_citations(
+    word: str,
+    document_fragments: list[DocumentFragment],
+    cited: dict[int, DocumentFragment],
+) -> str:
     """Извлекает метки из целых слов потока, игнорируя неизвестные номера."""
     for match in CITATION.finditer(word):
         number = int(match[1])
-        if 1 <= number <= len(passages):
-            cited[number] = passages[number - 1]
+        if 1 <= number <= len(document_fragments):
+            cited[number] = document_fragments[number - 1]
     return CITATION.sub("", word)
 
 
-def reference(passage: Passage) -> dict:
+def reference(document_fragment: DocumentFragment) -> dict:
     """Сохраняет происхождение цитаты без полного текста фрагмента."""
-    return dict(documentId=passage.document_id, chunkId=passage.chunk_id, pages=passage.pages,
-                title=passage.title, version=passage.version)
-
-
+    return dict(
+        documentId=document_fragment.document_id,
+        chunkId=document_fragment.chunk_id,
+        pages=document_fragment.pages,
+        title=document_fragment.title,
+        version=document_fragment.version,
+    )

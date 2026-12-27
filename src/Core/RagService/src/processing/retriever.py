@@ -7,7 +7,9 @@ from utils.model_loader import load_cross_encoder
 
 
 @dataclass(frozen=True)
-class Passage:
+class DocumentFragment:
+    """Фрагмент текста со сведениями об источнике для ответа и цитирования."""
+
     text: str
     document_id: str
     chunk_id: int
@@ -16,7 +18,7 @@ class Passage:
     version: str | None
 
 
-class PassageRetriever:
+class DocumentFragmentRetriever:
     """Ищет чанки, релевантные вопросу"""
 
     CANDIDATES_MULTIPLIER: int = 4
@@ -44,16 +46,16 @@ class PassageRetriever:
 
     def retrieve_contexts(self, question: str, top_k: int = 5) -> list[str]:
         """Дополняет смысловой поиск короткими цитатами из свежих документов."""
-        return [passage.text for passage in self.retrieve_passages(question, top_k)]
+        return [document_fragment.text for document_fragment in self.retrieve_document_fragments(question, top_k)]
 
-    def retrieve_passages(self, question: str, top_k: int = 5) -> list[Passage]:
+    def retrieve_document_fragments(self, question: str, top_k: int = 5) -> list[DocumentFragment]:
         """Сохраняет связь каждой выдержки с исходным фрагментом."""
         query_vector = self.embedder.embed_text(question)
         chunks = self._search_by_vector(question, query_vector, top_k)
         if not chunks:
             return []
         selected = chunks + self._find_amendment_chunks(question, chunks, top_k, query_vector)
-        return self._build_passages(selected, question=question, excerpt_limit=top_k + 1)
+        return self._build_document_fragments(selected, question=question, excerpt_limit=top_k + 1)
 
     def expand(self, question: str, chunks: list[Chunk], limit: int) -> list[Chunk]:
         """Добавляет найденные поправки к исходным результатам."""
@@ -65,25 +67,34 @@ class PassageRetriever:
         self, chunks: list[Chunk], *, question: str = "", excerpt_limit: int = 0
     ) -> list[str]:
         """Подписывает чанки и при необходимости добавляет короткие цитаты."""
-        return [passage.text for passage in self._build_passages(chunks, question, excerpt_limit)]
+        document_fragments = self._build_document_fragments(chunks, question, excerpt_limit)
+        return [document_fragment.text for document_fragment in document_fragments]
 
-    def _build_passages(self, chunks: list[Chunk], question: str, excerpt_limit: int) -> list[Passage]:
+    def _build_document_fragments(
+        self, chunks: list[Chunk], question: str, excerpt_limit: int,
+    ) -> list[DocumentFragment]:
         """Подписывает результаты поиска и дополнительные цитаты одинаково."""
         if not chunks:
             return []
         if excerpt_limit:
             chunks = chunks + self.search_repository.find_recent_excerpts(question, {chunk.id for chunk in chunks}, excerpt_limit)
         sources = self.search_repository.get_document_sources(list({chunk.document_id for chunk in chunks}))
-        passages = []
+        document_fragments = []
         for chunk in chunks:
             source = sources.get(chunk.document_id)
             if source is None:
                 # После ранжирования документ уже могли снять с публикации.
                 continue
             text = f"{source.label}\n{chunk.text}"
-            passages.append(Passage(text, chunk.document_id, chunk.id, chunk.page_numbers or [],
-                                    source.title, source.version))
-        return passages
+            document_fragments.append(DocumentFragment(
+                text=text,
+                document_id=chunk.document_id,
+                chunk_id=chunk.id,
+                pages=chunk.page_numbers or [],
+                title=source.title,
+                version=source.version,
+            ))
+        return document_fragments
 
     def _find_amendment_chunks(
         self, question: str, chunks: list[Chunk], limit: int, query_vector: list[float] | None = None,

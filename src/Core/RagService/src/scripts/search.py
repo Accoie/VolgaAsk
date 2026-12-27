@@ -8,7 +8,7 @@ from sqlalchemy.exc import OperationalError
 from configs.config import ModelsConfig
 from database.search import PostgresKnowledgeSearchRepository
 from knowledge_database import create_db_engine
-from processing.retriever import PassageRetriever
+from processing.retriever import DocumentFragmentRetriever
 
 
 logger = logging.getLogger(__name__)
@@ -26,8 +26,8 @@ def _parse_args() -> argparse.Namespace:
     return args
 
 
-def _create_retriever(engine: Engine) -> PassageRetriever:
-    return PassageRetriever(PostgresKnowledgeSearchRepository(engine), ModelsConfig.RERANKER)
+def _create_retriever(engine: Engine) -> DocumentFragmentRetriever:
+    return DocumentFragmentRetriever(PostgresKnowledgeSearchRepository(engine), ModelsConfig.RERANKER)
 
 
 def _search(engine: Engine, query: str, top_k: int) -> list[dict[str, object]]:

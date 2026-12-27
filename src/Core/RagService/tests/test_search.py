@@ -9,7 +9,7 @@ from evaluate_rag import evaluate_generation, evaluate_retrieval, summarize
 from database.models import Chunk
 from database.search import Source
 from processing.generator import AnswerGenerator
-from processing.retriever import PassageRetriever
+from processing.retriever import DocumentFragmentRetriever
 from search_fixture import AMENDMENT, DATASET, STATUTE, FixtureSearch, build_retriever, load_gold
 
 
@@ -33,10 +33,10 @@ def test_statute_search_includes_relevant_amendment(corpus):
     statute_chunk = next(chunk for chunk in gold[case["id"]] if chunk.document_id == STATUTE)
     expanded = retriever.expand(case["question"], [statute_chunk], 5)
     assert any(chunk.document_id == AMENDMENT for chunk in expanded[1:])
-    assert any("528" in passage for passage in contexts[0][2])
+    assert any("528" in document_fragment for document_fragment in contexts[0][2])
 
 
-def test_passages_embeds_question_once_when_searching_amendments():
+def test_document_fragments_embeds_question_once_when_searching_amendments():
     search_repository = Mock()
     statute = Chunk(id=1, document_id=STATUTE, text="Положение", embedding=[0.1])
     amendment = Chunk(id=2, document_id=AMENDMENT, text="Поправка")
@@ -46,13 +46,13 @@ def test_passages_embeds_question_once_when_searching_amendments():
     search_repository.find_recent_excerpts.return_value = []
     with patch("processing.retriever.load_cross_encoder") as load_encoder:
         load_encoder.return_value.predict.return_value = [1.0]
-        retriever = PassageRetriever(search_repository, "test")
+        retriever = DocumentFragmentRetriever(search_repository, "test")
     retriever.embedder = Mock()
     retriever.embedder.embed_text.return_value = [0.2]
 
-    passages = retriever.retrieve_passages("Что изменилось?")
+    document_fragments = retriever.retrieve_document_fragments("Что изменилось?")
 
-    assert [passage.chunk_id for passage in passages] == [1, 2]
+    assert [document_fragment.chunk_id for document_fragment in document_fragments] == [1, 2]
     retriever.embedder.embed_text.assert_called_once_with("Что изменилось?")
 
 
@@ -96,7 +96,7 @@ def test_context_excludes_deleted_documents_in_both_ranked_and_recent_results():
     search_repository.find_recent_excerpts.return_value = [Chunk(id=3, document_id="removed", text="Устаревшая выдержка")]
     search_repository.get_document_sources.return_value = {"current": Source("Положение", "v2", "Положение")}
     with patch("processing.retriever.load_cross_encoder"):
-        retriever = PassageRetriever(search_repository, "test")
+        retriever = DocumentFragmentRetriever(search_repository, "test")
 
     contexts = retriever.format_contexts([obsolete, current], question="Условия", excerpt_limit=1)
 

@@ -11,7 +11,7 @@ from configs.config import ModelsConfig
 from database.search import PostgresKnowledgeSearchRepository
 from knowledge_database import create_db_engine
 from processing.generator import AnswerGenerator
-from processing.retriever import PassageRetriever
+from processing.retriever import DocumentFragmentRetriever
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ async def lifespan(app: FastAPI):
     """Подключает индекс и модели поиска."""
     engine = create_db_engine()
     try:
-        search = PassageRetriever(PostgresKnowledgeSearchRepository(engine), ModelsConfig.RERANKER)
+        search = DocumentFragmentRetriever(PostgresKnowledgeSearchRepository(engine), ModelsConfig.RERANKER)
         app.state.answers = AnswerService(search, AnswerGenerator(VolgatechProvider()))
         yield
     finally:
