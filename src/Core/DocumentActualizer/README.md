@@ -18,6 +18,8 @@
 
 [DocumentIndexer](../DocumentIndexer/README.md) подготавливает БД задачей `kb-init`. Служба получает параметры подключения из [конфигурации Compose](docker-compose.yml).
 
+Выполните из каталога `src`.
+
 ```powershell
 docker compose up -d --build document-actualizer
 docker compose logs --tail 80 document-actualizer

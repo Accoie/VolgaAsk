@@ -15,7 +15,9 @@
 
 ## Подключение GigaChat
 
-Задайте `VOLGATECH_BASE_URL` и `VOLGATECH_API_KEY` в корневом `.env`. В локальном файле `src/Core/DocumentReview/.env` укажите `GIGACHAT_CREDENTIALS`. При необходимости измените `GIGACHAT_SCOPE` (по умолчанию `GIGACHAT_API_PERS`) и `GIGACHAT_MODEL` (по умолчанию `GigaChat`). В Compose путь к сертификатам задаёт `GIGACHAT_CA_BUNDLE`.
+Задайте `VOLGATECH_BASE_URL` и `VOLGATECH_API_KEY` в `src/.env`. В локальном файле `src/Core/DocumentReview/.env` укажите `GIGACHAT_CREDENTIALS`. При необходимости измените `GIGACHAT_SCOPE` (по умолчанию `GIGACHAT_API_PERS`) и `GIGACHAT_MODEL` (по умолчанию `GigaChat`). В Compose путь к сертификатам задаёт `GIGACHAT_CA_BUNDLE`.
+
+Выполните из каталога `src`.
 
 ```powershell
 docker compose up -d --build reviewer

@@ -16,6 +16,8 @@
 
 Задача `kb-init` и постоянный обработчик используют один образ. При первом отдельном запуске соберите его до запуска службы.
 
+Выполните из каталога `src`.
+
 ```powershell
 docker compose build kb-init
 docker compose up -d rabbitmq document-indexer

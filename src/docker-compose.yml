@@ -1,18 +1,18 @@
 name: volgaask
 
 include:
-  - src/Core/Embeddings/docker-compose.yml
-  - src/Core/RagService/docker-compose.yml
-  - src/Core/DocumentIndexer/docker-compose.yml
-  - src/Core/DocumentActualizer/docker-compose.yml
-  - src/Core/TemplateManagement/docker-compose.yml
-  - src/Core/DocumentGenerator/docker-compose.yml
-  - src/Core/DocumentRecognizer/docker-compose.yml
-  - src/Core/IntentRouter/docker-compose.yml
-  - src/Core/DocumentReview/docker-compose.yml
-  - src/Backend/docker-compose.yml
-  - src/Frontend/docker-compose.yml
-  - src/Nginx/docker-compose.yml
+  - Core/Embeddings/docker-compose.yml
+  - Core/RagService/docker-compose.yml
+  - Core/DocumentIndexer/docker-compose.yml
+  - Core/DocumentActualizer/docker-compose.yml
+  - Core/TemplateManagement/docker-compose.yml
+  - Core/DocumentGenerator/docker-compose.yml
+  - Core/DocumentRecognizer/docker-compose.yml
+  - Core/IntentRouter/docker-compose.yml
+  - Core/DocumentReview/docker-compose.yml
+  - Backend/docker-compose.yml
+  - Frontend/docker-compose.yml
+  - Nginx/docker-compose.yml
 
 services:
   rabbitmq:

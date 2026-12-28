@@ -15,7 +15,7 @@
 
 ## Проверка поиска
 
-После запуска проекта и индексации PDF выполните из корня репозитория запрос по содержимому загруженного документа.
+После запуска проекта и индексации PDF выполните из каталога `src` запрос по содержимому загруженного документа.
 
 ```powershell
 docker compose exec rag python -m scripts.search "Кто избирает ректора?" --top-k 5
@@ -36,10 +36,10 @@ python -m pytest -q src/Core/RagService/tests
 
 [Разметка](tests/data/rag_eval.json) содержит 80 вопросов по восьми PDF. [Снимок фрагментов](tests/data/search_corpus.json.gz) позволяет проверить поиск в памяти без PostgreSQL. После замены PDF обновите снимок и разметку, поскольку проверяются контрольные суммы файлов.
 
-Для двух примеров со связанными документами выполните команды при запущенном `embeddings` и собранном образе `rag`.
+Все команды Docker Compose ниже выполняйте из каталога `src`. Для двух примеров со связанными документами выполните команды при запущенном `embeddings` и собранном образе `rag`.
 
 ```powershell
-$rag = (Resolve-Path ./src/Core/RagService).Path
+$rag = (Resolve-Path ./Core/RagService).Path
 $evalArgs = @('run', '--rm', '--no-deps', '-T', '-v', "${rag}:/eval:ro",
     '-e', 'PYTHONPATH=/eval/src:/app/src', '-e', 'OMP_NUM_THREADS=4', '-e', 'MKL_NUM_THREADS=4',
     'rag', 'python', '/eval/tests/evaluate_rag.py')
@@ -57,7 +57,7 @@ docker compose @evalArgs --case U05 --case L01
 Для отдельного тестового экземпляра базы в контейнере `pgvector` один раз создайте базу и загрузите снимок. Загрузчик использует модели DocumentIndexer, проверяет имя базы и отказывается дописывать данные в непустой корпус.
 
 ```powershell
-$rag = (Resolve-Path ./src/Core/RagService).Path
+$rag = (Resolve-Path ./Core/RagService).Path
 $testArgs = @('run', '--rm', '--no-deps', '-T', '-v', "${rag}:/eval:ro",
     '-e', 'TEST_KB_DATABASE_URL=postgresql+psycopg://rag_service@pgvector:5432/rag_service_test')
 docker compose exec -T pgvector createdb -U rag_service rag_service_test

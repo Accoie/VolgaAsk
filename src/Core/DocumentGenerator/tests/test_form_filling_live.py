@@ -2,7 +2,7 @@ import os
 from unittest.mock import Mock
 
 import pytest
-from dotenv import load_dotenv
+from llm import load_local_environment
 from llm.volgatech import VolgatechProvider
 
 from document_generator.form_filling.context import build_form_context
@@ -21,7 +21,7 @@ pytestmark = pytest.mark.skipif(os.getenv("RUN_GENERATOR_LIVE") != "1", reason="
 ])
 def test_volgatech_understands_synthetic_form(message, action, state):
     # Arrange
-    load_dotenv(".env")
+    load_local_environment()
     interpreter = FormMessageInterpreter(VolgatechProvider())
     template = DocumentTemplate.model_validate({
         "id": "form", "title": "Анкета", "description": "Синтетический тест",
@@ -40,7 +40,7 @@ def test_volgatech_understands_synthetic_form(message, action, state):
 
 
 def test_volgatech_revises_aid_reason(aid_template, aid_session):
-    load_dotenv(".env")
+    load_local_environment()
     dispatcher = FormStateDispatcher(FormMessageInterpreter(VolgatechProvider()))
     dispatcher.dispatch_state(aid_session, aid_template, "Смени причину обращения на «покупка лекарств»")
     assert aid_session.values == {"person": "Тестов Иван Иванович", "reason": "покупка лекарств"}
@@ -48,7 +48,7 @@ def test_volgatech_revises_aid_reason(aid_template, aid_session):
 
 def test_volgatech_normalizes_values_before_rendering():
     # Arrange
-    load_dotenv(".env")
+    load_local_environment()
     template = DocumentTemplate.model_validate({
         "id": "request", "title": "Анкета", "description": "Синтетический тест",
         "fields": [
@@ -72,7 +72,7 @@ def test_volgatech_normalizes_values_before_rendering():
 
 
 def test_corrected_goal_excludes_rejected_template():
-    load_dotenv(".env")
+    load_local_environment()
     catalog = Mock()
     selector = TemplateSelector(catalog, VolgatechProvider())
     previous = [

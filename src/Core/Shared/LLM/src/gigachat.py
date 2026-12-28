@@ -2,11 +2,11 @@ import os
 import ssl
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path
 from uuid import uuid4
 
 import httpx
-from dotenv import load_dotenv
+
+from . import load_local_environment
 
 GIGACHAT_STOP_REASONS = {
     "blacklist": "Сработали тематические ограничения сервиса.",
@@ -74,7 +74,7 @@ class GigaChatProvider:
 
 
 def _load_credentials() -> str:
-    load_dotenv(Path.cwd() / ".env", override=False)
+    load_local_environment()
     credentials = os.getenv("GIGACHAT_CREDENTIALS")
     if not credentials:
         raise GigaChatError("Задай GIGACHAT_CREDENTIALS для доступа к GigaChat.")

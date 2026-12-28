@@ -1,8 +1,8 @@
 import base64
 from dataclasses import asdict
 
-from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Response
+from llm import load_local_environment
 from .errors import DocumentError
 from llm.volgatech import VolgatechError
 
@@ -11,7 +11,7 @@ from .dto import Message, MessageMode
 from .form_filling.models import DialogSession, DialogState
 
 
-load_dotenv(".env")
+load_local_environment()
 generator = DocumentGenerator()
 
 

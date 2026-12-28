@@ -15,7 +15,7 @@
 
 Compose собирает [Frontend](../Frontend/README.md) и передаёт образ `frontend` в [Dockerfile nginx](Dockerfile) через `additional_contexts`. Из него копируется только каталог `/dist`. У `frontend` задано `scale: 0`, поэтому отдельный контейнер для интерфейса не запускается.
 
-После изменений интерфейса или конфигурации nginx выполните из корня проекта при запущенном Backend следующие команды.
+После изменений интерфейса или конфигурации nginx выполните из каталога `src` при запущенном Backend следующие команды.
 
 ```powershell
 docker compose build nginx

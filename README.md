@@ -18,15 +18,18 @@ VolgaAsk помогает студентам Волгатеха найти от�
 
 ## Запуск
 
-Понадобятся Docker с поддержкой Linux-контейнеров, современный Docker Compose v2 с поддержкой `include` и `!reset`, доступ к реестрам образов, моделям и API Волгатеха. Команды приведены для PowerShell из корня репозитория.
+Понадобятся Docker с поддержкой Linux-контейнеров, современный Docker Compose v2 с поддержкой `include` и `!reset`, доступ к реестрам образов, моделям и API Волгатеха. Начните в корне репозитория. После перехода в `src` выполняйте все команды Docker Compose из этого каталога.
 
 ### 1. Настройте окружение
 
+При обновлении со старой версии перенесите корневой `.env` в `src/.env` до создания файла из образца. Каталог `storage` остаётся в корне репозитория.
+
 ```powershell
+Set-Location src
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Заполните обязательные поля [образца](.env.example) в локальном `.env`. Секреты храните вне Git.
+Заполните обязательные поля [образца](src/.env.example) в локальном `src/.env`. Секреты храните вне Git.
 
 | Переменные | Что указать |
 | --- | --- |
@@ -59,7 +62,7 @@ docker compose config --quiet
 docker compose up -d --build
 ```
 
-В обоих случаях чат использует API Волгатеха. [Настройка CPU](compose.cpu.yml) снимает требование GPU для Ollama. При первом запуске загрузка моделей может занять время.
+В обоих случаях чат использует API Волгатеха. [Настройка CPU](src/compose.cpu.yml) снимает требование GPU для Ollama. При первом запуске загрузка моделей может занять время.
 
 ### 3. Проверьте запуск
 
@@ -99,4 +102,4 @@ docker compose logs --tail 80 nginx backend kb-init model
 
 Общие библиотеки Python — [клиенты моделей](src/Core/Shared/LLM/README.md), [контракты шаблонов](src/Core/Shared/TemplateContracts/README.md) и [подключение к базе знаний](src/Core/Shared/KnowledgeDatabase/README.md). Для локальных тестов создайте отдельное окружение Python 3.11+ для каждого модуля и выполните команды из его README.
 
-Схемы C4 — [контекст](docs/c4/c4_context.png), [контейнеры](docs/c4/c4_container/c4_container.png), [чат](docs/c4/c4_container/c4_container_chat.png), [каталог](docs/c4/c4_container/c4_container_catalog.png), [распознавание](docs/c4/c4_container/c4_container_recognition.png). Текущий состав служб задаёт [Docker Compose](docker-compose.yml).
+Схемы C4 — [контекст](docs/c4/c4_context.png), [контейнеры](docs/c4/c4_container/c4_container.png), [чат](docs/c4/c4_container/c4_container_chat.png), [каталог](docs/c4/c4_container/c4_container_catalog.png), [распознавание](docs/c4/c4_container/c4_container_recognition.png). Текущий состав служб задаёт [Docker Compose](src/docker-compose.yml).

@@ -8,7 +8,7 @@
 
 ## Проверка работающего сервиса
 
-Выполните из корня проекта с настроенным `.env`.
+Выполните из каталога `src` с настроенным `src/.env`.
 
 ```powershell
 docker compose up -d --build --wait embeddings
@@ -24,6 +24,8 @@ $vectors[0].Count
 Внутри Compose клиенты используют `EMBEDDINGS_URL=http://embeddings:8000`.
 
 ## Тесты без загрузки модели
+
+Выполните из корня репозитория.
 
 ```powershell
 python -m pip install -e ./src/Core/Shared/LLM pytest httpx fastapi numpy
