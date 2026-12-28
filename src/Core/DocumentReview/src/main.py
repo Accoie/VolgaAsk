@@ -4,12 +4,10 @@ import os
 import signal
 import sys
 from contextlib import suppress
-from pathlib import Path
 
 from aio_pika import connect_robust
 
 from .consumer import ReviewCommandConsumer
-from .review_result_repository import ReviewResultRepository
 from .document_review_service import DocumentReviewService
 
 HEARTBEAT_SECONDS = 30
@@ -32,8 +30,8 @@ async def main() -> None:
         timeout=CONNECT_TIMEOUT_SECONDS, reconnect_interval=RECONNECT_INTERVAL_SECONDS, fail_fast=False,
     )
     async with connection:
-        result_repository = ReviewResultRepository(Path(os.environ["REVIEW_RESULTS_PATH"]))
-        await ReviewCommandConsumer(DocumentReviewService(), result_repository).run(connection)
+        consumer = ReviewCommandConsumer(DocumentReviewService())
+        await consumer.run(connection)
 
 
 if __name__ == "__main__":

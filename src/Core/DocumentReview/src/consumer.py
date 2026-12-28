@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import sqlite3
 from uuid import uuid5
 
 from aio_pika import DeliveryMode, Message
@@ -10,7 +9,6 @@ from pamqp.commands import Basic
 from pydantic import ValidationError
 
 from .document_review_service import DocumentReviewService
-from .review_result_repository import ReviewRequestMismatchError, ReviewResultRepository
 from .schemas import ReviewCommand, ReviewResult
 
 COMMAND_QUEUE = "document_review"
@@ -22,8 +20,7 @@ logger = logging.getLogger(__name__)
 
 
 class ReviewCommandConsumer:
-    def __init__(self, service: DocumentReviewService, result_repository: ReviewResultRepository) -> None:
-        self._result_repository = result_repository
+    def __init__(self, service: DocumentReviewService) -> None:
         self._review_service = service
 
     async def run(self, connection: AbstractRobustConnection) -> None:
@@ -51,17 +48,7 @@ class ReviewCommandConsumer:
             await message.reject(requeue=False)
             return
 
-        try:
-            result = await self._load_or_run_review(command)
-        except ReviewRequestMismatchError:
-            logger.warning("Несогласованная команда проверки %s", command.message_id)
-            await message.reject(requeue=False)
-            return
-        except sqlite3.Error:
-            logger.exception("Недоступен журнал проверок")
-            await asyncio.sleep(RETRY_DELAY_SECONDS)
-            await message.nack(requeue=True)
-            return
+        result = await self._run_review(command)
         if message.channel.is_closed:
             return
         try:
@@ -69,10 +56,6 @@ class ReviewCommandConsumer:
         except (AMQPError, ChannelInvalidStateError, OSError):
             confirmation = False
         if confirmation:
-            try:
-                await asyncio.to_thread(self._result_repository.mark_published, result)
-            except sqlite3.Error:
-                logger.exception("Не удалось отметить опубликованный результат")
             await message.ack()
             return
 
@@ -80,20 +63,15 @@ class ReviewCommandConsumer:
         await asyncio.sleep(RETRY_DELAY_SECONDS)
         await message.nack(requeue=True)
 
-    async def _load_or_run_review(self, command: ReviewCommand) -> ReviewResult:
-        saved = await asyncio.to_thread(self._result_repository.find_review_result, command)
-        if saved is not None:
-            return saved
+    async def _run_review(self, command: ReviewCommand) -> ReviewResult:
         status, report = await self._review_service.review_stored_document(
             command.chat_id, command.file_id, allow_external=command.allow_external,
         )
-        result = ReviewResult(
+        return ReviewResult(
             message_id=uuid5(command.message_id, RESULT_QUEUE), request_id=command.message_id,
             turn_id=command.turn_id, chat_id=command.chat_id, file_id=command.file_id,
             status=status, report=report,
         )
-        await asyncio.to_thread(self._result_repository.save_review_result, command, result)
-        return result
 
     @staticmethod
     async def _publish_review_result(exchange: AbstractExchange, result: ReviewResult) -> bool:
