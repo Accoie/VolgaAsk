@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from itertools import zip_longest
 
 from database.models import Chunk
 from database.search import KnowledgeSearchRepository
@@ -22,7 +23,6 @@ class DocumentFragmentRetriever:
     """Ищет чанки, релевантные вопросу"""
 
     CANDIDATES_MULTIPLIER: int = 4
-    LINKED_SEARCH_LIMIT: int = 20
 
     def __init__(
         self,
@@ -109,29 +109,33 @@ class DocumentFragmentRetriever:
         if query_vector is None:
             query_vector = self.embedder.embed_text(question)
 
-        seen_ids = {chunk.id for chunk in chunks}
-        ranked: dict[int, tuple[float, Chunk]] = {}
+        rankings = []
+        # В начале каждой выдачи могут повторяться фрагменты из основной пятёрки.
+        candidate_limit = limit + len(chunks)
         for document_id, amendment_ids in links.items():
-            question_matches = self.search_repository.find_nearest_chunks(query_vector, self.LINKED_SEARCH_LIMIT, amendment_ids)
-            for base in by_document.get(document_id, []):
-                base_matches = self.search_repository.find_nearest_chunks(base.embedding, self.LINKED_SEARCH_LIMIT, amendment_ids)
-                matches = question_matches + base_matches
-                candidates = {match.id: match for match in matches if match.id not in seen_ids}
-                self._rank_amendments(f"{question}\n{base.text}", list(candidates.values()), ranked)
+            vectors = [query_vector]
+            vectors.extend(base.embedding for base in by_document[document_id])
+            for vector in vectors:
+                matches = self.search_repository.find_nearest_chunks(vector, candidate_limit, amendment_ids)
+                rankings.append(matches)
 
-        best_matches = sorted(ranked.values(), key=lambda match: match[0], reverse=True)
-        return [chunk for _, chunk in best_matches[:limit]]
+        return self._merge_amendment_matches(rankings, {chunk.id for chunk in chunks}, limit)
 
-    def _rank_amendments(
-        self, query: str, candidates: list[Chunk], ranked: dict[int, tuple[float, Chunk]],
-    ) -> None:
-        if not candidates:
-            return
-        scores = self.reranker.predict([(query, chunk.text) for chunk in candidates])
-        for candidate, score in zip(candidates, scores):
-            previous = ranked.get(candidate.id)
-            if previous is None or score > previous[0]:
-                ranked[candidate.id] = (score, candidate)
+    @staticmethod
+    def _merge_amendment_matches(
+        rankings: list[list[Chunk]], seen_ids: set[int], limit: int,
+    ) -> list[Chunk]:
+        """Берёт по одному результату с каждой позиции, начиная с поиска по вопросу."""
+        selected = []
+        for same_rank in zip_longest(*rankings):
+            for chunk in same_rank:
+                if chunk is None or chunk.id in seen_ids:
+                    continue
+                seen_ids.add(chunk.id)
+                selected.append(chunk)
+                if len(selected) == limit:
+                    return selected
+        return selected
 
     def _rerank(self, candidates: list[Chunk], question: str) -> list[Chunk]:
         pairs = [(question, chunk.text) for chunk in candidates]
