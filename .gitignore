@@ -15,6 +15,10 @@ __pycache__/
 .idea/
 .vs/
 .vscode/
+!/.vscode/
+/.vscode/*
+!/.vscode/settings.json
+!/src/Core/RagService/.vscode/
 !/src/Core/DocumentGenerator/.vscode/
 /src/Core/DocumentGenerator/.vscode/*
 !/src/Core/DocumentGenerator/.vscode/settings.json

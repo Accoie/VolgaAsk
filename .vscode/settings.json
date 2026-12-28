@@ -1,0 +1,12 @@
+{
+  "python.terminal.useEnvFile": true,
+  "python.defaultInterpreterPath": "${workspaceFolder}/src/Core/RagService/.venv/Scripts/python.exe",
+  "python.analysis.extraPaths": [
+    "${workspaceFolder}/src/Core/RagService/src",
+    "${workspaceFolder}/src/Core/RagService/tests",
+    "${workspaceFolder}/src/Core/Shared/KnowledgeDatabase",
+    "${workspaceFolder}/src/Core/Shared/LLM/build/__editable__.volgaask_llm-0.1.0-py3-none-any",
+    "${workspaceFolder}/src/Core",
+    "${workspaceFolder}/src/Core/DocumentReview/src"
+  ]
+}
