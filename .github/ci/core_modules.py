@@ -31,7 +31,9 @@ MODULES = {
     "DocumentIndexer": Module(shared=("KnowledgeDatabase", "LLM", "Messaging"), cpu_torch=True),
     "DocumentRecognizer": Module(shared=("LLM", "TemplateContracts")),
     "DocumentReview": Module(shared=("LLM", "Messaging", "TemplateContracts")),
-    "Embeddings": Module(shared=("LLM",), test_packages=("fastapi", "numpy", "pytest")),
+    "Embeddings": Module(
+        shared=("LLM",), test_packages=("./Embeddings", "pytest"), cpu_torch=True,
+    ),
     "IntentRouter": Module(shared=("LLM",)),
     "RagService": Module(shared=("KnowledgeDatabase", "LLM"), extras="dev", cpu_torch=True),
     "TemplateManagement": Module(shared=("LLM", "TemplateContracts"), extras="api,test"),

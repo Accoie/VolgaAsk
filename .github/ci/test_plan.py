@@ -29,6 +29,11 @@ class CheckSelectionTests(TestCase):
         checks = select_checks(["src/Core/Shared/Settings/volgaask_settings.py"])
         self.assertEqual(set(checks["core"]), set(select_checks(None)["core"]))
 
+    def test_ruff_configuration_runs_core_checks(self):
+        checks = select_checks(["src/Core/ruff.toml"])
+        self.assertEqual(checks["core"], select_checks(None)["core"])
+        self.assertFalse(checks["backend"] or checks["frontend"])
+
     def test_shared_library_runs_its_tests_and_consumers(self):
         checks = select_checks(["src/Core/Shared/Messaging/rabbitmq.py"])
         modules = set(checks["core"])

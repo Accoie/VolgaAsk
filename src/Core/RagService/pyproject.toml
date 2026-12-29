@@ -25,6 +25,9 @@ dev = ["pytest>=8"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.pyright]
+extraPaths = ["src", "../Shared/KnowledgeDatabase", ".."]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "../Shared/KnowledgeDatabase"]

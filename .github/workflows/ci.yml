@@ -35,6 +35,19 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 .github/ci/plan.py >> "$GITHUB_OUTPUT"
 
+  lint-core:
+    name: Core / Ruff
+    needs: plan
+    if: needs.plan.outputs.core != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Lint Core
+        run: pipx run --spec ruff==0.17.8 ruff check src/Core --output-format github
+
   backend:
     name: Backend
     needs: plan
@@ -56,7 +69,9 @@ jobs:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('src/Backend/**/*.csproj', 'src/Backend/Directory.Build.props') }}
       - run: dotnet restore
-      - run: dotnet build -c Release --no-restore
+      - name: Build with Roslyn analyzers
+        run: dotnet build -c Release --no-restore -p:RunAnalyzers=true -p:RunAnalyzersDuringBuild=true -warnaserror
+      - run: dotnet format analyzers --verify-no-changes --no-restore --severity warn
       - run: dotnet test -c Release --no-build
 
   frontend:
@@ -78,6 +93,7 @@ jobs:
           cache: npm
           cache-dependency-path: src/Frontend/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -108,6 +124,8 @@ jobs:
             .github/ci/core*.py
       - name: Install dependencies
         run: python .github/ci/core.py install "$MODULE"
+      - name: Check types with Pyright
+        run: python .github/ci/core.py typecheck "$MODULE"
       - name: Run tests
         run: python .github/ci/core.py test "$MODULE"
 
@@ -127,7 +145,7 @@ jobs:
 
   result:
     name: CI result
-    needs: [plan, backend, frontend, core, docker]
+    needs: [plan, backend, frontend, lint-core, core, docker]
     if: always()
     runs-on: ubuntu-latest
     steps:
