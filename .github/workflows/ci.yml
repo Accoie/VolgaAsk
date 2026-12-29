@@ -36,26 +36,94 @@ jobs:
         run: python3 .github/ci/plan.py >> "$GITHUB_OUTPUT"
 
   backend:
+    name: Backend
     needs: plan
     if: needs.plan.outputs.backend == 'true'
-    uses: ./.github/workflows/backend.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src/Backend
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('src/Backend/**/*.csproj', 'src/Backend/Directory.Build.props') }}
+      - run: dotnet restore
+      - run: dotnet build -c Release --no-restore
+      - run: dotnet test -c Release --no-build
 
   frontend:
+    name: Frontend
     needs: plan
     if: needs.plan.outputs.frontend == 'true'
-    uses: ./.github/workflows/frontend.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: src/Frontend
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/Frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
 
   core:
+    name: Core / ${{ matrix.module }}
     needs: plan
     if: needs.plan.outputs.core != '[]'
-    uses: ./.github/workflows/core.yml
-    with:
-      modules: ${{ needs.plan.outputs.core }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.plan.outputs.core) }}
+    env:
+      MODULE: ${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            src/Core/${{ matrix.module }}/pyproject.toml
+            src/Core/Shared/*/pyproject.toml
+            .github/ci/core*.py
+      - name: Install dependencies
+        run: python .github/ci/core.py install "$MODULE"
+      - name: Run tests
+        run: python .github/ci/core.py test "$MODULE"
 
   docker:
+    name: Docker
     needs: plan
     if: needs.plan.outputs.docker == 'true'
-    uses: ./.github/workflows/docker.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validate Compose with test values
+        working-directory: src
+        run: docker compose --env-file ../.github/ci/compose.env config --quiet
 
   result:
     name: CI result
