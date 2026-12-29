@@ -14,10 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.modules) }}
-    defaults:
-      run:
-        working-directory: src/Core
+        module: ${{ fromJSON(inputs.modules) }}
+    env:
+      MODULE: ${{ matrix.module }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -29,32 +28,8 @@ jobs:
           cache-dependency-path: |
             src/Core/${{ matrix.module }}/pyproject.toml
             src/Core/Shared/*/pyproject.toml
-            .github/workflows/core.yml
-      - name: Install CPU dependencies
-        if: matrix.module == 'DocumentIndexer' || matrix.module == 'RagService'
-        run: python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-      - name: Install module and test dependencies
-        env:
-          MODULE: ${{ matrix.module }}
-          SHARED: ${{ join(matrix.shared, ' ') }}
-        run: |
-          packages=()
-          for library in $SHARED; do
-            packages+=("./Shared/$library")
-          done
-          case "$MODULE" in
-            DocumentActualizer) packages+=(requests beautifulsoup4 fastapi) ;;
-            Embeddings) packages+=(fastapi numpy pytest) ;;
-            DocumentGenerator|TemplateManagement) packages+=("./$MODULE[api,test]") ;;
-            RagService) packages+=("./$MODULE[dev]") ;;
-            *) packages+=("./$MODULE[test]") ;;
-          esac
-          python -m pip install "${packages[@]}"
+            .github/ci/core*.py
+      - name: Install dependencies
+        run: python .github/ci/core.py install "$MODULE"
       - name: Run tests
-        working-directory: src/Core/${{ matrix.module }}
-        run: |
-          if [[ -f pyproject.toml ]]; then
-            python -m pytest -q tests
-          else
-            PYTHONPATH=src python -m unittest discover -s tests -q
-          fi
+        run: python .github/ci/core.py test "$MODULE"

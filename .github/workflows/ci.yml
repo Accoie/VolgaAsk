@@ -33,8 +33,7 @@ jobs:
         env:
           FULL: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.base_ref == 'main' }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: python3 .github/ci/plan.py | tee -a "$GITHUB_OUTPUT"
-        shell: bash
+        run: python3 .github/ci/plan.py >> "$GITHUB_OUTPUT"
 
   backend:
     needs: plan

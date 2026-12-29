@@ -4,21 +4,7 @@ import os
 import subprocess
 from pathlib import PurePosixPath
 
-# Библиотеки без собственных тестов проверяются всеми их потребителями.
-DEPENDENCIES = {
-    "DocumentActualizer": ["KnowledgeDatabase"],
-    "DocumentGenerator": ["LLM", "TemplateContracts"],
-    "DocumentIndexer": ["KnowledgeDatabase", "LLM", "Messaging"],
-    "DocumentRecognizer": ["LLM", "TemplateContracts"],
-    "DocumentReview": ["LLM", "Messaging", "TemplateContracts"],
-    "Embeddings": ["LLM"],
-    "IntentRouter": ["LLM"],
-    "RagService": ["KnowledgeDatabase", "LLM"],
-    "TemplateManagement": ["LLM", "TemplateContracts"],
-    "Shared/LLM": [],
-    "Shared/Messaging": [],
-    "Shared/TemplateContracts": [],
-}
+from core_modules import MODULES
 
 
 def changed_paths(base: str) -> list[str] | None:
@@ -43,11 +29,11 @@ def select_checks(paths: list[str] | None) -> dict:
         "docker": full or any(is_docker_file(path) for path in files),
     }
     modules = []
-    for module, dependencies in DEPENDENCIES.items():
-        folders = [module] + [f"Shared/{name}" for name in dependencies]
+    for module, settings in MODULES.items():
+        folders = [module] + [f"Shared/{name}" for name in settings.shared]
         prefixes = tuple(f"src/Core/{folder}/" for folder in folders)
         if full or any(path.startswith(prefixes) for path in files):
-            modules.append({"module": module, "shared": dependencies})
+            modules.append(module)
     return {**checks, "core": modules}
 
 

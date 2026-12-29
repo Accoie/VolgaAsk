@@ -11,8 +11,4 @@ jobs:
           persist-credentials: false
       - name: Validate Compose with test values
         working-directory: src
-        run: |
-          sed -E 's/=$/=ci/' .env.example > .env
-          export WEB_PORT=8080 VOLGAASK_EXTERNAL_VOLUMES=false
-          export VOLGATECH_BASE_URL=https://model.invalid/api
-          docker compose config --quiet
+        run: docker compose --env-file ../.github/ci/compose.env config --quiet

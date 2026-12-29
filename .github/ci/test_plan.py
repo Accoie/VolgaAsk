@@ -1,9 +1,17 @@
+from pathlib import Path
 from unittest import TestCase
 
 from plan import select_checks
 
 
 class CheckSelectionTests(TestCase):
+    def test_compose_fixture_matches_environment_example(self):
+        def keys(path):
+            lines = Path(path).read_text(encoding="utf-8").splitlines()
+            return {line.partition("=")[0] for line in lines if "=" in line and not line.startswith("#")}
+
+        self.assertEqual(keys("src/.env.example"), keys(".github/ci/compose.env"))
+
     def test_workflow_changes_run_every_check(self):
         full = select_checks(None)
         self.assertTrue(all(full.values()))
@@ -19,13 +27,11 @@ class CheckSelectionTests(TestCase):
 
     def test_shared_library_runs_its_tests_and_consumers(self):
         checks = select_checks(["src/Core/Shared/Messaging/rabbitmq.py"])
-        modules = {job["module"] for job in checks["core"]}
+        modules = set(checks["core"])
         self.assertEqual(modules, {"Shared/Messaging", "DocumentIndexer", "DocumentReview"})
 
     def test_all_modules_with_tests_are_in_the_matrix(self):
-        from pathlib import Path
-
         root = Path("src/Core")
         expected = {path.parent.relative_to(root).as_posix()
                     for pattern in ("*/tests", "Shared/*/tests") for path in root.glob(pattern)}
-        self.assertEqual(expected, {job["module"] for job in select_checks(None)["core"]})
+        self.assertEqual(expected, set(select_checks(None)["core"]))
