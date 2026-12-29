@@ -18,7 +18,7 @@ VolgaAsk помогает студентам Волгатеха найти от�
 
 ## Запуск
 
-Понадобятся Docker с поддержкой Linux-контейнеров, современный Docker Compose v2 с поддержкой `include` и `!reset`, доступ к реестрам образов, моделям и API Волгатеха. Начните в корне репозитория. После перехода в `src` выполняйте все команды Docker Compose из этого каталога.
+Понадобятся Docker с поддержкой Linux-контейнеров, современный Docker Compose v2 с поддержкой `include`, доступ к реестрам образов, моделям и API Волгатеха. Начните в корне репозитория. После перехода в `src` выполняйте все команды Docker Compose из этого каталога.
 
 ### 1. Настройте окружение
 
@@ -41,37 +41,27 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 | `VOLGATECH_MODEL` | Доступная модель для чата, маршрутизации и заполнения документов |
 | `VOLGATECH_ANONYMIZATION_MODEL` | Необязательно. Модель обезличивания перед внешней проверкой. По умолчанию используется `VOLGATECH_MODEL` |
 | `VOLGATECH_DOCUMENT_MODEL`, `VOLGATECH_RECOGNITION_MODEL` | Модели для оценки читаемости PDF и извлечения полей заявлений соответственно |
-| `OLLAMA_MODEL` | Имя модели, которую загрузит служба `model` для Ollama |
 | `VOLGAASK_VOLUME_PREFIX`, `VOLGAASK_EXTERNAL_VOLUMES` | Для новой установки, например, `volgaask` и `false`. Значение `true` предполагает заранее созданные внешние тома |
 
 Перед обновлением сделайте резервную копию обеих БД и каталога `storage`. Сохраните имена томов и пароли БД.
 
-### 2. Выберите способ запуска
-
-**Без NVIDIA** используйте дополнительный файл конфигурации.
-
-```powershell
-docker compose -f docker-compose.yml -f compose.cpu.yml config --quiet
-docker compose -f docker-compose.yml -f compose.cpu.yml up -d --build
-```
-
-**С NVIDIA**, если Docker имеет доступ к видеокарте, достаточно основной конфигурации.
+### 2. Запустите сервисы
 
 ```powershell
 docker compose config --quiet
 docker compose up -d --build
 ```
 
-В обоих случаях чат использует API Волгатеха. [Настройка CPU](src/compose.cpu.yml) снимает требование GPU для Ollama. При первом запуске загрузка моделей может занять время.
+Чат использует API Волгатеха. При первом запуске загрузка моделей может занять время.
 
 ### 3. Проверьте запуск
 
 ```powershell
 docker compose ps -a
-docker compose logs --tail 80 nginx backend kb-init model
+docker compose logs --tail 80 nginx backend kb-init
 ```
 
-Для одноразовых задач `kb-init` и `model` статус `Exited (0)` означает успех. Откройте [интерфейс](http://127.0.0.1:8080/) на порту `WEB_PORT`. После входа описание API доступно по пути `/swagger`.
+Для одноразовой задачи `kb-init` статус `Exited (0)` означает успех. Откройте [интерфейс](http://127.0.0.1:8080/) на порту `WEB_PORT`. После входа описание API доступно по пути `/swagger`.
 
 Для остановки с сохранением данных выполните `docker compose stop`.
 

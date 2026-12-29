@@ -8,7 +8,6 @@
 | --- | --- |
 | [volgatech.py](src/volgatech.py) | Запросы к API Волгатеха и чтение потока ответа |
 | [gigachat.py](src/gigachat.py) | Авторизация и запросы для [проверки документов](../../DocumentReview/README.md) |
-| [ollama.py](src/ollama.py) | Обращение к модели Ollama |
 | [embeddings.py](src/embeddings.py) | Векторизация запросов и документов, проверка размерности результата |
 | [conversation.py](src/conversation.py) | Представление диалога |
 
