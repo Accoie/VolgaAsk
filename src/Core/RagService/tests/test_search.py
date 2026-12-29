@@ -1,7 +1,6 @@
 from unittest.mock import Mock, patch
 
 import pytest
-
 from database.models import Chunk
 from database.search import Source
 from processing.retriever import DocumentFragmentRetriever
@@ -9,9 +8,9 @@ from processing.retriever import DocumentFragmentRetriever
 
 @pytest.fixture
 def retriever():
-    with patch("processing.retriever.load_cross_encoder"), patch("processing.retriever.Embedder"):
+    with patch("processing.retriever.load_cross_encoder"), patch("processing.retriever.Embedder") as embedder:
         search = DocumentFragmentRetriever(Mock(), "test")
-    search.embedder.embed_text.return_value = [0.2]
+    embedder.return_value.embed_text.return_value = [0.2]
     return search
 
 
@@ -21,7 +20,9 @@ def test_search_embeds_question_once_for_main_and_related_documents(retriever):
     amendment = Chunk(id=2, document_id="amendment", text="Поправка")
     search_repository.find_nearest_chunks.side_effect = [[statute], [amendment], []]
     search_repository.find_amendment_ids.return_value = {"statute": ["amendment"]}
-    search_repository.get_document_sources.return_value = {key: Source(key, "v1", key) for key in ("statute", "amendment")}
+    search_repository.get_document_sources.return_value = {
+        key: Source(key, "v1", key) for key in ("statute", "amendment")
+    }
     search_repository.find_recent_excerpts.return_value = []
     retriever.reranker.predict.return_value = [1.0]
 
@@ -63,9 +64,22 @@ def test_context_excludes_deleted_documents_in_both_ranked_and_recent_results(re
     search_repository = retriever.search_repository
     obsolete = Chunk(id=1, document_id="removed", text="Устаревший текст")
     current = Chunk(id=2, document_id="current", text="Актуальный текст")
-    search_repository.find_recent_excerpts.return_value = [Chunk(id=3, document_id="removed", text="Устаревшая выдержка")]
+    search_repository.find_recent_excerpts.return_value = [
+        Chunk(id=3, document_id="removed", text="Устаревшая выдержка")
+    ]
     search_repository.get_document_sources.return_value = {"current": Source("Положение", "v2", "Положение")}
 
     contexts = retriever.format_contexts([obsolete, current], question="Условия", excerpt_limit=1)
 
     assert contexts == ["Положение\nАктуальный текст"]
+
+
+def test_reranking_rejects_incomplete_scores(retriever):
+    retriever.search_repository.find_nearest_chunks.return_value = [
+        Chunk(id=1, text="Первый"),
+        Chunk(id=2, text="Второй"),
+    ]
+    retriever.reranker.predict.return_value = [0.8]
+
+    with pytest.raises(ValueError):
+        retriever.search("Вопрос")

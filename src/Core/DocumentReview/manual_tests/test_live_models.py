@@ -2,11 +2,10 @@ import os
 from io import BytesIO
 
 import pytest
-from docx import Document
-
 from document_review import DocumentReviewService
-from document_review.environment import load_review_environment
 from document_review.docx_input.text_extraction import extract_text
+from document_review.environment import load_review_environment
+from docx import Document
 
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_DOCUMENT_REVIEW_LIVE") != "1",

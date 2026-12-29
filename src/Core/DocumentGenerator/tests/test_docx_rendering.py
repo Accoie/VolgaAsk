@@ -5,7 +5,6 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 import pytest
-
 from document_generator.document_rendering.docx_renderer import DocxRenderer
 from template_contracts.template_models import DocumentTemplate
 

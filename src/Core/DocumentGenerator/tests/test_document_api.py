@@ -1,14 +1,14 @@
 import base64
+from dataclasses import dataclass
 from io import BytesIO
 from unittest.mock import Mock
 
 import pytest
+from document_generator import DocumentGenerator
 from docx import Document
 from fastapi.testclient import TestClient
-
-from document_generator import DocumentGenerator
 from template_contracts.catalog import TemplateCandidate, TemplateUnavailableError
-from template_contracts.template_models import DocumentTemplate, TemplateField, FieldType
+from template_contracts.template_models import DocumentTemplate, FieldConstraints, FieldType, TemplateField
 
 
 @pytest.fixture
@@ -54,8 +54,11 @@ def rendered_values(result):
 
 
 def test_profile_asks_only_for_missing_choice_then_renders_selected_revision(client, catalog, request_json):
-    publish(catalog, TemplateField(key="student", type=FieldType.STRING, profile_key="full_name"),
-            TemplateField(key="form", type=FieldType.CHOICE, options=["очная", "заочная"]))
+    publish(
+        catalog,
+        TemplateField(key="student", type=FieldType.STRING, profile_key="full_name"),
+        TemplateField(key="form", type=FieldType.CHOICE, options=["очная", "заочная"]),
+    )
 
     first = send(client, "Справка", mode="start")
     assert first["requestedKeys"] == ["full_name"]
@@ -86,8 +89,11 @@ def test_completed_profile_creates_file_without_confirmation(client, catalog, re
 
 
 def test_certificate_uses_birth_year_and_study_start_without_requesting_full_birth_date(client, catalog, request_json):
-    publish(catalog, TemplateField(key="year", type=FieldType.INTEGER, profile_key="birth_year"),
-            TemplateField(key="start", type=FieldType.DATE, profile_key="study_start_date"))
+    publish(
+        catalog,
+        TemplateField(key="year", type=FieldType.INTEGER, profile_key="birth_year"),
+        TemplateField(key="start", type=FieldType.DATE, profile_key="study_start_date"),
+    )
     first = send(client, "Справка", mode="start")
     assert first["requestedKeys"] == ["birth_year", "study_start_date"]
 
@@ -146,34 +152,50 @@ def test_revision_recreates_docx_only_for_an_actual_change(client, catalog, requ
     assert rendered_values(original) == ["очная"]
 
 
-def test_integer_is_taken_from_user_without_model(client, catalog, request_json):
+@pytest.fixture
+def count_session(client, catalog):
     publish(catalog, TemplateField(key="count", type=FieldType.INTEGER))
-    form = send(client, "Справка", mode="start")
+    return send(client, "Справка", mode="start")["session"]
 
-    result = send(client, "2", session=form["session"])
+
+def test_integer_is_taken_from_user_without_model(client, count_session, request_json):
+    result = send(client, "2", session=count_session)
 
     assert rendered_values(result) == ["2"]
     request_json.assert_not_called()
 
 
-@pytest.mark.parametrize(("text", "quote", "number"), [
-    ("Нужно 2 копии", "2", 8),
-    ("Нужно две копии", "две копии", 8),
-    ("Нужно 12 копий", "2", 2),
-    ("Нужно 2.5", "2", 2),
-    ("Нужно 2 или 3 копии", "2", 2),
-    ("Нужно две копии", "копии", 2),
-    ("Нужно двадцать две копии", "две", 2),
-])
-def test_unverified_number_cannot_reach_docx(client, catalog, request_json, text, quote, number):
-    publish(catalog, TemplateField(key="count", type=FieldType.INTEGER))
-    form = send(client, "Справка", mode="start")
+@dataclass(frozen=True)
+class NumberExtraction:
+    text: str
+    quote: str
+    number: int
+
+
+@pytest.mark.parametrize(
+    "extraction",
+    [
+        NumberExtraction("Нужно 2 копии", "2", 8),
+        NumberExtraction("Нужно две копии", "две копии", 8),
+        NumberExtraction("Нужно 12 копий", "2", 2),
+        NumberExtraction("Нужно 2.5", "2", 2),
+        NumberExtraction("Нужно 2 или 3 копии", "2", 2),
+        NumberExtraction("Нужно две копии", "копии", 2),
+        NumberExtraction("Нужно двадцать две копии", "две", 2),
+    ],
+)
+def test_unverified_number_cannot_reach_docx(client, count_session, request_json, extraction: NumberExtraction):
     request_json.return_value = dict(
-        action="update", updates={"count": number}, evidence={"count": quote},
-        replacements=[], restore_fields=[], reply="", reply_state="GENERATED",
+        action="update",
+        updates={"count": extraction.number},
+        evidence={"count": extraction.quote},
+        replacements=[],
+        restore_fields=[],
+        reply="",
+        reply_state="GENERATED",
     )
 
-    result = send(client, text, session=form["session"])
+    result = send(client, extraction.text, session=count_session)
 
     assert result["file"] is None
     assert result["session"]["values"] == {}
@@ -185,7 +207,9 @@ def test_identical_titles_use_exact_selected_revision(client, catalog, request_j
     second = first.model_copy(update={"id": "second", "description": "Для фонда"})
     catalog.search.return_value.append(second)
     request_json.return_value = dict(
-        template_id=None, candidates=["form__v2", "second__v2"], reply="Выберите справку",
+        template_id=None,
+        candidates=["form__v2", "second__v2"],
+        reply="Выберите справку",
     )
     offered = send(client, "Какие справки есть?", mode="start")
     catalog.get_template_metadata.return_value = DocumentTemplate(
@@ -198,8 +222,10 @@ def test_identical_titles_use_exact_selected_revision(client, catalog, request_j
     assert result["session"]["candidates"] == []
     catalog.get_template_metadata.assert_called_once_with("second__v2")
     request_json.assert_called_once()
-    stale = client.post("/message", json=dict(question="Справка", mode="select",
-                                              session=offered["session"], selectedTemplateId="second__v3"))
+    stale = client.post(
+        "/message",
+        json=dict(question="Справка", mode="select", session=offered["session"], selectedTemplateId="second__v3"),
+    )
     assert stale.status_code == 409
 
 
@@ -208,8 +234,13 @@ def test_generator_checks_normalized_date_before_rendering(client, catalog, requ
     publish(catalog, TemplateField(key="date", type=FieldType.DATE))
     pending = send(client, "Справка", mode="start")
     request_json.return_value = dict(
-        action="update", updates={"date": value}, evidence={"date": "01.03.2027"},
-        replacements=[], restore_fields=[], reply="", reply_state="GENERATED",
+        action="update",
+        updates={"date": value},
+        evidence={"date": "01.03.2027"},
+        replacements=[],
+        restore_fields=[],
+        reply="",
+        reply_state="GENERATED",
     )
 
     result = send(client, "Укажите 01.03.2027", session=pending["session"])
@@ -235,11 +266,22 @@ def test_prepare_only_does_not_render_a_template_without_profile_keys(client, ca
 
 
 def test_failed_revision_keeps_both_original_values_and_the_generated_file(client, catalog, request_json):
-    publish(catalog, TemplateField(key="person", type=FieldType.STRING, default="Петров"),
-            TemplateField(key="code", type=FieldType.STRING, default="123", constraints={"pattern": "[0-9]{3}"}))
+    publish(
+        catalog,
+        TemplateField(key="person", type=FieldType.STRING, default="Петров"),
+        TemplateField(
+            key="code", type=FieldType.STRING, default="123", constraints=FieldConstraints(pattern="[0-9]{3}")
+        ),
+    )
     original = send(client, "Справка", mode="start")
-    request_json.return_value = dict(action="update", updates={"person": "Иванов", "code": "5"},
-                                     replacements=[], restore_fields=[], reply="", reply_state="GENERATED")
+    request_json.return_value = dict(
+        action="update",
+        updates={"person": "Иванов", "code": "5"},
+        replacements=[],
+        restore_fields=[],
+        reply="",
+        reply_state="GENERATED",
+    )
 
     result = send(client, "Фамилия Иванов, код 5", mode="revise", session=original["session"])
 

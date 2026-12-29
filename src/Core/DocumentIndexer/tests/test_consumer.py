@@ -5,24 +5,30 @@ from unittest.mock import AsyncMock, Mock, call
 from uuid import uuid4
 
 import pytest
-
-from pamqp.commands import Basic
-
-from consumer import FAILED_QUEUE, MAX_ATTEMPTS, QUEUE, IndexingCommandConsumer, IndexingCommand
-from pipeline import DocumentError, DocumentProcessingError
+from consumer import FAILED_QUEUE, MAX_ATTEMPTS, QUEUE, IndexingCommand, IndexingCommandConsumer
 from indexer import DocumentIndexer
+from pamqp.commands import Basic
+from pipeline import DocumentError, DocumentProcessingError
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("invalid", [
-    {"message_type": "unknown"}, {"message_id": "bad"}, {"document_id": "bad"},
-    {"file_path": "../outside.pdf"}, {"file_path": ""},
-])
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"message_type": "unknown"},
+        {"message_id": "bad"},
+        {"document_id": "bad"},
+        {"file_path": "../outside.pdf"},
+        {"file_path": ""},
+    ],
+)
 async def test_invalid_command_is_quarantined_without_indexing(invalid):
     document_id = uuid4()
     command = {
-        "message_type": "index_document", "message_id": str(uuid4()),
-        "document_id": str(document_id), "file_path": f"raw/{document_id}.pdf",
+        "message_type": "index_document",
+        "message_id": str(uuid4()),
+        "document_id": str(document_id),
+        "file_path": f"raw/{document_id}.pdf",
     }
     message = Mock(body=json.dumps(command | invalid).encode(), reject=AsyncMock(), ack=AsyncMock(), nack=AsyncMock())
     exchange = Mock(publish=AsyncMock(return_value=Basic.Ack()))
@@ -45,7 +51,10 @@ async def test_consumer_routes_valid_command_and_acks_delivery(message_type):
     document_id = uuid4()
     file_path = f"raw/{document_id}.pdf"
     command = IndexingCommand(
-        message_id=uuid4(), message_type=message_type, document_id=document_id, file_path=file_path,
+        message_id=uuid4(),
+        message_type=message_type,
+        document_id=document_id,
+        file_path=file_path,
     )
     exchange = Mock(publish=AsyncMock(return_value=Basic.Ack()))
     indexer = Mock(spec=DocumentIndexer)
@@ -66,8 +75,11 @@ async def test_consumer_routes_valid_command_and_acks_delivery(message_type):
 def indexing_delivery(attempt=1):
     document_id = uuid4()
     command = IndexingCommand(
-        message_id=uuid4(), message_type="index_document", document_id=document_id,
-        file_path=f"raw/{document_id}.pdf", attempt=attempt,
+        message_id=uuid4(),
+        message_type="index_document",
+        document_id=document_id,
+        file_path=f"raw/{document_id}.pdf",
+        attempt=attempt,
     )
     message = Mock(body=command.model_dump_json().encode(), ack=AsyncMock(), nack=AsyncMock())
     message.channel.is_closed = False
@@ -93,10 +105,13 @@ async def test_temporary_outage_retries_with_same_identity_and_increased_attempt
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("attempt", "error", "code"), [
-    (1, ValueError("Invalid index"), DocumentError.INDEX_FAILED),
-    (MAX_ATTEMPTS, DocumentProcessingError(DocumentError.CHECKER_TIMEOUT), DocumentError.CHECKER_TIMEOUT),
-])
+@pytest.mark.parametrize(
+    ("attempt", "error", "code"),
+    [
+        (1, ValueError("Invalid index"), DocumentError.INDEX_FAILED),
+        (MAX_ATTEMPTS, DocumentProcessingError(DocumentError.CHECKER_TIMEOUT), DocumentError.CHECKER_TIMEOUT),
+    ],
+)
 async def test_permanent_or_exhausted_failure_is_quarantined_and_recorded(attempt, error, code):
     command, message = indexing_delivery(attempt)
     exchange = Mock(publish=AsyncMock(return_value=Basic.Ack()))

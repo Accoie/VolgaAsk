@@ -2,12 +2,11 @@ import os
 from uuid import uuid4
 
 import pytest
+from database.schema import initialize_schema
+from indexer import DocumentIndexer
 from knowledge_database import create_db_engine
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-
-from database.schema import initialize_schema
-from indexer import DocumentIndexer
 
 
 @pytest.fixture

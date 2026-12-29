@@ -6,7 +6,6 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import requests
-
 from portal_storage import PortalVersionChangedError, import_pdf, preview_pdf
 
 URL = "https://www.volgatech.net/document.pdf"

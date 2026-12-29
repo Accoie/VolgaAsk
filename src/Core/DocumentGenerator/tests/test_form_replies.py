@@ -2,8 +2,7 @@ import json
 
 import pytest
 from document_generator.form_filling.form_replies import FormReplyWriter, build_summary_reply, get_state_reply
-from document_generator.form_filling.models import DialogDecision
-from document_generator.form_filling.models import DialogState
+from document_generator.form_filling.models import DialogDecision, DialogState
 from form_decisions import decision
 
 
@@ -44,12 +43,15 @@ def test_summary_preserves_quotes_and_escapes_markdown_in_saved_values(template,
     assert r"**ФИО**: O'Connor 'отдел' «Кадры» \[1\] \<код\> \_текст\_" in reply
 
 
-@pytest.mark.parametrize(("reply", "expected"), [
-    ("{{fields}}\n\nФайл готов.", "Файл готов."),
-    ("{{fields}} Файл готов.", "Файл готов."),
-    ("`{{fields}}`\n\nФайл готов.", "Файл готов."),
-    ("{{fields}}", ""),
-])
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ("{{fields}}\n\nФайл готов.", "Файл готов."),
+        ("{{fields}} Файл готов.", "Файл готов."),
+        ("`{{fields}}`\n\nФайл готов.", "Файл готов."),
+        ("{{fields}}", ""),
+    ],
+)
 def test_generated_reply_excludes_summary_marker(reply, expected):
     decision_data = decision("generate", reply=reply, reply_state="GENERATED")
     result = get_state_reply(DialogDecision.model_validate(decision_data), DialogState.GENERATED)

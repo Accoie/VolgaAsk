@@ -1,12 +1,12 @@
 """Подключение только к выделенной базе эксперимента."""
+
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+from knowledge_database import create_db_engine
 from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
-
-from knowledge_database import create_db_engine
 
 
 @contextmanager

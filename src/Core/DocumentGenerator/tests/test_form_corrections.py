@@ -1,11 +1,12 @@
+from dataclasses import dataclass
+
 import pytest
-from llm.volgatech import VolgatechError
+from document_generator.errors import DocumentError, ProviderError
 from document_generator.form_filling import messages
 from document_generator.form_filling.action_handlers import FieldRestoreHandler, FieldUpdateHandler, cancel_document
-from document_generator.form_filling.models import DialogDecision
-from document_generator.form_filling.models import DialogSession, DialogState
-from document_generator.errors import DocumentError, ProviderError
+from document_generator.form_filling.models import DialogDecision, DialogSession, DialogState
 from form_decisions import decision
+from llm.volgatech import VolgatechError
 
 
 @pytest.mark.parametrize("state", [DialogState.GENERATED, DialogState.CANCELLED])
@@ -23,14 +24,19 @@ def test_completed_dialog_ignores_regular_message(generator, request_json, state
     request_json.assert_not_called()
 
 
-def test_manual_retry_renders_the_latest_corrections(generator, renderer, template_catalog_client, request_json, session):
+def test_manual_retry_renders_the_latest_corrections(
+    generator, renderer, template_catalog_client, request_json, session
+):
     # Arrange
     request_json.side_effect = [
         decision("update", updates={"person": "Тестов Иван"}),
-        decision("update", updates={"code": "012"},
-                 reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
-        decision("update", updates={"person": "Тестов Пётр"},
-                 reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
+        decision("update", updates={"code": "012"}, reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
+        decision(
+            "update",
+            updates={"person": "Тестов Пётр"},
+            reply="{{fields}}",
+            reply_state="AWAITING_GENERATION_CONFIRMATION",
+        ),
     ]
     # Act
     generator.process_message(session, "Тестов Иван")
@@ -43,15 +49,23 @@ def test_manual_retry_renders_the_latest_corrections(generator, renderer, templa
     generator.process_message(session, "Всё правильно, создавай", confirm=True)
     # Assert
     assert session.state == DialogState.GENERATED
-    renderer.render.assert_called_once_with(template_catalog_client.get_template.return_value, {"person": "Тестов Пётр", "code": "012"})
+    renderer.render.assert_called_once_with(
+        template_catalog_client.get_template.return_value, {"person": "Тестов Пётр", "code": "012"}
+    )
     assert request_json.call_count == 3
 
 
 def test_partial_revision_and_restore(generator, renderer, request_json, aid_session):
     request_json.side_effect = [
-        decision("update", replacements=[{"key": "reason", "old": "лечения", "new": "проживания"}],
-                 reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
-        decision("restore", restore_fields=["reason"], reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"),
+        decision(
+            "update",
+            replacements=[{"key": "reason", "old": "лечения", "new": "проживания"}],
+            reply="{{fields}}",
+            reply_state="AWAITING_GENERATION_CONFIRMATION",
+        ),
+        decision(
+            "restore", restore_fields=["reason"], reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION"
+        ),
     ]
 
     generator.process_message(aid_session, "В причине обращения замени «лечения» на «проживания»", revise=True)
@@ -83,9 +97,7 @@ def test_generate_action_without_revision_does_not_duplicate_file(generator, ren
     request_json.assert_called_once()
 
 
-def test_generation_confirmation_with_missing_field_returns_to_collection(
-    generator, renderer, request_json, session
-):
+def test_generation_confirmation_with_missing_field_returns_to_collection(generator, renderer, request_json, session):
     # Arrange
     session.state = DialogState.AWAITING_GENERATION_CONFIRMATION
     session.values = {"person": "Тестов Иван"}
@@ -102,46 +114,71 @@ def test_generation_confirmation_with_missing_field_returns_to_collection(
     request_json.assert_called_once()
 
 
-@pytest.mark.parametrize(("response", "message", "notice"), [
-    (decision("reply", reply="Код состоит из трёх цифр."), "Что за код?", "трёх цифр"),
-    (decision("update", updates={"code": "абв"}), "абв", "формату"),
-    (decision("generate"), "Создавай", "`ФИО`"),
-])
-def test_unfinished_form_waits_for_data(generator, renderer, request_json, session, response, message, notice):
+@dataclass(frozen=True)
+class IncompleteFormScenario:
+    response: dict[str, object]
+    message: str
+    notice: str
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        IncompleteFormScenario(decision("reply", reply="Код состоит из трёх цифр."), "Что за код?", "трёх цифр"),
+        IncompleteFormScenario(decision("update", updates={"code": "абв"}), "абв", "формату"),
+        IncompleteFormScenario(decision("generate"), "Создавай", "`ФИО`"),
+    ],
+)
+def test_unfinished_form_waits_for_data(generator, renderer, request_json, session, scenario: IncompleteFormScenario):
     # Arrange
-    request_json.return_value = response
+    request_json.return_value = scenario.response
     # Act
-    generator.process_message(session, message)
+    generator.process_message(session, scenario.message)
     # Assert
     assert session.state == DialogState.COLLECTING_DATA and session.values == {}
-    assert notice in session.message
+    assert scenario.notice in session.message
     renderer.render.assert_not_called()
 
 
-@pytest.mark.parametrize(("response", "expected_message"), [
-    ({"action": "unexpected"}, "Не удалось разобрать ответ модели. Пожалуйста, повторите сообщение."),
-    (decision("update", updates={"unknown": "012", "code": "012"}), messages.UNVERIFIED_UPDATE),
-    (decision("update", updates={"person": "Выдумано", "code": "012"}), messages.UNVERIFIED_UPDATE),
-    (decision("generate", updates={"code": "012"}), "Не удалось разобрать ответ модели. Пожалуйста, повторите сообщение."),
-    (decision("update", replacements=[{"key": "person", "old": "Иван", "new": "012"}]),
-     "Не удалось однозначно определить заменяемую часть поля."),
-    (VolgatechError("Модель недоступна"), "Модель недоступна"),
-])
-def test_failed_revision_preserves_generated_form(generator, renderer, request_json, session, response, expected_message):
+@dataclass(frozen=True)
+class RevisionFailure:
+    response: dict[str, object] | VolgatechError
+    expected_message: str
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        RevisionFailure(
+            {"action": "unexpected"}, "Не удалось разобрать ответ модели. Пожалуйста, повторите сообщение."
+        ),
+        RevisionFailure(decision("update", updates={"unknown": "012", "code": "012"}), messages.UNVERIFIED_UPDATE),
+        RevisionFailure(decision("update", updates={"person": "Выдумано", "code": "012"}), messages.UNVERIFIED_UPDATE),
+        RevisionFailure(
+            decision("generate", updates={"code": "012"}),
+            "Не удалось разобрать ответ модели. Пожалуйста, повторите сообщение.",
+        ),
+        RevisionFailure(
+            decision("update", replacements=[{"key": "person", "old": "Иван", "new": "012"}]),
+            "Не удалось однозначно определить заменяемую часть поля.",
+        ),
+        RevisionFailure(VolgatechError("Модель недоступна"), "Модель недоступна"),
+    ],
+)
+def test_failed_revision_preserves_generated_form(generator, renderer, request_json, session, failure: RevisionFailure):
     # Arrange
     session.state = DialogState.GENERATED
     session.values = {"person": "Иван Иван", "code": "123"}
-    provider = request_json
-    if isinstance(response, Exception):
-        provider.side_effect = response
+    if isinstance(failure.response, Exception):
+        request_json.side_effect = failure.response
     else:
-        provider.return_value = response
+        request_json.return_value = failure.response
     # Act
     document = generator.process_message(session, "Замени на 012", revise=True)
 
     # Assert
     assert document is None
-    assert session.message == expected_message
+    assert session.message == failure.expected_message
     assert session.values == {"person": "Иван Иван", "code": "123"}
     assert session.state == DialogState.GENERATED and not session.changes
     renderer.render.assert_not_called()
@@ -229,7 +266,7 @@ def test_restore_rejects_unknown_key_before_changing_values(template, session):
     session.changes = [{"code": "123"}]
 
     # Act & Assert
-    with pytest.raises(ProviderError, match="Модель предложила восстановить неизвестное поле."):
+    with pytest.raises(ProviderError, match=r"Модель предложила восстановить неизвестное поле\."):
         FieldRestoreHandler.restore_fields(session, template, ["code", "unknown"])
     assert session.values == {"code": "012"}
     assert session.changes == [{"code": "123"}]
@@ -255,10 +292,12 @@ def test_cancel_action_clears_draft_and_history(session):
     assert session.recent_messages == session.changes == []
 
 
-def test_aid_revision_changes_only_reason(generator, renderer, template_catalog_client, request_json, aid_template, aid_session):
+def test_aid_revision_changes_only_reason(generator, renderer, request_json, aid_template, aid_session):
     request_json.return_value = decision(
-        "update", updates={"reason": "покупка лекарств"},
-        reply="{{fields}}", reply_state="AWAITING_GENERATION_CONFIRMATION",
+        "update",
+        updates={"reason": "покупка лекарств"},
+        reply="{{fields}}",
+        reply_state="AWAITING_GENERATION_CONFIRMATION",
     )
 
     generator.process_message(aid_session, "Смени причину обращения на «покупка лекарств»", revise=True)
@@ -287,3 +326,12 @@ def test_unchanged_revision_never_exposes_summary_or_reopens_generation(
     assert aid_session.message == "Изменения не внесены."
     assert "Иван" not in feedback.call_args.args[1]
     renderer.render.assert_not_called()
+
+
+def test_missing_template_blocks_render_before_catalog_request(generator, template_catalog_client):
+    session = DialogSession(state=DialogState.AWAITING_GENERATION_CONFIRMATION)
+    session.ready_to_render = True
+
+    assert generator.render_completed_form(session) is None
+    assert session.message
+    template_catalog_client.get_template.assert_not_called()

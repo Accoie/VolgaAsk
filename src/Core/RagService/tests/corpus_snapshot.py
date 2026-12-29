@@ -1,4 +1,5 @@
 """Файлы тестового корпуса, общие для DocumentIndexer и RagService."""
+
 import gzip
 import hashlib
 import json

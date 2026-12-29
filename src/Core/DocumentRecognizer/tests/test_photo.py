@@ -1,11 +1,14 @@
+from dataclasses import replace
 from io import BytesIO
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
-from PIL import Image
-
 from document_recognizer.ocr import cyrillic_engine, photo
+from document_recognizer.ocr.line_recognition import extract_text_blocks
+from PIL import Image
+from rapidocr.ch_ppocr_rec.typings import TextRecOutput
+from rapidocr.utils.output import RapidOCROutput
 
 
 @pytest.mark.parametrize("file_format", ["JPEG", "PNG"])
@@ -42,7 +45,8 @@ def test_checks_pixel_limit_before_ocr(monkeypatch):
 def test_rechecks_only_uncertain_lines_in_opposite_orientation(monkeypatch):
     # Arrange
     clear, uncertain = np.zeros((2, 3)), np.arange(6).reshape(2, 3)
-    first = Mock(txts=("Заявление", "неразборчиво"), scores=(0.98, 0.72))
+    first = TextRecOutput(scores=[0.98, 0.72])
+    first = replace(first, txts=("Заявление", "неразборчиво"))
     retry = Mock(txts=("Прошу выдать справку",), scores=(0.99,))
     read = Mock(side_effect=[first, retry])
     monkeypatch.setattr(cyrillic_engine.RapidOCR, "recognize_txt", read)
@@ -51,18 +55,19 @@ def test_rechecks_only_uncertain_lines_in_opposite_orientation(monkeypatch):
     result = cyrillic_engine.DocumentOCR().recognize_txt([clear, uncertain])
 
     # Assert
-    retried_lines, = read.call_args.args
+    (retried_lines,) = read.call_args.args
     assert len(retried_lines) == 1
     np.testing.assert_array_equal(retried_lines[0], np.rot90(uncertain, 2))
     assert result.txts == ("Заявление", "Прошу выдать справку")
     assert result.scores == [0.98, 0.99]
+    assert first.scores == [0.98, 0.72]
 
 
 @pytest.mark.parametrize("original_score, alternate_score", [(0.70, 0.82), (0.89, 0.91)])
 def test_keeps_original_reading_when_rotation_is_inconclusive(monkeypatch, original_score, alternate_score):
     # Arrange
     line = np.zeros((2, 3))
-    first = Mock(txts=("Справка",), scores=(original_score,))
+    first = TextRecOutput(txts=("Справка",), scores=[original_score])
     retry = Mock(txts=("Ошибка",), scores=(alternate_score,))
     monkeypatch.setattr(cyrillic_engine.RapidOCR, "recognize_txt", Mock(side_effect=[first, retry]))
 
@@ -72,3 +77,24 @@ def test_keeps_original_reading_when_rotation_is_inconclusive(monkeypatch, origi
     # Assert
     assert result.txts == ("Справка",)
     assert result.scores == [original_score]
+
+
+def test_empty_ocr_output_has_no_lines():
+    assert extract_text_blocks(RapidOCROutput()) == []
+
+
+@pytest.mark.parametrize("scores, boxes", [(None, np.zeros((1, 4, 2))), ((0.8,), None), ((0.8,), np.empty((0, 4, 2)))])
+def test_incomplete_ocr_output_cannot_be_used_as_evidence(scores, boxes):
+    result = RapidOCROutput(txts=("Заявление",), scores=scores, boxes=boxes)
+    with pytest.raises(ValueError):
+        extract_text_blocks(result)
+
+
+def test_incomplete_scores_are_rejected_before_rotation(monkeypatch):
+    first = Mock(txts=("Заявление",), scores=(0.6, 0.7))
+    read = Mock(return_value=first)
+    monkeypatch.setattr(cyrillic_engine.RapidOCR, "recognize_txt", read)
+
+    with pytest.raises(ValueError, match="оценка распознавания"):
+        cyrillic_engine.DocumentOCR().recognize_txt([np.zeros((2, 3))])
+    read.assert_called_once()

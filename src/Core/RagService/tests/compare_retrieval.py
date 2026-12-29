@@ -1,11 +1,9 @@
 """Сравнение методов отбора фрагментов на одной разметке, без генерации ответов."""
+
 import argparse
 import json
 import sys
 from dataclasses import dataclass
-
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from configs.config import ModelsConfig
 from corpus_snapshot import DATASET, SNAPSHOT, EvaluationCase, compute_checksum
@@ -16,6 +14,8 @@ from postgres_corpus import open_test_database
 from processing.retriever import DocumentFragmentRetriever
 from retrieval_metrics import TOP_K, retrieval_metrics, summarize_method
 from search_fixture import EvaluationCorpus
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 
 @dataclass(frozen=True)
@@ -48,7 +48,7 @@ class ComparisonRetriever(DocumentFragmentRetriever):
                 "bm25": keywords[:TOP_K],
                 "vector": vector[:TOP_K],
                 "reranked": first,
-                "equal": ranked[:len(linked)],
+                "equal": ranked[: len(linked)],
                 "linked": linked,
             }
         return SearchRankings(candidates, methods)
@@ -99,7 +99,7 @@ def compare_methods(corpus: EvaluationCorpus, *, hybrid: bool) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--hybrid", action="store_true", help="Проверить методы 6–8 с объединением по RRF")
+    parser.add_argument("--hybrid", action="store_true", help="Проверить методы с 6 по 8 с объединением по RRF")
     args = parser.parse_args()
     report = compare_methods(EvaluationCorpus.load(), hybrid=args.hybrid)
     print(json.dumps(report, ensure_ascii=False))

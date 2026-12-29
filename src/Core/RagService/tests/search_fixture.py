@@ -2,16 +2,15 @@ from dataclasses import dataclass
 from itertools import islice
 
 import numpy as np
-from sqlalchemy import select
-from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
-
 from configs.config import ModelsConfig
 from corpus_snapshot import AMENDMENT, STATUTE, EvaluationCase, read_dataset, read_snapshot
 from database.knowledge_models import KnowledgeDocument
 from database.models import Chunk
 from database.search import Source
 from processing.retriever import DocumentFragmentRetriever
+from sqlalchemy import select
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
 
 class FixtureSearch:
@@ -21,9 +20,7 @@ class FixtureSearch:
         snapshot = read_snapshot()
         self.filenames = {document["sha256"]: name for name, document in snapshot.items()}
         self.chunks = [
-            Chunk(document_id=filename, **row)
-            for filename, document in snapshot.items()
-            for row in document["chunks"]
+            Chunk(document_id=filename, **row) for filename, document in snapshot.items() for row in document["chunks"]
         ]
         for index, chunk in enumerate(self.chunks, 1):
             chunk.id = index
@@ -57,7 +54,6 @@ def build_retriever(search_repository):
     return DocumentFragmentRetriever(search_repository, ModelsConfig.RERANKER)
 
 
-
 @dataclass
 class EvaluationCorpus:
     cases: list[EvaluationCase]
@@ -88,7 +84,9 @@ class EvaluationCorpus:
 
 
 def load_gold(
-    search_repository: FixtureSearch, documents: dict[str, str], cases: list[EvaluationCase],
+    search_repository: FixtureSearch,
+    documents: dict[str, str],
+    cases: list[EvaluationCase],
 ) -> dict[str, list[Chunk]]:
     """Проверяет разметку по страницам локального корпуса."""
     gold = {}

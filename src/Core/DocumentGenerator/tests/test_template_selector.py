@@ -2,7 +2,6 @@ import json
 from unittest.mock import Mock
 
 import pytest
-
 from document_generator.errors import ProviderError
 from document_generator.form_filling.template_selector import TemplateSelection, TemplateSelector
 from template_contracts.catalog import TemplateCandidate
@@ -59,12 +58,15 @@ def test_model_can_reject_all_candidates(candidates, candidate_count):
     assert schema["properties"]["template_id"]["enum"][-1] is None
 
 
-@pytest.mark.parametrize("model_response", [
-    {"template_id": "unknown", "reply": "Подтвердите выбор."},
-    {"reply": "Какой документ вам нужен?"},
-    {"template_id": None, "reply": "  "},
-    {"template_id": None, "reply": 123},
-])
+@pytest.mark.parametrize(
+    "model_response",
+    [
+        {"template_id": "unknown", "reply": "Подтвердите выбор."},
+        {"reply": "Какой документ вам нужен?"},
+        {"template_id": None, "reply": "  "},
+        {"template_id": None, "reply": 123},
+    ],
+)
 def test_model_response_requires_known_template_or_clarification(candidates, model_response):
     # Arrange
     template_search = Mock()
@@ -93,7 +95,9 @@ def test_choice_keeps_offered_revision_without_new_search(candidates):
     provider = Mock()
     search.search.return_value = candidates
     provider.request_json.return_value = {
-        "template_id": None, "reply": "Какой документ?", "candidates": ["refund__v3", "leave", "unknown"]
+        "template_id": None,
+        "reply": "Какой документ?",
+        "candidates": ["refund__v3", "leave", "unknown"],
     }
     selector = TemplateSelector(search, provider)
 

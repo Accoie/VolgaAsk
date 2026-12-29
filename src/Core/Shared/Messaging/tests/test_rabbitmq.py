@@ -2,9 +2,8 @@ import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
-from pydantic import ValidationError
-
 import rabbitmq
+from pydantic import ValidationError
 
 
 @pytest.fixture
@@ -22,6 +21,8 @@ def test_worker_uses_typed_connection_settings(broker_environment, monkeypatch):
 
     asyncio.run(rabbitmq.connect_to_broker(settings))
 
+    connect.assert_awaited_once()
+    assert connect.await_args is not None
     arguments = connect.await_args.kwargs
     assert arguments["host"] == "broker"
     assert arguments["port"] == 5673

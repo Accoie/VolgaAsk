@@ -4,16 +4,19 @@ from uuid import uuid4
 
 import pytest
 from aio_pika import DeliveryMode
-from pamqp.commands import Basic
-
 from document_review.consumer import RESULT_QUEUE, ReviewCommandConsumer
+from pamqp.commands import Basic
 
 
 @pytest.fixture
 def command():
     return {
-        "message_id": str(uuid4()), "message_type": "review_document", "allow_external": True, "turn_id": 1,
-        "chat_id": str(uuid4()), "file_id": str(uuid4()),
+        "message_id": str(uuid4()),
+        "message_type": "review_document",
+        "allow_external": True,
+        "turn_id": 1,
+        "chat_id": str(uuid4()),
+        "file_id": str(uuid4()),
     }
 
 
@@ -68,10 +71,16 @@ async def test_consumer_requeues_command_when_result_is_not_confirmed(message, m
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("invalid", [
-    {"allow_external": "true"}, {"allow_external": 1}, {"allow_external": None},
-    {"turn_id": 0}, {"file_id": "00000000-0000-0000-0000-000000000000"},
-])
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"allow_external": "true"},
+        {"allow_external": 1},
+        {"allow_external": None},
+        {"turn_id": 0},
+        {"file_id": "00000000-0000-0000-0000-000000000000"},
+    ],
+)
 async def test_consumer_rejects_malformed_command_without_running_review(command, message, invalid):
     message.body = json.dumps(command | invalid).encode()
     exchange = Mock(publish=AsyncMock())

@@ -1,5 +1,4 @@
 import pytest
-
 from template_management.template_file_storage import read_file, save_file
 
 

@@ -1,30 +1,54 @@
 from unittest.mock import Mock
+
 import pytest
 from document_generator import DocumentGenerator
+from document_generator.form_filling.models import DialogSession, DialogState
 from document_generator.instructions.form_replies import FIELD_FEEDBACK
 from llm.volgatech import VolgatechError
-from document_generator.form_filling.models import DialogSession, DialogState
 from template_contracts.template_models import DocumentTemplate
 
 
 @pytest.fixture
 def template():
-    return DocumentTemplate.model_validate({
-        "id": "form", "title": "Анкета", "description": "Бланк",
-        "fields": [{"key": "person", "profile_key": "full_name", "label": "ФИО", "type": "string", "description": "Укажи ФИО."},
-                   {"key": "code", "profile_key": "room_number", "label": "Код", "type": "string", "description": "Укажи код.", "constraints": {"pattern": "[0-9]{3}"}}],
-    })
+    return DocumentTemplate.model_validate(
+        {
+            "id": "form",
+            "title": "Анкета",
+            "description": "Бланк",
+            "fields": [
+                {
+                    "key": "person",
+                    "profile_key": "full_name",
+                    "label": "ФИО",
+                    "type": "string",
+                    "description": "Укажи ФИО.",
+                },
+                {
+                    "key": "code",
+                    "profile_key": "room_number",
+                    "label": "Код",
+                    "type": "string",
+                    "description": "Укажи код.",
+                    "constraints": {"pattern": "[0-9]{3}"},
+                },
+            ],
+        }
+    )
 
 
 @pytest.fixture
 def aid_template():
-    return DocumentTemplate.model_validate({
-        "id": "aid", "title": "Заявление на материальную помощь", "description": "Материальная помощь",
-        "fields": [
-            {"key": "person", "profile_key": "full_name", "label": "ФИО", "type": "string"},
-            {"key": "reason", "label": "Причина обращения", "type": "string"},
-        ],
-    })
+    return DocumentTemplate.model_validate(
+        {
+            "id": "aid",
+            "title": "Заявление на материальную помощь",
+            "description": "Материальная помощь",
+            "fields": [
+                {"key": "person", "profile_key": "full_name", "label": "ФИО", "type": "string"},
+                {"key": "reason", "label": "Причина обращения", "type": "string"},
+            ],
+        }
+    )
 
 
 @pytest.fixture

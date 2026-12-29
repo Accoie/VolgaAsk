@@ -1,12 +1,12 @@
 from unittest.mock import MagicMock, Mock
 
+import pipeline as pipeline_module
 import pytest
+from chunk_types import DocumentChunk
+from converter import PdfConverter
 from docling.datamodel.base_models import DoclingComponentType, ErrorItem, FailureCategory
 from docling.exceptions import ConversionError
 from llm.volgatech import VolgatechError, VolgatechTimeoutError
-
-import pipeline as pipeline_module
-from converter import PdfConverter
 from pipeline import DocumentError, DocumentProcessingError, process_pdf, sample_document_text
 
 PDF = b"%PDF-1.7\nSynthetic integration fixture"
@@ -46,8 +46,10 @@ def test_converter_rejects_partial_result_after_timeout(tmp_path, monkeypatch):
     # Arrange
     converter = PdfConverter()
     error = ErrorItem(
-        component_type=DoclingComponentType.PIPELINE, module_name="StandardPdfPipeline",
-        error_message="Conversion time limit exceeded", category=FailureCategory.TIMEOUT,
+        component_type=DoclingComponentType.PIPELINE,
+        module_name="StandardPdfPipeline",
+        error_message="Conversion time limit exceeded",
+        category=FailureCategory.TIMEOUT,
     )
     monkeypatch.setattr(converter.converter, "convert", Mock(return_value=Mock(errors=[error])))
 
@@ -68,7 +70,9 @@ def pipeline_models(monkeypatch):
 
 
 @pytest.mark.parametrize("ocr_applied", [True, False])
-def test_pipeline_chunks_the_converted_document_after_readability_check(tmp_path, monkeypatch, pipeline_models, ocr_applied):
+def test_pipeline_chunks_the_converted_document_after_readability_check(
+    tmp_path, monkeypatch, pipeline_models, ocr_applied
+):
     # Arrange
     original = tmp_path / "source.pdf"
     converter, chunker, embedder = pipeline_models
@@ -111,11 +115,16 @@ def test_pipeline_rejects_empty_text_before_calling_llm(tmp_path, monkeypatch, p
     chunker.chunk.assert_not_called()
 
 
-@pytest.mark.parametrize(("provider_error", "error_code"), [
-    (VolgatechTimeoutError("Timeout"), DocumentError.CHECKER_TIMEOUT),
-    (VolgatechError("Unavailable"), DocumentError.CHECKER_UNAVAILABLE),
-])
-def test_pipeline_propagates_llm_errors_without_reconverting(tmp_path, monkeypatch, pipeline_models, provider_error, error_code):
+@pytest.mark.parametrize(
+    ("provider_error", "error_code"),
+    [
+        (VolgatechTimeoutError("Timeout"), DocumentError.CHECKER_TIMEOUT),
+        (VolgatechError("Unavailable"), DocumentError.CHECKER_UNAVAILABLE),
+    ],
+)
+def test_pipeline_propagates_llm_errors_without_reconverting(
+    tmp_path, monkeypatch, pipeline_models, provider_error, error_code
+):
     # Arrange
     original = tmp_path / "source.pdf"
     converter, chunker, _ = pipeline_models
@@ -167,7 +176,10 @@ def test_pipeline_rejects_an_empty_chunk_list(tmp_path, monkeypatch, pipeline_mo
 
 
 def test_embedding_keeps_vectors_with_their_original_pages():
-    chunks = [{"text": text, "page_numbers": [page]} for page, text in enumerate(["А", "Б", "В"], 1)]
+    chunks: list[DocumentChunk] = [
+        {"text": text, "page_numbers": [index + 1], "chunk_index": index, "headings": []}
+        for index, text in enumerate(["А", "Б", "В"])
+    ]
     embedder = Mock()
     embedder.embed_batch.return_value = [[0.1], [0.2], [0.3]]
 
@@ -175,7 +187,9 @@ def test_embedding_keeps_vectors_with_their_original_pages():
 
     embedder.embed_batch.assert_called_once_with(["А", "Б", "В"])
     assert [(chunk["page_numbers"], chunk["embedding"]) for chunk in embedded] == [
-        ([1], [0.1]), ([2], [0.2]), ([3], [0.3]),
+        ([1], [0.1]),
+        ([2], [0.2]),
+        ([3], [0.3]),
     ]
 
 

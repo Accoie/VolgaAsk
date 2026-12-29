@@ -1,17 +1,17 @@
 """Транзакции индексации, восстановление после сбоев и удаление оригиналов."""
+
 import hashlib
 from datetime import date
 from pathlib import Path
 from unittest.mock import Mock
 from uuid import UUID, uuid4
 
-import pytest
-from sqlalchemy import event, select
-from sqlalchemy.exc import DBAPIError
-
 import indexer as indexer_module
+import pytest
 from database.models import Chunk, Document, DocumentAmendment, DocumentUpdate, OutboxMessage
 from pipeline import DocumentError, DocumentProcessingError
+from sqlalchemy import event, select
+from sqlalchemy.exc import DBAPIError
 from storage import original_pdf_path
 
 PDF = b"%PDF-1.7\nSynthetic integration fixture"
@@ -63,7 +63,7 @@ def test_failed_commit_redelivers_from_preserved_original(initialized_database, 
     try:
         with pytest.raises(DBAPIError) as failure:
             indexer.index_document(document_id, file_path)
-        assert failure.value.orig.sqlstate == "22012"  # division_by_zero
+        assert getattr(failure.value.orig, "sqlstate", None) == "22012"  # division_by_zero
     finally:
         event.remove(engine, "commit", interrupt_publish)
     with indexer.sessions() as session:
@@ -170,8 +170,16 @@ def test_indexer_rejects_paths_outside_the_documents_original(indexer, monkeypat
 def register_pdf(indexer: indexer_module.DocumentIndexer) -> tuple[UUID, str]:
     document_id = uuid4()
     with indexer.sessions.begin() as session:
-        session.add(Document(id=document_id, title="Test", filename="test.pdf", checksum=CHECKSUM,
-                             document_date=date(2024, 5, 6), status="queued"))
+        session.add(
+            Document(
+                id=document_id,
+                title="Test",
+                filename="test.pdf",
+                checksum=CHECKSUM,
+                document_date=date(2024, 5, 6),
+                status="queued",
+            )
+        )
     original_pdf_path(document_id).write_bytes(PDF)
     return document_id, f"raw/{document_id}.pdf"
 

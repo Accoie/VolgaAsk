@@ -1,23 +1,29 @@
 from unittest.mock import Mock
 
 import pytest
-from template_contracts.template_models import FieldConstraints, FieldType, TemplateField
-from template_contracts.catalog import TemplateCandidate
-from llm.volgatech import VolgatechError
-
 from document_recognizer import document_recognizer
-from document_recognizer.schemas import FieldValidationRequest, ExtractionRequest, PublishedTemplate, TextBlock
 from document_recognizer.document_recognizer import DocumentRecognizer
 from document_recognizer.field_extraction.evidence import extract_verified_values
 from document_recognizer.field_extraction.validation import validate_fields
+from document_recognizer.schemas import ExtractionRequest, FieldValidationRequest, PublishedTemplate, TextBlock
+from llm.volgatech import VolgatechError
+from template_contracts.catalog import TemplateCandidate
+from template_contracts.template_models import FieldConstraints, FieldType, TemplateField
 
 
 @pytest.fixture
-def template(monkeypatch):
+def catalog_search(monkeypatch):
+    search = Mock()
+    monkeypatch.setattr(document_recognizer.TemplateCatalogClient, "search", search)
+    return search
+
+
+@pytest.fixture
+def template(monkeypatch, catalog_search):
     published = PublishedTemplate(id="sample", revision=3, title="Заявление")
     monkeypatch.setattr(document_recognizer, "list_published_templates", lambda: [published])
     candidate = TemplateCandidate(**published.model_dump(), description="", aliases=[])
-    monkeypatch.setattr(document_recognizer.TemplateCatalogClient, "search", Mock(return_value=[candidate]))
+    catalog_search.return_value = [candidate]
     return published
 
 
@@ -41,6 +47,7 @@ def test_txt_uses_same_template_and_evidence_as_photos(template, fields):
 
     result = DocumentRecognizer(model).recognize("Заявление\nГ-11".encode(), "text/plain")
 
+    assert result.extracted is not None
     assert result.extracted.values["group"] == "Г-11"
     assert result.extracted.source_lines["group"] == [1]
 
@@ -52,8 +59,12 @@ def test_recognizes_fields_of_published_revision(monkeypatch, template, fields):
     model = Mock()
     model.request_json.side_effect = [
         {"template_id": "sample"},
-        {"items": [{"key": "group", "value": "Г-11", "evidence": "Г-11"},
-                   {"key": "year", "value": 2, "evidence": "2 курс"}]},
+        {
+            "items": [
+                {"key": "group", "value": "Г-11", "evidence": "Г-11"},
+                {"key": "year", "value": 2, "evidence": "2 курс"},
+            ]
+        },
     ]
 
     # Act
@@ -69,9 +80,13 @@ def test_recognizes_fields_of_published_revision(monkeypatch, template, fields):
 
 
 @pytest.mark.parametrize("selected_id", ["manual_only", None])
-def test_rejected_candidates_leave_full_catalog_for_manual_selection(monkeypatch, template, selected_id):
+def test_rejected_candidates_leave_full_catalog_for_manual_selection(
+    monkeypatch, template, selected_id, catalog_search
+):
     # Arrange
-    monkeypatch.setattr(document_recognizer, "recognize_lines", lambda _: [TextBlock(text="Бланк", confidence=0.8, corners=[])])
+    monkeypatch.setattr(
+        document_recognizer, "recognize_lines", lambda _: [TextBlock(text="Бланк", confidence=0.8, corners=[])]
+    )
     manual_template = PublishedTemplate(id="manual_only", revision=1, title="Другой шаблон")
     monkeypatch.setattr(document_recognizer, "list_published_templates", lambda: [template, manual_template])
     model = Mock()
@@ -87,10 +102,10 @@ def test_rejected_candidates_leave_full_catalog_for_manual_selection(monkeypatch
     _, context, schema = model.request_json.call_args.args
     assert context == [[{"id": template.id, "title": template.title}], "Бланк"]
     assert schema["properties"]["template_id"]["enum"] == [template.id, None]
-    document_recognizer.TemplateCatalogClient.search.assert_called_once_with("Бланк")
+    catalog_search.assert_called_once_with("Бланк")
 
 
-def test_employee_template_replaces_initial_choice_using_original_ocr(monkeypatch):
+def test_employee_template_replaces_initial_choice_using_original_ocr(monkeypatch, catalog_search):
     # Arrange
     initial = PublishedTemplate(id="scholarship", revision=2, title="Социальная стипендия")
     chosen = PublishedTemplate(id="aid", revision=4, title="Материальная помощь")
@@ -100,23 +115,29 @@ def test_employee_template_replaces_initial_choice_using_original_ocr(monkeypatc
     monkeypatch.setattr(document_recognizer, "recognize_lines", ocr)
     monkeypatch.setattr(document_recognizer, "list_published_templates", lambda: [initial, chosen])
     candidate = TemplateCandidate(**initial.model_dump(), description="", aliases=[])
-    monkeypatch.setattr(document_recognizer.TemplateCatalogClient, "search", Mock(return_value=[candidate]))
+    catalog_search.return_value = [candidate]
     definitions = {
         (initial.id, initial.revision): (initial.title, [TemplateField(key="scholarship_type", type=FieldType.STRING)]),
         (chosen.id, chosen.revision): (chosen.title, [TemplateField(key="reason", type=FieldType.STRING)]),
     }
-    monkeypatch.setattr(document_recognizer, "load_template", lambda template_id, revision: definitions[template_id, revision])
+    monkeypatch.setattr(
+        document_recognizer, "load_template", lambda template_id, revision: definitions[template_id, revision]
+    )
     model = Mock()
     model.request_json.side_effect = [
-        {"template_id": initial.id}, {"items": []},
+        {"template_id": initial.id},
+        {"items": []},
         {"items": [{"key": "reason", "value": "оформлением социальной стипендии", "evidence": text}]},
     ]
     recognizer = DocumentRecognizer(model)
 
     # Act
     first = recognizer.recognize(b"photo")
-    corrected = recognizer.extract(ExtractionRequest(template_id=chosen.id, revision=chosen.revision,
-                                                     text="\n".join(line.text for line in first.blocks)))
+    corrected = recognizer.extract(
+        ExtractionRequest(
+            template_id=chosen.id, revision=chosen.revision, text="\n".join(line.text for line in first.blocks)
+        )
+    )
 
     # Assert
     assert first.extracted is not None and first.extracted.template_id == initial.id
@@ -161,13 +182,15 @@ def test_empty_photo_allows_manual_entry_without_llm(monkeypatch, template):
 
 def test_rejects_unconfirmed_or_conflicting_extractions(fields):
     # Arrange
-    reply = {"items": [
-        {"key": "group", "value": "Г-11", "evidence": "Г-11"},
-        {"key": "group", "value": "Г-12", "evidence": "Г-12"},
-        {"key": "comment", "value": "помощь", "evidence": "Г-11"},
-        {"key": "year", "value": 1, "evidence": "12"},
-        {"key": "unexpected", "value": 12, "evidence": "12"},
-    ]}
+    reply = {
+        "items": [
+            {"key": "group", "value": "Г-11", "evidence": "Г-11"},
+            {"key": "group", "value": "Г-12", "evidence": "Г-12"},
+            {"key": "comment", "value": "помощь", "evidence": "Г-11"},
+            {"key": "year", "value": 1, "evidence": "12"},
+            {"key": "unexpected", "value": 12, "evidence": "12"},
+        ]
+    }
 
     # Act
     values, sources = extract_verified_values(reply, fields, "Г-11 или Г-12")
@@ -180,11 +203,13 @@ def test_rejects_unconfirmed_or_conflicting_extractions(fields):
 def test_extracts_only_choices_listed_in_template():
     # Arrange
     fields = [TemplateField(key="delivery", type=FieldType.CHOICE, options=["Самовывоз", "Почта"])]
-    reply = {"items": [
-        {"key": "delivery", "value": "Курьер", "evidence": "Доставка курьером"},
-        {"key": "delivery", "value": True, "evidence": "Да"},
-        {"key": "delivery", "value": "Самовывоз", "evidence": "Выбран самовывоз"},
-    ]}
+    reply = {
+        "items": [
+            {"key": "delivery", "value": "Курьер", "evidence": "Доставка курьером"},
+            {"key": "delivery", "value": True, "evidence": "Да"},
+            {"key": "delivery", "value": "Самовывоз", "evidence": "Выбран самовывоз"},
+        ]
+    }
 
     # Act
     values, sources = extract_verified_values(reply, fields, "Доставка курьером\nДа\nВыбран самовывоз")
@@ -257,12 +282,15 @@ def test_save_rejects_extra_components(fields):
         validate_fields(fields, document)
 
 
-@pytest.mark.parametrize(("proposed", "quote", "source"), [
-    ("очная", "заочная", "заочная"),
-    ("заочная", "очно-заочная", "очно-заочная"),
-    ("очная", "очная или заочная", "очная или заочная"),
-    ("заочная", "заочная", "Форма: очно-заочная"),
-])
+@pytest.mark.parametrize(
+    ("proposed", "quote", "source"),
+    [
+        ("очная", "заочная", "заочная"),
+        ("заочная", "очно-заочная", "очно-заочная"),
+        ("очная", "очная или заочная", "очная или заочная"),
+        ("заочная", "заочная", "Форма: очно-заочная"),
+    ],
+)
 def test_ambiguous_or_clipped_choice_is_left_for_manual_entry(proposed, quote, source):
     field = TemplateField(key="form", type=FieldType.CHOICE, options=["очная", "очно-заочная", "заочная"])
     reply = {"items": [{"key": field.key, "value": proposed, "evidence": quote}]}
@@ -274,12 +302,14 @@ def test_ambiguous_or_clipped_choice_is_left_for_manual_entry(proposed, quote, s
 
 
 @pytest.mark.parametrize("failed_dependency", ["catalog", "candidates", "model"])
-def test_failed_selection_preserves_original_text_for_employee(monkeypatch, template, failed_dependency):
+def test_failed_selection_preserves_original_text_for_employee(
+    monkeypatch, template, failed_dependency, catalog_search
+):
     model = Mock()
     if failed_dependency == "catalog":
         monkeypatch.setattr(document_recognizer, "list_published_templates", lambda: [])
     elif failed_dependency == "candidates":
-        document_recognizer.TemplateCatalogClient.search.return_value = []
+        catalog_search.return_value = []
     else:
         model.request_json.side_effect = VolgatechError("Сервис временно недоступен")
 
@@ -293,7 +323,7 @@ def test_failed_selection_preserves_original_text_for_employee(monkeypatch, temp
         model.request_json.assert_not_called()
 
 
-@pytest.mark.parametrize("text", ["12", "-2", "−2", "2.5", "2,5", "2 500"])
+@pytest.mark.parametrize("text", ["12", "-2", "\N{MINUS SIGN}2", "2.5", "2,5", "2 500"])
 def test_cut_number_is_not_a_valid_ocr_quote(fields, text):
     reply = {"items": [dict(key="year", value=2, evidence="2")]}
     assert extract_verified_values(reply, fields, text) == ({}, {})
@@ -305,14 +335,14 @@ def test_partial_word_is_not_text_evidence(fields):
 
 
 @pytest.mark.parametrize("stage", ["catalog", "search", "fields"])
-def test_catalog_failure_preserves_ocr_and_available_choices(monkeypatch, template, stage):
+def test_catalog_failure_preserves_ocr_and_available_choices(monkeypatch, template, stage, catalog_search):
     from template_contracts.errors import DocumentError
 
     model = Mock()
     model.request_json.return_value = {"template_id": template.id}
     failure = DocumentError("Каталог недоступен")
     if stage == "search":
-        document_recognizer.TemplateCatalogClient.search.side_effect = failure
+        catalog_search.side_effect = failure
     else:
         method = "list_published_templates" if stage == "catalog" else "load_template"
         monkeypatch.setattr(document_recognizer, method, Mock(side_effect=failure))

@@ -1,10 +1,10 @@
 import os
 
 import pytest
-from llm.volgatech import VolgatechProvider
-
 from intent_router.intent import classify_intent
 from intent_router.state import DocumentState, IntentRequest
+from llm.conversation import HistoryEntry
+from llm.volgatech import VolgatechProvider
 
 
 @pytest.fixture(scope="module")
@@ -14,18 +14,21 @@ def live_predictor():
     return VolgatechProvider().request_json
 
 
-@pytest.mark.parametrize(("question", "expected"), [
-    ("А в каком порядке оформляют отпуск?", "question"),
-    ("Оформите мне, пожалуйста, отпуск", "document"),
-    ("Академический отпуск", "clarify"),
-])
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("А в каком порядке оформляют отпуск?", "question"),
+        ("Оформите мне, пожалуйста, отпуск", "document"),
+        ("Академический отпуск", "clarify"),
+    ],
+)
 def test_information_or_document(question, expected, live_predictor):
     assert classify_intent(IntentRequest(question=question), live_predictor).action == expected
 
 
 def test_followup_on_university_answer(live_predictor):
     history = "Пользователь: Кто ректор университета?\nАссистент: В этих правилах имя ректора не указано."
-    request = IntentRequest(question="Дак Петухов же, нет разве?", history=[dict(question=history, answer="")])
+    request = IntentRequest(question="Дак Петухов же, нет разве?", history=[HistoryEntry(question=history, answer="")])
     assert classify_intent(request, live_predictor).action == "question"
 
 
@@ -33,23 +36,28 @@ def test_refusing_an_offer(live_predictor):
     offer = "Я нашёл заявление на отпуск. Заполнить его?"
     request = IntentRequest(
         question="Не надо",
-        history=[dict(question="Хочу оформить отпуск.", answer=offer)],
+        history=[HistoryEntry(question="Хочу оформить отпуск.", answer=offer)],
         document_state=DocumentState.AWAITING_DOCUMENT,
         document_message=offer,
     )
     assert classify_intent(request, live_predictor).action == "cancel"
 
 
-@pytest.mark.parametrize(("question", "expected"), [
-    ("Хочу сменить ФИО", "document"),
-    ("фио сменить надо", "document"),
-    ("Я хотел ФИО сменить, а не помощь материальную оформить", "document"),
-    ("Как мне на 4 сдать, как можно баллов добрать?", "question"),
-])
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("Хочу сменить ФИО", "document"),
+        ("фио сменить надо", "document"),
+        ("Я хотел ФИО сменить, а не помощь материальную оформить", "document"),
+        ("Как мне на 4 сдать, как можно баллов добрать?", "question"),
+    ],
+)
 def test_new_goal_after_completed_file(question, expected, live_predictor):
     request = IntentRequest(
         question=question,
-        history=[dict(question="Оформи материальную помощь", answer="Заявление на материальную помощь создано.")],
+        history=[
+            HistoryEntry(question="Оформи материальную помощь", answer="Заявление на материальную помощь создано.")
+        ],
     )
     assert classify_intent(request, live_predictor).action == expected
 
@@ -57,7 +65,9 @@ def test_new_goal_after_completed_file(question, expected, live_predictor):
 def test_financial_aid_reason_cannot_change_without_revision_button(live_predictor):
     request = IntentRequest(
         question="Смени причину обращения на «покупка лекарств»",
-        history=[dict(question="Оформи материальную помощь", answer="Заявление на материальную помощь создано.")],
+        history=[
+            HistoryEntry(question="Оформи материальную помощь", answer="Заявление на материальную помощь создано.")
+        ],
     )
     assert classify_intent(request, live_predictor).action != "revise"
 

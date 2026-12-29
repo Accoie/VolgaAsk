@@ -1,4 +1,5 @@
 """Измерение поискового этапа чата на отдельном снимке PostgreSQL."""
+
 import json
 import sys
 from time import perf_counter
@@ -33,12 +34,12 @@ def measure(retriever: MeasuredRetriever, case: EvaluationCase, expected: list[C
     ended = perf_counter()
     expanded = retriever.expanded
     ids = [fragment.chunk_id for fragment in fragments]
-    if ids[:len(expanded)] != [chunk.id for chunk in expanded]:
+    if ids[: len(expanded)] != [chunk.id for chunk in expanded]:
         raise ValueError("Нарушена последовательность источников в контексте.")
     return {
         "id": case["id"],
         **score_search_stages(retriever.ranked, expanded, gold),
-        "excerpt_ids": ids[len(expanded):],
+        "excerpt_ids": ids[len(expanded) :],
         "context_id_recall": len(gold.intersection(ids)) / len(gold),
         "search_ms": round((retriever.ranked_at - started) * 1000, 1),
         "retrieval_ms": round((ended - started) * 1000, 1),

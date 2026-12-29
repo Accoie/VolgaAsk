@@ -4,7 +4,6 @@ from io import BytesIO
 from unittest.mock import patch
 
 import requests
-
 from portal import PAGE, fetch_portal_pdf, parse_document_listing, resolve_portal_url
 
 

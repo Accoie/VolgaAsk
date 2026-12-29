@@ -4,8 +4,7 @@ import os
 from unittest.mock import Mock
 
 import pytest
-
-from corpus_snapshot import AMENDMENT, STATUTE, read_dataset
+from corpus_snapshot import AMENDMENT, STATUTE, EvaluationCase, read_dataset
 from database.models import Chunk
 from evaluate_rag import evaluate_generation, evaluate_retrieval
 from processing.generator import AnswerGenerator
@@ -50,7 +49,7 @@ def test_duplicate_hit_does_not_cover_a_second_required_fragment():
 def test_invalid_references_are_rejected_before_scoring(sources):
     chunk = Chunk(id=1, page_numbers=[1])
     repository = Mock(by_index={("file.pdf", 0): chunk})
-    case = {"id": "Q1", "question": "Вопрос", "reference": "Ответ", "sources": sources}
+    case: EvaluationCase = {"id": "Q1", "question": "Вопрос", "reference": "Ответ", "sources": sources}
 
     with pytest.raises(ValueError, match="Q1"):
         load_gold(repository, {"A": "file.pdf"}, [case])
@@ -88,7 +87,7 @@ class FakeJudge:
 def test_generation_evaluation_uses_both_contexts():
     provider = FakeProvider()
     judge = FakeJudge()
-    result = {"id": "test", "question": "Вопрос", "reference": "Эталон"}
+    result: dict = {"id": "test", "question": "Вопрос", "reference": "Эталон"}
     inputs = [(result, ["Найденный фрагмент"], ["Эталонный фрагмент"])]
 
     asyncio.run(evaluate_generation(inputs, AnswerGenerator(provider), judge, 1))

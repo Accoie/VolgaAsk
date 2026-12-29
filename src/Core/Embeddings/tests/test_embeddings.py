@@ -5,7 +5,6 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-
 from llm import embeddings
 from src import api
 
@@ -24,6 +23,7 @@ def test_query_and_documents_share_one_model(monkeypatch):
     monkeypatch.setattr(api, "load_embedding_model", load)
 
     with TestClient(api.app) as client:
+
         def post(url, *, json, **kwargs):
             return client.post(url, json=json)
 
@@ -36,20 +36,29 @@ def test_query_and_documents_share_one_model(monkeypatch):
     load.assert_called_once_with()
 
 
-@pytest.mark.parametrize("texts,prompt", [
-    ([], "search_query"),
-    (["текст"] * (api.MAX_BATCH_SIZE + 1), "search_document"),
-    (["текст"], "unknown"),
-])
+@pytest.mark.parametrize(
+    "texts,prompt",
+    [
+        ([], "search_query"),
+        (["текст"] * (api.MAX_BATCH_SIZE + 1), "search_document"),
+        (["текст"], "unknown"),
+    ],
+)
 def test_invalid_requests_are_rejected(texts, prompt):
     response = TestClient(api.app).post("/encode", json={"texts": texts, "prompt": prompt})
     assert response.status_code == 422
 
 
-@pytest.mark.parametrize("vectors", [
-    [], [[0.0]], [[float("nan")] * embeddings.EMBEDDING_DIMENSIONS],
-    [[True] * embeddings.EMBEDDING_DIMENSIONS],
-], ids=["missing", "wrong-size", "non-finite", "boolean"])
+@pytest.mark.parametrize(
+    "vectors",
+    [
+        [],
+        [[0.0]],
+        [[float("nan")] * embeddings.EMBEDDING_DIMENSIONS],
+        [[True] * embeddings.EMBEDDING_DIMENSIONS],
+    ],
+    ids=["missing", "wrong-size", "non-finite", "boolean"],
+)
 def test_client_rejects_invalid_vectors(monkeypatch, vectors):
     response = Mock()
     response.json.return_value = vectors

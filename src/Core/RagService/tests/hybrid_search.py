@@ -1,4 +1,5 @@
 """Лексический поиск и объединение выдачи для экспериментов."""
+
 import math
 import re
 import statistics
@@ -22,8 +23,7 @@ class BM25:
         self.average_length = statistics.mean(count.total() for count in self.term_counts) if chunks else 0
         frequencies = Counter(word for count in self.term_counts for word in count)
         self.inverse_frequencies = {
-            word: math.log1p((len(chunks) - n + 0.5) / (n + 0.5))
-            for word, n in frequencies.items()
+            word: math.log1p((len(chunks) - n + 0.5) / (n + 0.5)) for word, n in frequencies.items()
         }
 
     def _score(self, words: list[str], count: Counter[str]) -> float:
@@ -31,7 +31,8 @@ class BM25:
         normalization = BM25_K1 * (1 - BM25_B + BM25_B * length_ratio)
         return sum(
             self.inverse_frequencies[word] * (BM25_K1 + 1) * count[word] / (count[word] + normalization)
-            for word in words if word in count
+            for word in words
+            if word in count
         )
 
     def search(self, question: str, limit: int = TOP_K) -> list[Chunk]:

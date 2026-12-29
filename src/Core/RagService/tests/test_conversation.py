@@ -3,9 +3,9 @@ import json
 from unittest.mock import Mock
 
 import pytest
-
 from api import Question, answer, app
-from processing.answer_service import AnswerService
+from llm.conversation import HistoryEntry, QuestionKind
+from processing.answer_service import AnswerService, Source
 from processing.generator import AnswerGenerator
 from processing.retriever import DocumentFragment
 
@@ -40,8 +40,12 @@ def test_search_uses_rewrite_but_answer_keeps_question_and_only_valid_references
         DocumentFragment("Шкала баллов", "second", 7, [3], "РИТМ", "b"),
     ]
 
-    request = Question(question="А если 85?", search_query="Оценка за 85 баллов по РИТМ",
-                       kind="follow_up", history=[dict(question="Шкала РИТМ?", answer="От 90 отлично")])
+    request = Question(
+        question="А если 85?",
+        search_query="Оценка за 85 баллов по РИТМ",
+        kind=QuestionKind.FOLLOW_UP,
+        history=[HistoryEntry(question="Шкала РИТМ?", answer="От 90 отлично")],
+    )
     result = asyncio.run(read_events(request))
 
     search.retrieve_document_fragments.assert_called_once_with(request.search_query)
@@ -57,7 +61,11 @@ def test_explanation_uses_previous_answer_without_retrieval(search, provider):
         yield "Это четвёрка."
 
     provider.stream = stream
-    request = Question(question="Объясни проще", history=[dict(question="85?", answer="Оценка хорошо")], kind="explanation")
+    request = Question(
+        question="Объясни проще",
+        history=[HistoryEntry(question="85?", answer="Оценка хорошо")],
+        kind=QuestionKind.EXPLANATION,
+    )
     result = asyncio.run(read_events(request))
     assert "".join(event["text"] for event in result) == "Это четвёрка."
     assert result[-1]["sources"] == []
@@ -65,9 +73,12 @@ def test_explanation_uses_previous_answer_without_retrieval(search, provider):
 
 
 def test_source_request_uses_saved_pages_without_search(search, provider):
-    request = Question(question="Откуда?", kind="source_request",
-                       history=[dict(question="85?", answer="Хорошо")],
-                       sources=[dict(title="РИТМ", pages=[3, 5])])
+    request = Question(
+        question="Откуда?",
+        kind=QuestionKind.SOURCE,
+        history=[HistoryEntry(question="85?", answer="Хорошо")],
+        sources=[Source(title="РИТМ", pages=[3, 5])],
+    )
     result = asyncio.run(read_events(request))
     assert "РИТМ" in result[0]["text"] and "3, 5" in result[0]["text"]
     search.retrieve_document_fragments.assert_not_called()
@@ -78,7 +89,7 @@ def test_greeting_uses_model_without_retrieval(search, provider):
         yield "Добрый день!"
 
     provider.stream = stream
-    result = asyncio.run(read_events(Question(question="Привет", kind="small_talk")))
+    result = asyncio.run(read_events(Question(question="Привет", kind=QuestionKind.SMALL_TALK)))
 
     assert "".join(event["text"] for event in result) == "Добрый день!"
     search.retrieve_document_fragments.assert_not_called()

@@ -1,14 +1,14 @@
 """Загрузка снимка в пустую тестовую БД из контейнера DocumentIndexer."""
+
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
 from corpus_snapshot import AMENDMENT, STATUTE, SnapshotDocument, read_snapshot
 from postgres_corpus import open_test_database
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 # Скрипт запускается в DocumentIndexer, где database.models содержит модели записи.
 if TYPE_CHECKING:

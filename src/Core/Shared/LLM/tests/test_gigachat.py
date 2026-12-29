@@ -3,7 +3,6 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
-
 from llm.gigachat import GigaChatError, GigaChatProvider
 
 
@@ -41,9 +40,14 @@ def test_gigachat_authorizes_sends_text_and_returns_report(handler):
     # Arrange
     handler.side_effect = [
         httpx.Response(200, json={"access_token": "test-token"}),
-        httpx.Response(200, json={"choices": [
-            {"finish_reason": "stop", "message": {"content": " Добавьте пояснение. "}},
-        ]}),
+        httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"finish_reason": "stop", "message": {"content": " Добавьте пояснение. "}},
+                ]
+            },
+        ),
     ]
     provider = GigaChatProvider("Проверь документ", httpx.MockTransport(handler))
 
@@ -69,9 +73,14 @@ def test_gigachat_retries_truncated_response_with_larger_limit(handler):
     handler.side_effect = [
         httpx.Response(200, json={"access_token": "test-token"}),
         httpx.Response(200, json={"choices": [{"finish_reason": "length"}]}),
-        httpx.Response(200, json={"choices": [
-            {"finish_reason": "stop", "message": {"content": "Отчёт"}},
-        ]}),
+        httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"finish_reason": "stop", "message": {"content": "Отчёт"}},
+                ]
+            },
+        ),
     ]
     provider = GigaChatProvider("Проверь документ", httpx.MockTransport(handler))
 
@@ -102,13 +111,25 @@ def test_gigachat_does_not_retry_blacklist(handler):
     assert json.loads(handler.call_args.args[0].content)["max_tokens"] == 4096
 
 
-@pytest.mark.parametrize(("failure", "message"), [
-    (httpx.ReadTimeout("timeout"), "Истекло время"),
-    (httpx.Response(503), "HTTP 503"),
-    (httpx.Response(200, json={"choices": [
-        {"finish_reason": "stop", "message": {"content": " "}},
-    ]}), "пустой текст"),
-], ids=["timeout", "service-unavailable", "blank-content"])
+@pytest.mark.parametrize(
+    ("failure", "message"),
+    [
+        (httpx.ReadTimeout("timeout"), "Истекло время"),
+        (httpx.Response(503), "HTTP 503"),
+        (
+            httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {"finish_reason": "stop", "message": {"content": " "}},
+                    ]
+                },
+            ),
+            "пустой текст",
+        ),
+    ],
+    ids=["timeout", "service-unavailable", "blank-content"],
+)
 def test_gigachat_reports_failed_analysis(handler, failure, message):
     # Arrange
     handler.side_effect = [httpx.Response(200, json={"access_token": "test-token"}), failure]
@@ -120,5 +141,6 @@ def test_gigachat_reports_failed_analysis(handler, failure, message):
 
     # Assert
     assert [call.args[0].url.path for call in handler.call_args_list] == [
-        "/api/v2/oauth", "/v1/chat/completions",
+        "/api/v2/oauth",
+        "/v1/chat/completions",
     ]

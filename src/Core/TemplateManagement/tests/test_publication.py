@@ -1,4 +1,5 @@
 """Публикация через API в отдельной схеме тестовой базы PostgreSQL с pgvector."""
+
 import os
 from io import BytesIO
 from unittest.mock import Mock
@@ -7,11 +8,10 @@ from uuid import uuid4
 import pytest
 from docx import Document
 from fastapi.testclient import TestClient
+from llm.embeddings import EMBEDDING_DIMENSIONS, Embedder
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.engine import make_url
-
-from llm.embeddings import EMBEDDING_DIMENSIONS, Embedder
-from template_management import api, file_registry, template_file_storage, models
+from template_management import api, file_registry, models, template_file_storage
 from template_management.template_search import TemplateSearch
 from template_management.template_search.indexer import TemplateTitleEmbedding
 
@@ -59,8 +59,9 @@ def draft(catalog, monkeypatch):
     document.add_paragraph("Заявитель: {{" + key + "}}")
     content = BytesIO()
     document.save(content)
-    upload = catalog.post("/templates/upload", params={"title": "Анкета", "filename": "form.docx"},
-                          content=content.getvalue())
+    upload = catalog.post(
+        "/templates/upload", params={"title": "Анкета", "filename": "form.docx"}, content=content.getvalue()
+    )
     assert upload.status_code == 201
     return upload.json()["id"], key
 
@@ -113,11 +114,14 @@ def test_search_ranks_current_titles_and_excludes_stale_embeddings(catalog, monk
     monkeypatch.setattr(Embedder, "embed_text", Mock(return_value=query))
     with models.sessions().begin() as db:
         for key, revision, title, vector in [
-            ("draft", 0, "draft", query), ("stale", 1, "old", query),
-            ("other", 2, "other", other), ("target", 3, "target", query),
+            ("draft", 0, "draft", query),
+            ("stale", 1, "old", query),
+            ("other", 2, "other", other),
+            ("target", 3, "target", query),
         ]:
-            db.add(models.Form(id=key, revision=revision, title=key, description=key,
-                               file_key=key, filename=key + ".docx"))
+            db.add(
+                models.Form(id=key, revision=revision, title=key, description=key, file_key=key, filename=key + ".docx")
+            )
             db.flush()
             db.add(TemplateTitleEmbedding(template_id=key, title=title, embedding=vector))
 

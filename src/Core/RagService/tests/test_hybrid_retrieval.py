@@ -1,7 +1,6 @@
 from unittest.mock import Mock, patch
 
 import pytest
-
 from compare_retrieval import ComparisonRetriever
 from database.models import Chunk
 from hybrid_search import BM25, fuse_rankings
@@ -10,8 +9,7 @@ from hybrid_search import BM25, fuse_rankings
 @pytest.fixture
 def retriever():
     with patch("processing.retriever.load_cross_encoder"), patch("processing.retriever.Embedder"):
-        search = ComparisonRetriever(Mock(), "test")
-    return search
+        return ComparisonRetriever(Mock(), "test")
 
 
 def test_rrf_prefers_shared_candidate_and_breaks_ties_in_vector_order():

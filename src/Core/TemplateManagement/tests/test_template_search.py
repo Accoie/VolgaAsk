@@ -1,9 +1,8 @@
 from unittest.mock import MagicMock, Mock
 
 import pytest
-
-from template_management.template_search import TemplateIndexer, TemplateSearch, indexer, search
 from llm.embeddings import EMBEDDING_DIMENSIONS
+from template_management.template_search import TemplateIndexer, TemplateSearch, indexer, search
 
 
 @pytest.mark.parametrize(("query", "limit"), [("  ", 2), ("отпуск", 0)])

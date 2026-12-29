@@ -4,13 +4,12 @@ import json
 import sys
 from time import perf_counter
 
-from pydantic import BaseModel, StrictBool
-
+from corpus_snapshot import EvaluationCase, read_dataset
+from database.models import Chunk
 from llm.volgatech import VolgatechError, VolgatechProvider
 from processing.generator import AnswerGenerator
 from processing.retriever import DocumentFragmentRetriever
-from corpus_snapshot import EvaluationCase, read_dataset
-from database.models import Chunk
+from pydantic import BaseModel, StrictBool
 from retrieval_metrics import TOP_K, score_search_stages, summarize
 from search_fixture import EvaluationCorpus, build_retriever
 
@@ -41,7 +40,9 @@ def record_amendment_hits(result: dict, expected: list[Chunk]) -> None:
 
 
 def measure_retrieval(
-    retriever: DocumentFragmentRetriever, case: EvaluationCase, expected: list[Chunk],
+    retriever: DocumentFragmentRetriever,
+    case: EvaluationCase,
+    expected: list[Chunk],
 ) -> tuple[dict, list[str]]:
     question = case["question"]
     gold_ids = {chunk.id for chunk in expected}
@@ -89,11 +90,11 @@ async def evaluate_answer(generator, judge, result, context):
     outcome = {"answer": answer, "generation_ms": milliseconds}
     if not answer.strip():
         return {**outcome, "correct": False, "faithful": False, "reason": "Пустой ответ."}
-    data = {"question": result["question"], "reference": result["reference"],
-            "answer": answer, "context": context}
+    data = {"question": result["question"], "reference": result["reference"], "answer": answer, "context": context}
     try:
-        raw = await asyncio.to_thread(judge.request_json, JUDGE_PROMPT,
-                                      json.dumps(data, ensure_ascii=False), Judgment.model_json_schema())
+        raw = await asyncio.to_thread(
+            judge.request_json, JUDGE_PROMPT, json.dumps(data, ensure_ascii=False), Judgment.model_json_schema()
+        )
         return {**outcome, **Judgment.model_validate(raw).model_dump()}
     except ValueError as error:
         return {**outcome, "error": type(error).__name__}
@@ -131,8 +132,13 @@ def main():
         models = {"generator": provider.model, "judge": judge.model}
         asyncio.run(evaluate_generation(inputs, AnswerGenerator(provider), judge, args.jobs))
     summary = summarize(results, args.generation)
-    print(json.dumps({"count": len(results), "models": models, "summary": summary, "cases": results},
-                     ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            {"count": len(results), "models": models, "summary": summary, "cases": results},
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

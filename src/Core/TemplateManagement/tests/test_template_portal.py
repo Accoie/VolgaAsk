@@ -18,9 +18,12 @@ class TemplatePortalTest(unittest.TestCase):
         items = parse_template_catalog(page)
 
         # Assert
-        self.assertEqual([(form["filename"], form["title"]) for form in items.values()], [
-            ("form.docx", "Академический отпуск"),
-        ])
+        self.assertEqual(
+            [(form["filename"], form["title"]) for form in items.values()],
+            [
+                ("form.docx", "Академический отпуск"),
+            ],
+        )
 
     def test_download_redirect_cannot_leave_university_hosts(self):
         # Arrange

@@ -1,4 +1,5 @@
 """Метрики поиска по уникальным идентификаторам эталонных фрагментов."""
+
 import math
 import statistics
 from collections.abc import Sequence
@@ -34,7 +35,7 @@ def score_search_stages(ranked: list[Chunk], expanded: list[Chunk], gold_ids: se
     return {
         "gold_ids": sorted(gold_ids),
         "top5_ids": [chunk.id for chunk in ranked],
-        "linked_ids": [chunk.id for chunk in expanded[len(ranked):]],
+        "linked_ids": [chunk.id for chunk in expanded[len(ranked) :]],
         "top5": retrieval_metrics(ranked, gold_ids),
         "expanded_recall": retrieval_metrics(expanded, gold_ids)["recall"],
     }

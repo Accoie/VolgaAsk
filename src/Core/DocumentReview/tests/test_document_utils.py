@@ -1,8 +1,7 @@
 import pytest
-from docx import Document
-
 from document_review.docx_input.loading import load_document
 from document_review.docx_input.text_extraction import extract_text
+from docx import Document
 
 
 def test_load_document_reads_local_path_and_file_url(applicant_docx):
@@ -58,5 +57,9 @@ def test_extract_text_preserves_text_tables_and_headers_without_metadata(tmp_pat
 
     # Assert
     assert result == [
-        "Заявление", "Сумма: 150 000 рублей", "Итого", "Верхний колонтитул", "Нижний колонтитул",
+        "Заявление",
+        "Сумма: 150 000 рублей",
+        "Итого",
+        "Верхний колонтитул",
+        "Нижний колонтитул",
     ]

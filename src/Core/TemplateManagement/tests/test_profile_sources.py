@@ -1,19 +1,19 @@
 from unittest.mock import Mock
 
 import pytest
-
+from template_contracts.template_models import FieldType
 from template_management.catalog_errors import InvalidEditError
-from template_management.template_service import EditedForm
+from template_management.component_service import build_field_definition
 from template_management.models import Component, ProfileSource
 from template_management.template_repository import list_bindings
 from template_management.template_requests import ComponentInput, FieldSettings
-from template_management.component_service import build_field_definition
+from template_management.template_service import EditedForm
 
 
 def test_choice_accepts_text_source():
     db = Mock()
     db.get.return_value = ProfileSource(key="study_form", type="string")
-    settings = ComponentInput(label="Форма", type="choice", options=["очная"], profile_key="study_form")
+    settings = ComponentInput(label="Форма", type=FieldType.CHOICE, options=["очная"], profile_key="study_form")
 
     field = build_field_definition(db, {"key": "form"}, settings)
 
@@ -24,7 +24,7 @@ def test_choice_accepts_text_source():
 def test_unknown_or_incompatible_source_is_rejected(source):
     db = Mock()
     db.get.return_value = source
-    settings = ComponentInput(label="Курс", type="integer", profile_key="birth_date")
+    settings = ComponentInput(label="Курс", type=FieldType.INTEGER, profile_key="birth_date")
 
     with pytest.raises(InvalidEditError):
         build_field_definition(db, {"key": "year"}, settings)
@@ -51,11 +51,14 @@ def test_omitting_source_keeps_previous_mapping():
     assert field["profile_key"] == "phone"
 
 
-@pytest.mark.parametrize(("overrides", "expected"), [
-    ({}, "phone"),
-    ({"profile_key": "email"}, "email"),
-    ({"profile_key": None}, None),
-])
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [
+        ({}, "phone"),
+        ({"profile_key": "email"}, "email"),
+        ({"profile_key": None}, None),
+    ],
+)
 def test_published_template_resolves_library_source_and_overrides(overrides, expected):
     db = Mock()
     contact = Component(key="contact", definition={"key": "contact"}, profile_key="phone")

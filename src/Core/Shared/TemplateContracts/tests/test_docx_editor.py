@@ -2,9 +2,8 @@ from io import BytesIO
 
 from docx import Document
 from docx.shared import Cm
-
-from template_contracts.template_models import Edit
 from template_contracts.docx_editor import DocxEditor
+from template_contracts.template_models import Edit
 
 
 def test_component_in_formatted_text_and_table():

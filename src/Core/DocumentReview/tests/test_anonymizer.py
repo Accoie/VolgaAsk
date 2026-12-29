@@ -2,12 +2,11 @@ from io import BytesIO
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from docx import Document
-
 from document_review.anonymization.anonymizer import DocumentAnonymizer
 from document_review.anonymization.replacements import validate_replacements
 from document_review.docx_input.text_extraction import extract_text
 from document_review.schemas import AnonymizationError
+from docx import Document
 
 
 @pytest.mark.asyncio
@@ -78,12 +77,20 @@ async def test_anonymizer_explains_rejected_replacement_on_retry(applicant_docx,
 @pytest.mark.asyncio
 async def test_model_receives_all_paragraphs_and_replaces_labelled_and_unlabelled_data():
     # Arrange
-    paragraphs = ["Контактный телефон: +7 (900) 000-00-01", "ИНН: 123456789012", "", "Петров Пётр", "Сумма: 15000 рублей"]
-    replacements = {"items": [
-        {"paragraph_index": 0, "original": "+7 (900) 000-00-01", "replacement": "+7 (900) 000-00-02"},
-        {"paragraph_index": 1, "original": "123456789012", "replacement": "987654321098"},
-        {"paragraph_index": 3, "original": "Петров Пётр", "replacement": "Соколов Антон"},
-    ]}
+    paragraphs = [
+        "Контактный телефон: +7 (900) 000-00-01",
+        "ИНН: 123456789012",
+        "",
+        "Петров Пётр",
+        "Сумма: 15000 рублей",
+    ]
+    replacements = {
+        "items": [
+            {"paragraph_index": 0, "original": "+7 (900) 000-00-01", "replacement": "+7 (900) 000-00-02"},
+            {"paragraph_index": 1, "original": "123456789012", "replacement": "987654321098"},
+            {"paragraph_index": 3, "original": "Петров Пётр", "replacement": "Соколов Антон"},
+        ]
+    }
     model = Mock(request_json_async=AsyncMock(return_value=replacements))
 
     # Act
@@ -95,7 +102,11 @@ async def test_model_receives_all_paragraphs_and_replaces_labelled_and_unlabelle
         {"paragraph_index": index, "text": text} for index, text in enumerate(paragraphs)
     ]
     assert result == [
-        "Контактный телефон: +7 (900) 000-00-02", "ИНН: 987654321098", "", "Соколов Антон", "Сумма: 15000 рублей",
+        "Контактный телефон: +7 (900) 000-00-02",
+        "ИНН: 987654321098",
+        "",
+        "Соколов Антон",
+        "Сумма: 15000 рублей",
     ]
 
 
@@ -124,10 +135,13 @@ async def test_anonymizer_rejects_empty_text():
     model.request_json_async.assert_not_awaited()
 
 
-@pytest.mark.parametrize(("text", "amount"), [
-    ("Сумма материальной помощи: 150 000 рублей.", "150 000"),
-    ("Процентная ставка: 10%.", "10"),
-])
+@pytest.mark.parametrize(
+    ("text", "amount"),
+    [
+        ("Сумма материальной помощи: 150 000 рублей.", "150 000"),
+        ("Процентная ставка: 10%.", "10"),
+    ],
+)
 def test_validate_replacements_rejects_financial_changes(text, amount):
     # Arrange
     items = [{"paragraph_index": 0, "original": amount, "replacement": "250"}]

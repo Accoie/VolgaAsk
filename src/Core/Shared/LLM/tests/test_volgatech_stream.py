@@ -52,10 +52,13 @@ def test_valid_json_with_truncated_finish_is_not_a_completed_answer(monkeypatch,
             VolgatechProvider().request_json("instruction", "message", {})
 
 
-@pytest.mark.parametrize(("variable", "provider"), [
-    ("VOLGATECH_DOCUMENT_MODEL", VolgatechProvider.for_documents),
-    ("VOLGATECH_RECOGNITION_MODEL", VolgatechProvider.for_recognition),
-])
+@pytest.mark.parametrize(
+    ("variable", "provider"),
+    [
+        ("VOLGATECH_DOCUMENT_MODEL", VolgatechProvider.for_documents),
+        ("VOLGATECH_RECOGNITION_MODEL", VolgatechProvider.for_recognition),
+    ],
+)
 def test_specialized_provider_uses_configured_model_or_common_model(monkeypatch, variable, provider):
     monkeypatch.setenv("VOLGATECH_API_KEY", "test-token")
     monkeypatch.setenv("VOLGATECH_MODEL", "common")

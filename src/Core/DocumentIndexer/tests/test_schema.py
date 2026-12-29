@@ -1,6 +1,5 @@
-from sqlalchemy import inspect
-
 from database.schema import initialize_schema
+from sqlalchemy import inspect
 
 
 def test_upgrade_preserves_documents_relations_and_index(database):
@@ -22,12 +21,15 @@ def test_upgrade_preserves_documents_relations_and_index(database):
 
     with engine.connect() as db:
         assert db.exec_driver_sql("SELECT 'kb_document_chunk'::regclass::oid").scalar_one() == original
-        assert db.exec_driver_sql("""
+        assert (
+            db.exec_driver_sql("""
             SELECT catalog.id FROM kb_catalog_document catalog
             JOIN kb_document doc ON doc.catalog_document_id = catalog.id
             JOIN kb_document_relation rel ON rel.document_id = doc.id
             JOIN kb_document_chunk part ON part.document_id = doc.id
-        """).scalar_one() == 1
-        foreign_key, = inspect(db).get_foreign_keys("kb_document", schema=schema)
+        """).scalar_one()
+            == 1
+        )
+        (foreign_key,) = inspect(db).get_foreign_keys("kb_document", schema=schema)
         assert foreign_key["referred_table"] == "kb_catalog_document"
         assert foreign_key["name"] == "kb_document_catalog_document_id_fkey"

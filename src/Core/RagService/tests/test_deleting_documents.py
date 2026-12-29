@@ -3,14 +3,13 @@ from collections.abc import Iterator
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import insert, update
-from sqlalchemy.engine import Connection, Engine
-
-from llm.embeddings import EMBEDDING_DIMENSIONS
 from database.knowledge_models import KnowledgeDocument
 from database.models import Chunk
 from database.search import PostgresKnowledgeSearchRepository
+from llm.embeddings import EMBEDDING_DIMENSIONS
 from postgres_corpus import open_test_database
+from sqlalchemy import insert, update
+from sqlalchemy.engine import Connection, Engine
 
 QUERY_VECTOR = [1.0] * EMBEDDING_DIMENSIONS
 
@@ -43,10 +42,13 @@ def create_temporary_tables(connection: Connection) -> None:
 
 def seed_documents(connection: Connection) -> UUID:
     deleting, visible, missing = uuid4(), uuid4(), uuid4()
-    connection.execute(insert(KnowledgeDocument), [
-        {"id": deleting, "status": "deleting", "title": "Справка", "checksum": "v2"},
-        {"id": visible, "status": "ready", "title": "Справка", "checksum": "v1"},
-    ])
+    connection.execute(
+        insert(KnowledgeDocument),
+        [
+            {"id": deleting, "status": "deleting", "title": "Справка", "checksum": "v2"},
+            {"id": visible, "status": "ready", "title": "Справка", "checksum": "v1"},
+        ],
+    )
     chunks = [
         {
             "id": index,
