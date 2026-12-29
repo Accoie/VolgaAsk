@@ -3,14 +3,13 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
 
-from sqlalchemy import String, cast, exists, func, literal_column, select
+from database.knowledge_models import DocumentAmendment, KnowledgeDocument
+from database.models import Chunk
+from sqlalchemy import String, cast, exists, func, literal, literal_column, select
 from sqlalchemy.dialects.postgresql import REGCONFIG, aggregate_order_by
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql import Select
-
-from database.knowledge_models import DocumentAmendment, KnowledgeDocument
-from database.models import Chunk
 
 QUESTION_WORD = re.compile(r"[^\W_]+")
 RUSSIAN_SEARCH_CONFIG = literal_column("'russian'", type_=REGCONFIG())
@@ -26,11 +25,13 @@ class Source:
 
 
 class KnowledgeSearchRepository(Protocol):
-    def find_nearest_chunks(self, query_embedding: list[float], limit: int, documents: list[str] | None = None) -> list[Chunk]: ...
+    def find_nearest_chunks(
+        self, query_embedding: list[float], limit: int, documents: list[str] | None = None
+    ) -> list[Chunk]: ...
 
     def find_amendment_ids(self, document_ids: list[str]) -> dict[str, list[str]]: ...
 
-    def get_document_sources(self, ids: list[str]) -> dict[str, Source]: ...
+    def get_document_sources(self, document_ids: list[str]) -> dict[str, Source]: ...
 
     def find_recent_excerpts(self, question: str, found: set[int], limit: int) -> list[Chunk]: ...
 
@@ -52,27 +53,34 @@ class PostgresKnowledgeSearchRepository:
             .group_by(DocumentAmendment.target_document_id)
         )
         with Session(self.engine) as session:
-            return {document_id: amendments for document_id, amendments in session.execute(statement)}
+            return {document_id: list(amendments) for document_id, amendments in session.execute(statement)}
 
     def get_document_sources(self, document_ids: list[str]) -> dict[str, Source]:
         """Подписывает источники и указывает даты и изменяемые документы."""
         amended_document = aliased(KnowledgeDocument)
-        titles_in_order = aggregate_order_by(", ", amended_document.title)
+        titles_in_order = aggregate_order_by(literal(", "), amended_document.title)
         amended_title_list = func.string_agg(amended_document.title, titles_in_order)
         statement = (
             select(KnowledgeDocument, amended_title_list)
             .outerjoin(DocumentAmendment, DocumentAmendment.document_id == KnowledgeDocument.id)
-            .outerjoin(amended_document, (amended_document.id == DocumentAmendment.target_document_id)
-                       & (amended_document.status == READY_DOCUMENT_STATUS))
-            .where(KnowledgeDocument.status == READY_DOCUMENT_STATUS,
-                   cast(KnowledgeDocument.id, String).in_(document_ids))
+            .outerjoin(
+                amended_document,
+                (amended_document.id == DocumentAmendment.target_document_id)
+                & (amended_document.status == READY_DOCUMENT_STATUS),
+            )
+            .where(
+                KnowledgeDocument.status == READY_DOCUMENT_STATUS, cast(KnowledgeDocument.id, String).in_(document_ids)
+            )
             .group_by(KnowledgeDocument.id)
         )
         with Session(self.engine) as session:
             return {
                 str(document.id): Source(
-                    document.title, document.checksum,
-                    format_source_label(document.title, document.document_date, document.effective_date, amended_titles),
+                    document.title,
+                    document.checksum,
+                    format_source_label(
+                        document.title, document.document_date, document.effective_date, amended_titles
+                    ),
                 )
                 for document, amended_titles in session.execute(statement)
             }
@@ -85,12 +93,16 @@ class PostgresKnowledgeSearchRepository:
         statement = build_recent_excerpts_query(words, limit)
         with Session(self.engine) as session:
             return [
-                Chunk(id=chunk_id, document_id=document_id, text=excerpt, document_date=document_date, page_numbers=pages)
+                Chunk(
+                    id=chunk_id, document_id=document_id, text=excerpt, document_date=document_date, page_numbers=pages
+                )
                 for chunk_id, document_id, document_date, pages, excerpt in session.execute(statement)
                 if chunk_id not in found
             ]
 
-    def find_nearest_chunks(self, query_embedding: list[float], limit: int, documents: list[str] | None = None) -> list[Chunk]:
+    def find_nearest_chunks(
+        self, query_embedding: list[float], limit: int, documents: list[str] | None = None
+    ) -> list[Chunk]:
         """Ограничивает поиск указанными документами до выбора кандидатов."""
         statement = select(Chunk).where(is_chunk_visible())
         if documents is not None:

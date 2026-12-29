@@ -3,7 +3,6 @@ import re
 
 from .retriever import DocumentFragment
 
-
 CITATION = re.compile(r"\[\[(\d{1,6})\]\]")
 
 

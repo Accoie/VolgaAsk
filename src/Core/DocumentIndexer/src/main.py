@@ -4,13 +4,12 @@ import signal
 import sys
 from contextlib import suppress
 
-from rabbitmq import RabbitMQOptions, connect_to_broker
-from sqlalchemy.orm import sessionmaker
-
 from consumer import IndexingCommandConsumer
-from knowledge_database import create_db_engine
 from database.schema import initialize_schema
 from indexer import DocumentIndexer
+from knowledge_database import create_db_engine
+from rabbitmq import RabbitMQOptions, connect_to_broker
+from sqlalchemy.orm import sessionmaker
 
 
 async def main() -> None:

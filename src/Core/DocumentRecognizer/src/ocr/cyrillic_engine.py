@@ -1,9 +1,11 @@
+from dataclasses import replace
 from functools import cache
 
+import numpy as np
 from pydantic import FilePath
 from pydantic_settings import SettingsConfigDict
-from volgaask_settings import EnvironmentOptions
 from rapidocr import RapidOCR
+from volgaask_settings import EnvironmentOptions
 
 CYRILLIC_LINE_HEIGHT = 48
 CYRILLIC_MIN_WIDTH = 640
@@ -31,8 +33,8 @@ def load_ocr_engine():
     resize = recognizer.resize_norm_img
     min_ratio = CYRILLIC_MIN_WIDTH / CYRILLIC_LINE_HEIGHT
 
-    def resize_cyrillic_line(image, batch_ratio):
-        return resize(image, max(min_ratio, CYRILLIC_WIDTH_FACTOR * batch_ratio))
+    def resize_cyrillic_line(img: np.ndarray, max_wh_ratio: float) -> np.ndarray:
+        return resize(img, max(min_ratio, CYRILLIC_WIDTH_FACTOR * max_wh_ratio))
 
     recognizer.resize_norm_img = resize_cyrillic_line
     return engine
@@ -43,16 +45,24 @@ class DocumentOCR(RapidOCR):
         """Перепроверяет ориентацию сомнительных строк до фильтрации результатов RapidOCR."""
         read = super().recognize_txt
         result = read(img)
-        uncertain_line_indices = [line_index for line_index, score in enumerate(result.scores) if score < RELIABLE_LINE_SCORE]
+        if not result.txts:
+            return result
+        if len(result.txts) != len(img) or len(result.scores) != len(img):
+            raise ValueError("Для каждой строки нужны текст и оценка распознавания.")
+        uncertain_line_indices = [i for i, score in enumerate(result.scores) if score < RELIABLE_LINE_SCORE]
         if not uncertain_line_indices:
             return result
 
         rotated = [img[line_index][::-1, ::-1].copy() for line_index in uncertain_line_indices]
         alternate = read(rotated)
+        if not alternate.txts or len(alternate.txts) != len(uncertain_line_indices):
+            return result
+        if len(alternate.scores) != len(alternate.txts):
+            return result
+
         texts, scores = list(result.txts), list(result.scores)
         for line_index, text, score in zip(uncertain_line_indices, alternate.txts, alternate.scores, strict=True):
             more_reliable = score >= RELIABLE_LINE_SCORE and score - scores[line_index] >= MIN_ROTATION_GAIN
             if text.strip() and more_reliable:
                 texts[line_index], scores[line_index] = text, score
-        result.txts, result.scores = tuple(texts), scores
-        return result
+        return replace(result, txts=tuple(texts), scores=scores)

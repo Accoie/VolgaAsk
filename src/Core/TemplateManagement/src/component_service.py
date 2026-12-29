@@ -1,12 +1,11 @@
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
-
 from template_contracts.errors import FieldError
 from template_contracts.field_validation import FieldValidator
 from template_contracts.template_models import FieldType, TemplateField
 
 from . import component_repository as repository
-from .catalog_errors import EditConflict, InvalidEdit, MissingRecord
+from .catalog_errors import EditConflictError, InvalidEditError, MissingRecordError
 from .models import sessions
 from .template_requests import ComponentInput
 
@@ -26,7 +25,7 @@ def update_component(key: str, component_input: ComponentInput):
         repository.lock_components(db)
         component = repository.find_active_component(db, key)
         if component is None:
-            raise MissingRecord(COMPONENT_NOT_FOUND)
+            raise MissingRecordError(COMPONENT_NOT_FOUND)
         previous = repository.get_component_definition(component)
         definition = build_field_definition(db, previous, component_input)
         repository.update_component(db, component, definition)
@@ -39,8 +38,8 @@ def remove_component(key: str):
         repository.lock_components(db)
         if not repository.remove_component(db, key):
             if repository.find_active_component(db, key) is None:
-                raise MissingRecord(COMPONENT_NOT_FOUND)
-            raise EditConflict(
+                raise MissingRecordError(COMPONENT_NOT_FOUND)
+            raise EditConflictError(
                 "Компонент используется в опубликованном шаблоне. Сначала уберите его из шаблона и сохраните изменения."
             )
 
@@ -58,7 +57,7 @@ def build_field_definition(db: Session, existing_definition: dict, field_setting
         return field.model_dump()
     except ValueError as error:
         message = error.errors()[0]["msg"] if isinstance(error, ValidationError) else str(error)
-        raise InvalidEdit(message.removeprefix("Value error, ")) from error
+        raise InvalidEditError(message.removeprefix("Value error, ")) from error
 
 
 def clear_invalid_default(field: TemplateField) -> None:

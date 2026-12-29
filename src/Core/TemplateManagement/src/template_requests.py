@@ -1,6 +1,5 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-
-from template_contracts.template_models import FieldConstraints, Edit, FieldType, Identifier, Text
+from template_contracts.template_models import Edit, FieldConstraints, FieldType, Identifier, Text
 
 
 class ComponentInput(BaseModel):

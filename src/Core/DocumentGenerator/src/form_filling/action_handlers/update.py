@@ -1,5 +1,4 @@
 from number_parser import parse
-
 from template_contracts.field_validation import FieldValidator
 from template_contracts.literal_text import contains_value, literal_spans, matches_evidence, single_integer
 from template_contracts.template_models import DocumentTemplate, FieldType, FieldValue, TemplateField
@@ -8,7 +7,6 @@ from ...errors import FieldError, ProviderError
 from .. import messages
 from ..fields import list_missing_required_fields
 from ..models import DialogDecision, DialogSession, DialogState, Replacement
-
 
 MAX_CHANGE_HISTORY = 20
 

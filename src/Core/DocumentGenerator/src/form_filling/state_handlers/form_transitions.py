@@ -1,6 +1,7 @@
 from template_contracts.template_models import DocumentTemplate
-from ..fields import list_missing_required_fields
+
 from ..action_handlers import FieldRestoreHandler, FieldUpdateHandler, cancel_document
+from ..fields import list_missing_required_fields
 from ..form_replies import FormReplyWriter
 from ..models import DialogAction, DialogDecision, DialogSession, DialogState
 

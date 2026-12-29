@@ -1,18 +1,19 @@
+from template_contracts.errors import FieldError
 from template_contracts.field_validation import FieldValidator
 from template_contracts.literal_text import parse_integer
 from template_contracts.template_models import DocumentTemplate, FieldType
-from template_contracts.errors import FieldError
+
 from .context import build_form_context
-from .form_message_interpreter import FormMessageInterpreter
-from .models import DialogAction, DialogDecision, DialogSession, DialogState
-from .form_replies import FormReplyWriter
-from .state_handlers.form_transitions import FormTransitions
 from .fields import list_missing_required_fields
+from .form_message_interpreter import FormMessageInterpreter
+from .form_replies import FormReplyWriter
+from .models import DialogAction, DialogDecision, DialogSession, DialogState
 from .state_handlers import (
     FieldCollectionHandler,
-    GenerationConfirmationHandler,
     FormStateHandler,
+    GenerationConfirmationHandler,
 )
+from .state_handlers.form_transitions import FormTransitions
 
 
 class FormStateDispatcher:
@@ -56,12 +57,18 @@ class FormStateDispatcher:
             return None
         return state_handler.handle_state(session, template, decision, message)
 
-    def _resolve_form_action(self, session: DialogSession, template: DocumentTemplate, message: str, confirm: bool) -> DialogDecision:
+    def _resolve_form_action(
+        self, session: DialogSession, template: DocumentTemplate, message: str, confirm: bool
+    ) -> DialogDecision:
         """Применяет однозначные ответы локально, остальные разбирает модель."""
         if session.state == DialogState.AWAITING_GENERATION_CONFIRMATION and confirm:
             return DialogDecision(
-                action=DialogAction.GENERATE, updates={}, replacements=[], restore_fields=[],
-                reply="", reply_state=DialogState.GENERATED,
+                action=DialogAction.GENERATE,
+                updates={},
+                replacements=[],
+                restore_fields=[],
+                reply="",
+                reply_state=DialogState.GENERATED,
             )
         if session.state == DialogState.COLLECTING_DATA:
             answer = self._parse_direct_answer(session, template, message)
@@ -88,6 +95,11 @@ class FormStateDispatcher:
         elif message not in field.options:
             return None
         return DialogDecision(
-            action=DialogAction.UPDATE, updates={field.key: value}, evidence={field.key: message}, replacements=[],
-            restore_fields=[], reply="", reply_state=session.state,
+            action=DialogAction.UPDATE,
+            updates={field.key: value},
+            evidence={field.key: message},
+            replacements=[],
+            restore_fields=[],
+            reply="",
+            reply_state=session.state,
         )

@@ -5,15 +5,14 @@ from threading import Thread
 from uuid import UUID
 
 import requests
-from fastapi import FastAPI, HTTPException, Response
-from pydantic_settings import SettingsConfigDict
-from volgaask_settings import EnvironmentOptions
-from sqlalchemy import select
-
 from catalog_database import CatalogDocument, create_sessions
 from catalog_update import record_version
+from fastapi import FastAPI, HTTPException, Response
 from main import CatalogMonitor
-from portal_storage import PortalVersionChanged, import_pdf, preview_pdf
+from portal_storage import PortalVersionChangedError, import_pdf, preview_pdf
+from pydantic_settings import SettingsConfigDict
+from sqlalchemy import select
+from volgaask_settings import EnvironmentOptions
 
 
 class KnowledgeStorageOptions(EnvironmentOptions):
@@ -71,7 +70,7 @@ def save_document(catalog_document_id: UUID, document_id: UUID, checksum: str | 
     directory = KnowledgeStorageOptions.from_environment().root / "uploads"
     try:
         actual, etag = import_pdf(document.url, checksum, directory, document_id)
-    except PortalVersionChanged as error:
+    except PortalVersionChangedError as error:
         with app.state.sessions.begin() as db:
             record_version(db, document, error.checksum, error.etag)
         raise HTTPException(409) from error

@@ -1,6 +1,7 @@
 """Контракт истории для классификации и генерации ответа."""
-from dataclasses import dataclass
 from enum import StrEnum
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class QuestionKind(StrEnum):
@@ -13,12 +14,17 @@ class QuestionKind(StrEnum):
     OUT_OF_SCOPE = "out_of_scope"
 
 
-@dataclass(frozen=True)
-class HistoryEntry:
+class HistoryEntry(BaseModel):
     """Одна завершённая пара реплик."""
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
 
     question: str
     answer: str
     kind: QuestionKind = QuestionKind.NEW
     id: int | None = None
-    parentTurnId: int | None = None
+    parent_turn_id: int | None = Field(default=None, alias="parentTurnId")
+
+
+def serialize_history(history: list[HistoryEntry]) -> list[dict[str, object]]:
+    return [entry.model_dump(mode="json", by_alias=True) for entry in history]

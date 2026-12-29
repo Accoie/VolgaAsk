@@ -4,12 +4,23 @@ from pathlib import Path
 
 from pydantic import SecretStr
 from pydantic_settings import SettingsConfigDict
-from volgaask_settings import EnvironmentOptions
-from sqlalchemy import DDL, event
-from sqlalchemy import DateTime, ForeignKey, ForeignKeyConstraint, Text, UniqueConstraint, create_engine, func, select, text
+from sqlalchemy import (
+    DDL,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Text,
+    UniqueConstraint,
+    create_engine,
+    event,
+    func,
+    select,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+from volgaask_settings import EnvironmentOptions
 
 CATALOG_SCHEMA_LOCK = 384712981
 
@@ -28,7 +39,9 @@ def initialize_catalog() -> None:
 @cache
 def sessions():
     """Подключает сервис к каталогу шаблонов."""
-    url = make_url(TemplateDatabaseOptions.from_environment().dsn.get_secret_value()).set(drivername="postgresql+psycopg")
+    url = make_url(TemplateDatabaseOptions.from_environment().dsn.get_secret_value()).set(
+        drivername="postgresql+psycopg"
+    )
     return sessionmaker(create_engine(url, pool_pre_ping=True))
 
 
@@ -78,7 +91,8 @@ class ProfileSource(Base):
 
 
 event.listen(
-    ProfileSource.__table__, "after_create",
+    ProfileSource.__table__,
+    "after_create",
     DDL(Path(__file__).with_name("profile_sources.sql").read_text(encoding="utf-8")),
 )
 

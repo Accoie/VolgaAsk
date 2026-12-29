@@ -2,14 +2,13 @@ import json
 import logging
 from contextlib import asynccontextmanager
 
-from llm.volgatech import VolgatechError, VolgatechProvider
-from fastapi import FastAPI
-from fastapi.responses import StreamingResponse
-from processing.answer_service import AnswerService, Question
-
 from configs.config import ModelsConfig
 from database.search import PostgresKnowledgeSearchRepository
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
 from knowledge_database import create_db_engine
+from llm.volgatech import VolgatechError, VolgatechProvider
+from processing.answer_service import AnswerService, Question
 from processing.generator import AnswerGenerator
 from processing.retriever import DocumentFragmentRetriever
 

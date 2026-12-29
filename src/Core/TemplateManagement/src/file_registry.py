@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from . import template_file_storage
 from .models import Form, FormVersion, sessions
 
-
 STORAGE_LOCK_ID = 384712983
 CLEANUP_INTERVAL = timedelta(hours=1)
 ORPHAN_RETENTION = timedelta(days=1)

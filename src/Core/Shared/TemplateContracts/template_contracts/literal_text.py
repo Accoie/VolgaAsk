@@ -7,8 +7,7 @@ from .errors import FieldError
 from .field_validation import FieldValidator
 from .template_models import FieldType, FieldValue, TemplateField
 
-
-NUMBER = re.compile(r"(?<![\w+−-])[+−-]?\d+(?:[.,:/-]\d+|[ \u00a0\u202f]\d{3}\b)*(?!\w)")
+NUMBER = re.compile(r"(?<![\w+\N{MINUS SIGN}-])[+\N{MINUS SIGN}-]?\d+(?:[.,:/-]\d+|[ \u00a0\u202f]\d{3}\b)*(?!\w)")
 
 
 def literal_spans(text: str, fragment: str) -> Iterator[tuple[int, int]]:
@@ -94,7 +93,7 @@ def matches_date(value: str, quote: str) -> bool:
 
 
 def parse_integer(text: str) -> int | None:
-    text = text.replace("−", "-")
+    text = text.replace("\N{MINUS SIGN}", "-")
     if not text.removeprefix("-").isdecimal() and not text.removeprefix("+").isdecimal():
         return None
     try:

@@ -7,7 +7,7 @@ from docx import Document
 from fastapi.testclient import TestClient
 
 from document_generator import DocumentGenerator
-from template_contracts.catalog import TemplateCandidate, TemplateUnavailable
+from template_contracts.catalog import TemplateCandidate, TemplateUnavailableError
 from template_contracts.template_models import DocumentTemplate, TemplateField, FieldType
 
 
@@ -108,7 +108,7 @@ def test_stale_action_cannot_generate_document(client, catalog, mode):
 
 def test_missing_revision_keeps_answers_for_retry_without_repeating_selection(client, catalog):
     publish(catalog, TemplateField(key="form", type=FieldType.CHOICE, options=["очная", "заочная"]))
-    catalog.get_template.side_effect = [TemplateUnavailable("Бланк недоступен"), catalog.get_template.return_value]
+    catalog.get_template.side_effect = [TemplateUnavailableError("Бланк недоступен"), catalog.get_template.return_value]
     first = send(client, "Справка", mode="start")
 
     failed = send(client, "очная", mode="select", session=first["session"])

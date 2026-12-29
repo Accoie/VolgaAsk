@@ -1,23 +1,14 @@
 import logging
-from typing import TypedDict
 
+from chunk_types import DocumentChunk
 from docling_core.transforms.chunker.doc_chunk import DocChunk
 from docling_core.transforms.chunker.hybrid_chunker import HybridChunker
 from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
 from docling_core.types.doc.document import DoclingDocument
+from settings import ModelOptions
 from transformers import AutoTokenizer
 
-from settings import ModelOptions
-
-
 logger = logging.getLogger(__name__)
-
-
-class DocumentChunk(TypedDict):
-    text: str
-    chunk_index: int
-    headings: list[str]
-    page_numbers: list[int]
 
 
 class DocumentChunker:

@@ -4,10 +4,10 @@ from sqlalchemy.orm import Session
 from template_contracts.docx_editor import DocxEditor
 
 from . import component_repository, template_repository
-from .catalog_errors import EditConflict, InvalidEdit, MissingRecord
+from .catalog_errors import EditConflictError, InvalidEditError, MissingRecordError
 from .component_service import build_field_definition
-from .template_file_storage import read_file
 from .models import sessions
+from .template_file_storage import read_file
 from .template_requests import TemplateInput
 from .template_search import TemplateIndexer
 
@@ -17,7 +17,7 @@ TEMPLATE_NOT_FOUND = "Шаблон не найден."
 def get_form(db: Session, key: str, lock: bool = False) -> dict:
     form = template_repository.find_form(db, key, lock)
     if form is None:
-        raise MissingRecord(TEMPLATE_NOT_FOUND)
+        raise MissingRecordError(TEMPLATE_NOT_FOUND)
     form["content"] = read_file(form.pop("file_key"))
     return form
 
@@ -59,7 +59,7 @@ def prepare_edited_form(db: Session, key: str, changes: TemplateInput, lock: boo
     """Проверяет версию и вносит изменения в копию DOCX."""
     row = get_form(db, key, lock)
     if row["revision"] != changes.revision:
-        raise EditConflict("Другой сотрудник сохранил изменения. Откройте шаблон заново.")
+        raise EditConflictError("Другой сотрудник сохранил изменения. Откройте шаблон заново.")
     form = DocxEditor(row["content"])
     library = component_repository.list_component_definitions(db)
     components = list_available_fields(db, key, changes.revision, library)
@@ -69,10 +69,10 @@ def prepare_edited_form(db: Session, key: str, changes: TemplateInput, lock: boo
                 raise ValueError("Неизвестный компонент.")
             components[change.key] = build_field_definition(db, components[change.key], change)
         form.apply_paragraph_edits(changes.edits, components)
-        if set(form.keys()) - components.keys():
+        if set(form.field_keys()) - components.keys():
             raise ValueError("Документ содержит неизвестный компонент.")
     except ValueError as error:
-        raise InvalidEdit(str(error)) from error
+        raise InvalidEditError(str(error)) from error
     return EditedForm(form, components, library)
 
 
@@ -81,7 +81,7 @@ def render_template_preview(key: str, changes: TemplateInput) -> bytes:
     with sessions().begin() as db:
         edited = prepare_edited_form(db, key, changes)
     form = edited.document
-    form.fill({name: "«" + edited.fields[name]["label"] + "»" for name in form.keys()})
+    form.fill({name: "«" + edited.fields[name]["label"] + "»" for name in form.field_keys()})
     return form.serialize()
 
 
@@ -99,9 +99,9 @@ def publish_template(key: str, changes: TemplateInput):
     with sessions().begin() as db:
         component_repository.lock_components(db)
         edited = prepare_edited_form(db, key, changes, lock=True)
-        keys = edited.document.keys()
+        keys = edited.document.field_keys()
         if not keys:
-            raise InvalidEdit("Добавьте в бланк хотя бы один компонент.")
+            raise InvalidEditError("Добавьте в бланк хотя бы один компонент.")
         fields = [(name, edited.build_field_overrides(name)) for name in keys]
         publication = template_repository.Publication(
             key, changes.revision + 1, changes.title, edited.document.serialize(), fields,

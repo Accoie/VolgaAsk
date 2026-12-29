@@ -1,9 +1,9 @@
+from llm.embeddings import EMBEDDING_DIMENSIONS, Embedder
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import ForeignKey, Text, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from ..models import Base, Form, sessions
-from llm.embeddings import EMBEDDING_DIMENSIONS, Embedder
 
 
 class TemplateTitleEmbedding(Base):

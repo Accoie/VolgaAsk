@@ -2,12 +2,12 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from llm.volgatech import VolgatechProvider
 from starlette.concurrency import run_in_threadpool
+from template_contracts.catalog import TemplateUnavailableError
 
-from .catalog import TemplateUnavailable, load_template
-from .schemas import FieldValidationRequest, ExtractionRequest
+from .catalog import load_template
 from .document_recognizer import DocumentRecognizer
 from .field_extraction.validation import validate_fields
-
+from .schemas import ExtractionRequest, FieldValidationRequest
 
 MAX_FILE_BYTES = 12 * 1024 * 1024
 app = FastAPI(title="DocumentRecognizer")
@@ -39,8 +39,8 @@ def validate_document_fields(request: FieldValidationRequest):
     return validate_fields(fields, request)
 
 
-@app.exception_handler(TemplateUnavailable)
-async def handle_template_unavailable(request: Request, error: TemplateUnavailable):
+@app.exception_handler(TemplateUnavailableError)
+async def handle_template_unavailable(request: Request, error: TemplateUnavailableError):
     return PlainTextResponse(str(error), status_code=409)
 
 

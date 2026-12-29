@@ -1,8 +1,8 @@
+from llm.embeddings import Embedder
 from sqlalchemy import select
+from template_contracts.catalog import TemplateCandidate
 
 from ..models import Form, sessions
-from template_contracts.catalog import TemplateCandidate
-from llm.embeddings import Embedder
 from .indexer import TemplateTitleEmbedding
 
 TEMPLATE_SEARCH_LIMIT = 5

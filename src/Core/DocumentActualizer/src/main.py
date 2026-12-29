@@ -3,13 +3,11 @@ from threading import Event, Lock, Thread
 from time import monotonic
 
 import requests
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session, sessionmaker
-
 from catalog_database import CatalogDocument, record_sync_outcome
 from catalog_update import list_imported_documents, record_version, update_catalog
 from portal import PAGE, fetch_portal_pdf, parse_document_listing
-
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
 
 LISTING_INTERVAL_SECONDS = 300
 PDF_INTERVAL_SECONDS = 3600

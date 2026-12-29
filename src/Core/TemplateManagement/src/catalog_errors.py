@@ -1,14 +1,14 @@
-class MissingRecord(Exception):
+class MissingRecordError(Exception):
     """Бланк или компонент недоступен."""
 
 
-class EditConflict(Exception):
+class EditConflictError(Exception):
     """Правка несовместима с текущей редакцией."""
 
 
-class InvalidEdit(Exception):
+class InvalidEditError(Exception):
     """Изменения не прошли проверку."""
 
 
-class PortalUnavailable(Exception):
+class PortalUnavailableError(Exception):
     """Каталог или исходный файл недоступны."""

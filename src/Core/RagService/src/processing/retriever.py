@@ -63,21 +63,24 @@ class DocumentFragmentRetriever:
             return []
         return chunks + self._find_amendment_chunks(question, chunks, limit)
 
-    def format_contexts(
-        self, chunks: list[Chunk], *, question: str = "", excerpt_limit: int = 0
-    ) -> list[str]:
+    def format_contexts(self, chunks: list[Chunk], *, question: str = "", excerpt_limit: int = 0) -> list[str]:
         """Подписывает чанки и при необходимости добавляет короткие цитаты."""
         document_fragments = self._build_document_fragments(chunks, question, excerpt_limit)
         return [document_fragment.text for document_fragment in document_fragments]
 
     def _build_document_fragments(
-        self, chunks: list[Chunk], question: str, excerpt_limit: int,
+        self,
+        chunks: list[Chunk],
+        question: str,
+        excerpt_limit: int,
     ) -> list[DocumentFragment]:
         """Подписывает результаты поиска и дополнительные цитаты одинаково."""
         if not chunks:
             return []
         if excerpt_limit:
-            chunks = chunks + self.search_repository.find_recent_excerpts(question, {chunk.id for chunk in chunks}, excerpt_limit)
+            chunks = chunks + self.search_repository.find_recent_excerpts(
+                question, {chunk.id for chunk in chunks}, excerpt_limit
+            )
         sources = self.search_repository.get_document_sources(list({chunk.document_id for chunk in chunks}))
         document_fragments = []
         for chunk in chunks:
@@ -86,18 +89,24 @@ class DocumentFragmentRetriever:
                 # После ранжирования документ уже могли снять с публикации.
                 continue
             text = f"{source.label}\n{chunk.text}"
-            document_fragments.append(DocumentFragment(
-                text=text,
-                document_id=chunk.document_id,
-                chunk_id=chunk.id,
-                pages=chunk.page_numbers or [],
-                title=source.title,
-                version=source.version,
-            ))
+            document_fragments.append(
+                DocumentFragment(
+                    text=text,
+                    document_id=chunk.document_id,
+                    chunk_id=chunk.id,
+                    pages=chunk.page_numbers or [],
+                    title=source.title,
+                    version=source.version,
+                )
+            )
         return document_fragments
 
     def _find_amendment_chunks(
-        self, question: str, chunks: list[Chunk], limit: int, query_vector: list[float] | None = None,
+        self,
+        question: str,
+        chunks: list[Chunk],
+        limit: int,
+        query_vector: list[float] | None = None,
     ) -> list[Chunk]:
         """Ищет поправки по вопросу и по фрагментам изменяемых документов."""
         by_document: dict[str, list[Chunk]] = {}
@@ -123,7 +132,9 @@ class DocumentFragmentRetriever:
 
     @staticmethod
     def _merge_amendment_matches(
-        rankings: list[list[Chunk]], seen_ids: set[int], limit: int,
+        rankings: list[list[Chunk]],
+        seen_ids: set[int],
+        limit: int,
     ) -> list[Chunk]:
         """Берёт по одному результату с каждой позиции, начиная с поиска по вопросу."""
         selected = []
@@ -141,5 +152,5 @@ class DocumentFragmentRetriever:
         pairs = [(question, chunk.text) for chunk in candidates]
         scores = self.reranker.predict(pairs)
 
-        ranked = sorted(zip(candidates, scores), key=lambda x: x[1], reverse=True)
+        ranked = sorted(zip(candidates, scores, strict=True), key=lambda x: x[1], reverse=True)
         return [chunk for chunk, _ in ranked]

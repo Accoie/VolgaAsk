@@ -4,11 +4,10 @@ import re
 from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError
 from pydantic import BaseModel, ConfigDict, ValidationError
+from template_contracts.template_models import DocumentTemplate, TemplateField
 
 from ..instructions.form_replies import FIELD_FEEDBACK, SUMMARY_FIELDS_PLACEHOLDER
-from template_contracts.template_models import DocumentTemplate, TemplateField
 from .models import DialogAction, DialogDecision, DialogSession, DialogState
-
 
 MARKDOWN_PUNCTUATION = re.compile(r"[\\\x60*_[\]<>#&~!()+.-]")
 BACKTICK_RUN = re.compile(r"`+")

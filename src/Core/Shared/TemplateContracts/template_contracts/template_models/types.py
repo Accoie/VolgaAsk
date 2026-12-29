@@ -3,7 +3,6 @@ from typing import Annotated
 
 from pydantic import StrictInt, StringConstraints
 
-
 IDENTIFIER_PATTERN = r"^[a-z][a-z0-9_]*$"
 
 Identifier = Annotated[str, StringConstraints(pattern=IDENTIFIER_PATTERN)]

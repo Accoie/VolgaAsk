@@ -6,7 +6,7 @@ from uuid import UUID
 
 from llm.base import AsyncLLMGateway
 from llm.gigachat import GigaChatError, GigaChatProvider
-from llm.volgatech import VolgatechError, VolgatechProvider, VolgatechTimeout
+from llm.volgatech import VolgatechError, VolgatechProvider, VolgatechTimeoutError
 
 from .anonymization.anonymizer import DocumentAnonymizer
 from .docx_input.loading import load_document
@@ -38,7 +38,7 @@ class DocumentReviewService:
                 if not report.strip():
                     raise ReviewError("Проверка прервана.")
                 return "completed", report
-            except VolgatechTimeout:
+            except VolgatechTimeoutError:
                 if attempt < MAX_REVIEW_ATTEMPTS:
                     logger.warning("Повтор проверки документа %s после истечения времени ожидания", file_id)
                     await asyncio.sleep(RETRY_DELAY_SECONDS)

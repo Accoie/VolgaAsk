@@ -1,14 +1,12 @@
 import re
-
 from collections.abc import Iterator
 
-from llm.volgatech import VolgatechInvalidResponse, VolgatechProvider
+from llm.volgatech import VolgatechInvalidResponseError, VolgatechProvider
 
 from ..docx_input.text_extraction import ReviewText
 from ..instructions.personal_data import PERSONAL_DATA_INSTRUCTION, REPLACEMENT_RETRY_INSTRUCTION
-from ..schemas import AnonymizationError, REPLACEMENTS_RESPONSE_SCHEMA
+from ..schemas import REPLACEMENTS_RESPONSE_SCHEMA, AnonymizationError
 from .replacements import replace_text, validate_replacements
-
 
 WORD = re.compile(r"[^\W\d_]+")
 NUMERIC_SEQUENCE = re.compile(r"\d+(?:[\s()+./-]+\d+)*")
@@ -59,8 +57,10 @@ class DocumentAnonymizer:
         prompt = PERSONAL_DATA_INSTRUCTION
         for _ in range(MAX_REPLACEMENT_ATTEMPTS):
             try:
-                response = await self.model.request_json_async(prompt, numbered_paragraphs, REPLACEMENTS_RESPONSE_SCHEMA)
-            except VolgatechInvalidResponse:
+                response = await self.model.request_json_async(
+                    prompt, numbered_paragraphs, REPLACEMENTS_RESPONSE_SCHEMA
+                )
+            except VolgatechInvalidResponseError:
                 reason = "Ответ должен быть объектом JSON."
             else:
                 try:

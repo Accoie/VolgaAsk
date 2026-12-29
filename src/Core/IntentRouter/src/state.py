@@ -3,7 +3,6 @@ from enum import StrEnum
 from llm.conversation import HistoryEntry
 from pydantic import BaseModel, Field
 
-
 MAX_QUESTION_CHARS = 4000
 
 

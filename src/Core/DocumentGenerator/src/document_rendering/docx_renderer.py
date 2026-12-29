@@ -1,10 +1,10 @@
 import logging
 
 from template_contracts.docx_editor import DocxEditor
-from template_contracts.template_models import DocumentTemplate, FieldValue
-from ..errors import DocumentError
 from template_contracts.field_validation import FieldValidator
+from template_contracts.template_models import DocumentTemplate, FieldValue
 
+from ..errors import DocumentError
 
 logger = logging.getLogger(__name__)
 

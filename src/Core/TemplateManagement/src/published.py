@@ -1,8 +1,9 @@
 """Внутренний API потребителей опубликованных бланков."""
 import base64
 
-from fastapi import APIRouter, HTTPException, Body
+from fastapi import APIRouter, Body, HTTPException
 from template_contracts.errors import DocumentError
+
 from . import template_repository
 from .template_repository import TemplateRepository
 from .template_search import TemplateSearch
@@ -30,6 +31,8 @@ def version(template_id: str):
     """Возвращает точную редакцию для начатого диалога."""
     try:
         template = TemplateRepository().get_template(template_id)
+        if not template.content:
+            raise DocumentError("Файл шаблона недоступен.")
     except DocumentError as error:
         raise HTTPException(404, str(error)) from error
     return template.model_dump() | {"content": base64.b64encode(template.content).decode()}

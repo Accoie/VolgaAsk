@@ -2,12 +2,11 @@ import json
 from collections.abc import Callable
 from enum import StrEnum
 
-from llm.conversation import QuestionKind
-from llm.volgatech import VolgatechError, VolgatechInvalidResponse
+from llm.conversation import QuestionKind, serialize_history
+from llm.volgatech import VolgatechError, VolgatechInvalidResponseError
 from pydantic import BaseModel
 
 from .state import MAX_QUESTION_CHARS, ChatMode, IntentRequest
-
 
 DOCUMENT_MESSAGE_MAX_CHARS = 800
 TOPIC_MAX_CHARS = 160
@@ -34,11 +33,19 @@ class IntentDecision(BaseModel):
 Predictor = Callable[[str, str, dict], dict]
 
 ACTION_DESCRIPTIONS = {
-    IntentAction.QUESTION: "Нужен ответ словами. Сюда входят вопросы о фактах, возражения, уточнения и вопросы о порядке оформления.",
+    IntentAction.QUESTION: (
+        "Нужен ответ словами. Сюда входят вопросы о фактах, возражения, уточнения и вопросы о порядке оформления."
+    ),
     IntentAction.DOCUMENT: "Просит начать оформление для себя или переключиться на другой документ.",
-    IntentAction.CLARIFY: "Есть основания предполагать и запрос информации, и создание файла, например назван только вид документа.",
-    IntentAction.CONTINUE: "Принимает предложение, отвечает на вопрос о поле, исправляет или подтверждает данные черновика.",
-    IntentAction.CANCEL: "Отказывается от предложения оформить документ, прекращает заполнение или отказывается от обоих сценариев.",
+    IntentAction.CLARIFY: (
+        "Есть основания предполагать и запрос информации, и создание файла, например назван только вид документа."
+    ),
+    IntentAction.CONTINUE: (
+        "Принимает предложение, отвечает на вопрос о поле, исправляет или подтверждает данные черновика."
+    ),
+    IntentAction.CANCEL: (
+        "Отказывается от предложения оформить документ, прекращает заполнение или отказывается от обоих сценариев."
+    ),
     IntentAction.PAUSE: "Хочет пока перейти к обычному чату, но ещё не задал вопрос.",
     IntentAction.RESUME: "Просит вернуться к отложенному заполнению.",
 }
@@ -62,13 +69,15 @@ question — просит объяснить порядок действий, з
 Для question или document верни в topic только короткую дословную цитату из истории, если без неё неясно,
 о чём спрашивает пользователь или какой документ он хочет оформить. Если реплика самостоятельна, верни пустую строку.
 В поле kind для question выбери:
-source_request — просит источник именно предыдущего ответа («а что за документ, ты можешь сказать?», «где это написано?»).
+source_request — просит источник именно предыдущего ответа («а что за документ, ты можешь\
+ сказать?», «где это написано?»).
 explanation — пересказать или упростить предыдущий ответ без новых условий.
 verification — проверить предыдущий ответ («ты уверен?», «перепроверь»).
 follow_up — уточняет условия той же темы («а если 85?», «а для заочников?»).
 small_talk — только приветствие, благодарность или прощание без вопроса.
 out_of_scope — явно посторонняя тема, например текущее время на часах или погода. Режим работы вуза относится к вузу.
-new_question — самостоятельный вопрос, в том числе о документах по новой теме. Для других действий тоже укажи new_question.
+new_question — самостоятельный вопрос, в том числе о документах по новой теме. Для других\
+ действий тоже укажи new_question.
 Вопрос об источнике не означает просьбу оформить документ.
 Для clarify, cancel, pause и resume сформулируй в reply одну короткую естественную реплику на русском.
 При clarify уточни, нужна справочная информация или оформление документа, учитывая тему и предыдущую попытку.
@@ -92,7 +101,7 @@ def classify_intent(request: IntentRequest, predict: Predictor) -> IntentDecisio
     try:
         prediction = predict(*build_classification_prompt(request, actions))
         return validate_intent_prediction(prediction, request, actions)
-    except VolgatechInvalidResponse:
+    except VolgatechInvalidResponseError:
         return build_question_decision(request)
     except VolgatechError:
         if question_only:
@@ -122,13 +131,16 @@ def validate_intent_prediction(prediction: dict, request: IntentRequest, actions
     if action in tuple(QuestionKind):
         prediction = dict(prediction, kind=action, action=IntentAction.QUESTION)
     elif action not in actions:
-        raise VolgatechInvalidResponse("Модель выбрала недоступное действие.")
+        raise VolgatechInvalidResponseError("Модель выбрала недоступное действие.")
     decision = parse_intent_decision(prediction, request)
     needs_reply = decision.action in (
-        IntentAction.CLARIFY, IntentAction.CANCEL, IntentAction.PAUSE, IntentAction.RESUME,
+        IntentAction.CLARIFY,
+        IntentAction.CANCEL,
+        IntentAction.PAUSE,
+        IntentAction.RESUME,
     )
     if needs_reply and not decision.reply:
-        raise VolgatechInvalidResponse("Модель не вернула реплику для действия.")
+        raise VolgatechInvalidResponseError("Модель не вернула реплику для действия.")
     return decision
 
 
@@ -136,18 +148,22 @@ def build_classification_prompt(request: IntentRequest, actions: list[IntentActi
     """Объединяет маршрутизацию и подготовку поискового запроса в одном вызове."""
     action_descriptions = "\n".join(f"{action} — {ACTION_DESCRIPTIONS[action]}" for action in actions)
     instruction = f"{INTENT_INSTRUCTION}\n\nДоступные действия:\n{action_descriptions}"
-    context = json.dumps({
-        "история": request.model_dump(mode="json")["history"],
-        "этап черновика": request.document_state,
-        "последний вопрос по черновику": request.document_message[:DOCUMENT_MESSAGE_MAX_CHARS],
-        "черновик отложен": request.paused,
-        "тема ожидающего уточнения": request.routing_question,
-        "последняя реплика пользователя": request.question,
-    }, ensure_ascii=False)
+    context = json.dumps(
+        {
+            "история": serialize_history(request.history),
+            "этап черновика": request.document_state,
+            "последний вопрос по черновику": request.document_message[:DOCUMENT_MESSAGE_MAX_CHARS],
+            "черновик отложен": request.paused,
+            "тема ожидающего уточнения": request.routing_question,
+            "последняя реплика пользователя": request.question,
+        },
+        ensure_ascii=False,
+    )
     schema = {
         "type": "object",
         "properties": {
-            "action": {"type": "string", "enum": actions}, "topic": {"type": "string"},
+            "action": {"type": "string", "enum": actions},
+            "topic": {"type": "string"},
             "kind": {"type": "string", "enum": list(QuestionKind)},
             "reply": {"type": "string"},
         },
@@ -172,7 +188,10 @@ def parse_intent_decision(result: dict, request: IntentRequest) -> IntentDecisio
     query = build_search_query(request, kind, topic) if action == IntentAction.QUESTION else ""
     reply = result.get("reply")
     return IntentDecision(
-        action=action, topic=topic, kind=kind, search_query=query,
+        action=action,
+        topic=topic,
+        kind=kind,
+        search_query=query,
         reply=reply.strip() if isinstance(reply, str) else "",
     )
 

@@ -2,6 +2,8 @@ from dataclasses import dataclass, field
 from uuid import uuid4
 
 from template_contracts.template_models import FieldValue, TemplateChoice
+
+from ...errors import DocumentError
 from .state import DialogState
 
 
@@ -18,3 +20,8 @@ class DialogSession:
     profile_keys: list[str] = field(default_factory=list)
     recent_messages: list[str] = field(default_factory=list, repr=False)
     changes: list[dict[str, FieldValue | None]] = field(default_factory=list, repr=False)
+
+    def require_template_id(self) -> str:
+        if not self.template_id:
+            raise DocumentError("Не выбран шаблон документа.")
+        return self.template_id

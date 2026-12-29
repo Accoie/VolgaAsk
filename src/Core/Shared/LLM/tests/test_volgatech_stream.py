@@ -2,7 +2,7 @@ import json
 
 import httpx
 import pytest
-from llm.volgatech import VolgatechError, VolgatechInvalidResponse, VolgatechProvider
+from llm.volgatech import VolgatechError, VolgatechInvalidResponseError, VolgatechProvider
 
 
 @pytest.mark.parametrize("completion", ["data: [DONE]\n\n", ""])
@@ -33,7 +33,7 @@ def test_json_stream_requires_completion(monkeypatch, completion):
             result = provider.request_json("instruction", "message", {"type": "object"})
             assert result == {"count": 3, "accepted": True}
         else:
-            with pytest.raises(VolgatechInvalidResponse):
+            with pytest.raises(VolgatechInvalidResponseError):
                 provider.request_json("instruction", "message", {"type": "object"})
 
 
@@ -48,7 +48,7 @@ def test_valid_json_with_truncated_finish_is_not_a_completed_answer(monkeypatch,
         response = httpx.Response(200, text=f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n")
     with httpx.Client(transport=httpx.MockTransport(lambda _: response)) as client:
         monkeypatch.setattr(httpx, "stream", client.stream)
-        with pytest.raises(VolgatechInvalidResponse):
+        with pytest.raises(VolgatechInvalidResponseError):
             VolgatechProvider().request_json("instruction", "message", {})
 
 

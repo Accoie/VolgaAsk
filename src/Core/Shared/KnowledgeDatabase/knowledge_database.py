@@ -1,8 +1,8 @@
 from pydantic import SecretStr
 from pydantic_settings import SettingsConfigDict
-from volgaask_settings import EnvironmentOptions
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
+from volgaask_settings import EnvironmentOptions
 
 CONNECT_TIMEOUT_SECONDS = 5
 

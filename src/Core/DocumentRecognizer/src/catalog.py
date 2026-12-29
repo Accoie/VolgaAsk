@@ -1,5 +1,6 @@
-from template_contracts.catalog import TemplateCatalogClient, TemplateUnavailable
+from template_contracts.catalog import TemplateCatalogClient
 from template_contracts.template_models import TemplateField
+
 from .schemas import PublishedTemplate
 
 

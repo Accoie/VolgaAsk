@@ -1,9 +1,10 @@
 """Поиск и подготовка ответа по контексту диалога."""
+
 import asyncio
 import json
 from typing import Annotated
 
-from llm.conversation import HistoryEntry, QuestionKind
+from llm.conversation import HistoryEntry, QuestionKind, serialize_history
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from .citations import extract_citations, reference
@@ -57,8 +58,10 @@ class AnswerService:
 
         cited: dict[int, DocumentFragment] = {}
         contexts = [document_fragment.text for document_fragment in document_fragments]
-        history = json.dumps(request.model_dump(mode="json")["history"], ensure_ascii=False) if request.history else ""
-        async for word in self.answer_generator.generate_stream(request.question, contexts, history, instruction=instruction):
+        history = json.dumps(serialize_history(request.history), ensure_ascii=False) if request.history else ""
+        async for word in self.answer_generator.generate_stream(
+            request.question, contexts, history, instruction=instruction
+        ):
             token = extract_citations(word, document_fragments, cited)
             if token:
                 yield {"type": "token", "text": token}
@@ -68,7 +71,8 @@ class AnswerService:
         """Ограничивает одновременную работу модели поиска."""
         async with self.model_lock:
             return await asyncio.to_thread(
-                self.document_fragment_retriever.retrieve_document_fragments, request.search_query,
+                self.document_fragment_retriever.retrieve_document_fragments,
+                request.search_query,
             )
 
 

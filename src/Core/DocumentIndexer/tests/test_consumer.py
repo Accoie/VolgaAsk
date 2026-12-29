@@ -9,7 +9,7 @@ import pytest
 from pamqp.commands import Basic
 
 from consumer import FAILED_QUEUE, MAX_ATTEMPTS, QUEUE, IndexingCommandConsumer, IndexingCommand
-from pipeline import DocumentError, DocumentFailure
+from pipeline import DocumentError, DocumentProcessingError
 from indexer import DocumentIndexer
 
 
@@ -95,7 +95,7 @@ async def test_temporary_outage_retries_with_same_identity_and_increased_attempt
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("attempt", "error", "code"), [
     (1, ValueError("Invalid index"), DocumentError.INDEX_FAILED),
-    (MAX_ATTEMPTS, DocumentFailure(DocumentError.CHECKER_TIMEOUT), DocumentError.CHECKER_TIMEOUT),
+    (MAX_ATTEMPTS, DocumentProcessingError(DocumentError.CHECKER_TIMEOUT), DocumentError.CHECKER_TIMEOUT),
 ])
 async def test_permanent_or_exhausted_failure_is_quarantined_and_recorded(attempt, error, code):
     command, message = indexing_delivery(attempt)

@@ -58,12 +58,12 @@ class TemplateCatalogClient:
             with httpx.Client(timeout=CATALOG_TIMEOUT_SECONDS) as client:
                 response = client.get(url) if query is None else client.post(url, json={"query": query})
             if response.status_code == 404:
-                raise TemplateUnavailable("Шаблон изменился или снят с публикации.")
+                raise TemplateUnavailableError("Шаблон изменился или снят с публикации.")
             response.raise_for_status()
             return response.json()
         except httpx.HTTPError as error:
             raise DocumentError("Каталог шаблонов временно недоступен.") from error
 
 
-class TemplateUnavailable(DocumentError):
+class TemplateUnavailableError(DocumentError):
     """Запрошенная версия отсутствует в каталоге."""

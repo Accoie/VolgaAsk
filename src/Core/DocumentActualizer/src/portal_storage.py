@@ -5,7 +5,7 @@ from uuid import UUID
 from portal import fetch_portal_pdf
 
 
-class PortalVersionChanged(Exception):
+class PortalVersionChangedError(Exception):
     """Файл на портале изменился после синхронизации."""
 
     def __init__(self, checksum: str, etag: str | None):
@@ -29,7 +29,7 @@ def import_pdf(url: str, checksum: str | None, directory: Path, document_id: UUI
         with output:
             actual, etag = fetch_portal_pdf(url, output)
             if checksum is not None and actual != checksum:
-                raise PortalVersionChanged(actual, etag)
+                raise PortalVersionChangedError(actual, etag)
             return actual, etag
     except Exception:
         path.unlink(missing_ok=True)

@@ -1,19 +1,20 @@
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import PurePosixPath
-from fastapi import FastAPI, APIRouter, HTTPException, Query, Request, Response
+
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from . import source_repository, source_service
-from .catalog_errors import EditConflict, InvalidEdit, MissingRecord, PortalUnavailable
+from .catalog_errors import EditConflictError, InvalidEditError, MissingRecordError, PortalUnavailableError
 from .file_registry import maintain_storage
-from .template_file_storage import read_file
 from .models import initialize_catalog
 from .published import router as published_router
+from .template_file_storage import read_file
 from .template_repository import TemplateRepository
-from .template_routes import DOCX, router as management_router
-
+from .template_routes import DOCX
+from .template_routes import router as management_router
 
 router = APIRouter(prefix="/templates")
 
@@ -89,7 +90,7 @@ async def lifespan(app):
         await cleanup
 
 
-ERROR_STATUS = {MissingRecord: 404, InvalidEdit: 422, EditConflict: 409, PortalUnavailable: 502}
+ERROR_STATUS = {MissingRecordError: 404, InvalidEditError: 422, EditConflictError: 409, PortalUnavailableError: 502}
 
 
 async def handle_catalog_error(request: Request, error: Exception) -> JSONResponse:

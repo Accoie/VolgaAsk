@@ -1,14 +1,12 @@
 import hashlib
 import tomllib
-from pathlib import Path
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from threading import Lock
 from time import monotonic
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 
 import requests
 from bs4 import BeautifulSoup, Tag
-
 
 with Path(__file__).with_name("portal.toml").open("rb") as settings:
     PORTAL = tomllib.load(settings)
@@ -68,11 +66,12 @@ def extract_link_caption(link: Tag) -> str:
     if heading:
         service = heading.get_text(" ", strip=True)
         step = link.find_parent("li")
-        if step and step.parent.name == "ol":
+        if step and step.parent and step.parent.name == "ol":
             number = len(step.find_previous_siblings("li")) + 1
             service += f" (вариант {number})"
         return service if title.casefold() in PORTAL["generic_captions"] else f"{service} — {title}"
-    return title or link.get("title", "")
+    caption = link.get("title")
+    return title or (caption if isinstance(caption, str) else "")
 
 
 def extract_form_filename(url, link):

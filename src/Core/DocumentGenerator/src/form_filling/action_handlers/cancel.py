@@ -11,4 +11,6 @@ def cancel_document(session: DialogSession, decision: DialogDecision) -> None:
     session.profile_keys.clear()
     session.recent_messages.clear()
     session.changes.clear()
-    session.message = get_state_reply(decision, session.state) or "Не удалось получить ответ модели при отмене оформления."
+    session.message = (
+        get_state_reply(decision, session.state) or "Не удалось получить ответ модели при отмене оформления."
+    )

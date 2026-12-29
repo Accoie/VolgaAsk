@@ -1,9 +1,8 @@
 from uuid import uuid4
 
+from catalog_database import CatalogDocument, LibraryDocument
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
-
-from catalog_database import CatalogDocument, LibraryDocument
 
 
 def update_catalog(db: Session, entries: dict[str, tuple[str, str]]) -> None:

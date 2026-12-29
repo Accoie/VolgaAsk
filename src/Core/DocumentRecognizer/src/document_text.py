@@ -1,11 +1,13 @@
+import zlib
+from collections.abc import Callable
 from contextlib import closing
 from math import isfinite
 from threading import Lock
-from zlib import error as CompressionError
+from typing import cast
 
 import pypdfium2 as pdfium
 from pypdfium2.raw import FPDF_PAGEOBJ_IMAGE
-from template_contracts.docx_parts import read_docx_parts, iter_visible_paragraphs
+from template_contracts.docx_parts import iter_visible_paragraphs, read_docx_parts
 
 from .ocr.line_recognition import recognize_image
 from .schemas import MAX_TEXT_LENGTH, TextBlock
@@ -55,7 +57,7 @@ def _read_docx(content: bytes) -> str:
     """Собирает фрагменты абзацев, включая текст внутри таблиц."""
     try:
         parts = read_docx_parts(content)
-    except (RuntimeError, CompressionError, EOFError) as error:
+    except (RuntimeError, zlib.error, EOFError) as error:
         raise ValueError("Не удалось открыть DOCX. Проверьте файл и снимите защиту.") from error
     return "\n".join(line for root in parts.values() for line in iter_visible_paragraphs(root))
 
@@ -92,7 +94,9 @@ def _extract_pdf_page_text(page: pdfium.PdfPage) -> str:
     if text.strip() and not _requires_page_ocr(page, size, text):
         return text
     scale = min(PDF_SCALE, MAX_PAGE_SIDE_PX / max(size))
-    with closing(page.render(scale=scale)) as bitmap, bitmap.to_pil().convert("RGB") as image:
+    # PDFium поддерживает дробный масштаб, хотя Pyright выводит int из значения по умолчанию.
+    render = cast(Callable[[float], pdfium.PdfBitmap], page.render)
+    with closing(render(scale)) as bitmap, bitmap.to_pil().convert("RGB") as image:
         recognized = [block.text for block in recognize_image(image)]
     lines = text.splitlines()
     known = {" ".join(line.casefold().split()) for line in lines}

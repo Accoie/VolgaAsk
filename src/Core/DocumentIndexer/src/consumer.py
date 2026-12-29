@@ -7,12 +7,12 @@ import httpx
 from aio_pika import DeliveryMode, Message
 from aio_pika.abc import AbstractExchange, AbstractIncomingMessage, AbstractRobustConnection
 from aio_pika.exceptions import AMQPError, ChannelInvalidStateError
-from pamqp.commands import Basic
-from pydantic import BaseModel, Field, ValidationError, model_validator
-from sqlalchemy.exc import OperationalError, TimeoutError as DatabaseTimeout
-
 from indexer import DocumentIndexer
-from pipeline import DocumentError, DocumentFailure
+from pamqp.commands import Basic
+from pipeline import DocumentError, DocumentProcessingError
+from pydantic import BaseModel, Field, ValidationError, model_validator
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as DatabaseTimeout
 
 QUEUE = "document_processing"
 FAILED_QUEUE = f"{QUEUE}_failed"
@@ -111,7 +111,7 @@ class IndexingCommandConsumer:
 
 
 def is_retryable_failure(error: Exception) -> bool:
-    if isinstance(error, DocumentFailure):
+    if isinstance(error, DocumentProcessingError):
         return error.retryable
     if isinstance(error, httpx.HTTPStatusError):
         return error.response.status_code >= 500 or error.response.status_code in {408, 429}
@@ -121,7 +121,7 @@ def is_retryable_failure(error: Exception) -> bool:
 def classify_indexing_failure(command: IndexingCommand, error: Exception) -> DocumentError:
     if command.message_type == "delete_document":
         return DocumentError.DELETE_FAILED
-    if isinstance(error, DocumentFailure):
+    if isinstance(error, DocumentProcessingError):
         return error.code
     return DocumentError.INDEX_FAILED
 

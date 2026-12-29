@@ -2,7 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from template_management.catalog_errors import InvalidEdit
+from template_management.catalog_errors import InvalidEditError
 from template_management.template_service import EditedForm
 from template_management.models import Component, ProfileSource
 from template_management.template_repository import list_bindings
@@ -26,7 +26,7 @@ def test_unknown_or_incompatible_source_is_rejected(source):
     db.get.return_value = source
     settings = ComponentInput(label="Курс", type="integer", profile_key="birth_date")
 
-    with pytest.raises(InvalidEdit):
+    with pytest.raises(InvalidEditError):
         build_field_definition(db, {"key": "year"}, settings)
 
 

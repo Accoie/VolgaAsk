@@ -3,11 +3,11 @@ from unittest.mock import MagicMock, Mock
 import pytest
 from docling.datamodel.base_models import DoclingComponentType, ErrorItem, FailureCategory
 from docling.exceptions import ConversionError
-from llm.volgatech import VolgatechError, VolgatechTimeout
+from llm.volgatech import VolgatechError, VolgatechTimeoutError
 
 import pipeline as pipeline_module
 from converter import PdfConverter
-from pipeline import DocumentError, DocumentFailure, process_pdf, sample_document_text
+from pipeline import DocumentError, DocumentProcessingError, process_pdf, sample_document_text
 
 PDF = b"%PDF-1.7\nSynthetic integration fixture"
 
@@ -18,7 +18,7 @@ def test_pipeline_rejects_non_pdf(tmp_path):
     pdf.write_bytes(b"Not a PDF")
 
     # Act
-    with pytest.raises(DocumentFailure, match="invalid_pdf") as failure:
+    with pytest.raises(DocumentProcessingError, match="invalid_pdf") as failure:
         process_pdf(pdf)
 
     # Assert
@@ -35,7 +35,7 @@ def test_pipeline_rejects_pdf_over_page_limit(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline_module.pdfium, "PdfDocument", Mock(return_value=pdf))
 
     # Act
-    with pytest.raises(DocumentFailure) as failure:
+    with pytest.raises(DocumentProcessingError) as failure:
         process_pdf(original)
 
     # Assert
@@ -102,7 +102,7 @@ def test_pipeline_rejects_empty_text_before_calling_llm(tmp_path, monkeypatch, p
     monkeypatch.setattr(pipeline_module, "validate_text_readability", validate_text_readability)
 
     # Act
-    with pytest.raises(DocumentFailure) as failure:
+    with pytest.raises(DocumentProcessingError) as failure:
         process_pdf(tmp_path / "source.pdf")
 
     # Assert
@@ -112,7 +112,7 @@ def test_pipeline_rejects_empty_text_before_calling_llm(tmp_path, monkeypatch, p
 
 
 @pytest.mark.parametrize(("provider_error", "error_code"), [
-    (VolgatechTimeout("Timeout"), DocumentError.CHECKER_TIMEOUT),
+    (VolgatechTimeoutError("Timeout"), DocumentError.CHECKER_TIMEOUT),
     (VolgatechError("Unavailable"), DocumentError.CHECKER_UNAVAILABLE),
 ])
 def test_pipeline_propagates_llm_errors_without_reconverting(tmp_path, monkeypatch, pipeline_models, provider_error, error_code):
@@ -124,7 +124,7 @@ def test_pipeline_propagates_llm_errors_without_reconverting(tmp_path, monkeypat
     monkeypatch.setattr(pipeline_module.VolgatechProvider, "for_documents", Mock(return_value=provider))
 
     # Act
-    with pytest.raises(DocumentFailure) as failure:
+    with pytest.raises(DocumentProcessingError) as failure:
         process_pdf(original)
 
     # Assert
@@ -142,7 +142,7 @@ def test_pipeline_rejects_garbled_text_before_chunking(tmp_path, monkeypatch, pi
     monkeypatch.setattr(pipeline_module.VolgatechProvider, "for_documents", Mock(return_value=provider))
 
     # Act
-    with pytest.raises(DocumentFailure) as failure:
+    with pytest.raises(DocumentProcessingError) as failure:
         process_pdf(tmp_path / "source.pdf")
 
     # Assert
@@ -158,7 +158,7 @@ def test_pipeline_rejects_an_empty_chunk_list(tmp_path, monkeypatch, pipeline_mo
     monkeypatch.setattr(pipeline_module, "validate_text_readability", Mock())
 
     # Act
-    with pytest.raises(DocumentFailure) as failure:
+    with pytest.raises(DocumentProcessingError) as failure:
         process_pdf(tmp_path / "source.pdf")
 
     # Assert

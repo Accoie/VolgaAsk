@@ -7,7 +7,7 @@ from docx import Document
 from document_review import DocumentReviewService
 from document_review import document_review_service
 from document_review.schemas import AnonymizationError, ReviewError
-from llm.volgatech import VolgatechError, VolgatechTimeout
+from llm.volgatech import VolgatechError, VolgatechTimeoutError
 
 
 @pytest.fixture
@@ -154,7 +154,7 @@ async def test_stored_review_stops_after_repeated_model_timeouts(service, applic
     applicant_docx.rename(chat_folder / f"{file_id}.docx")
     monkeypatch.setattr(document_review_service, "STORAGE_ROOT", tmp_path)
     monkeypatch.setattr(document_review_service.asyncio, "sleep", AsyncMock())
-    service.model.request_json_async.side_effect = VolgatechTimeout("Истекло время ожидания модели.")
+    service.model.request_json_async.side_effect = VolgatechTimeoutError("Истекло время ожидания модели.")
 
     # Act
     status, report = await service.review_stored_document(chat_id, file_id, allow_external=True)

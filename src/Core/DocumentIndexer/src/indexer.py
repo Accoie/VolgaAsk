@@ -1,11 +1,11 @@
 import logging
 from uuid import UUID, uuid4
 
+from chunk_types import EmbeddedDocumentChunk
+from database.models import Chunk, Document, DocumentAmendment, DocumentUpdate, OutboxMessage
+from pipeline import DocumentError, DocumentProcessingError, process_pdf
 from sqlalchemy import delete, exists, insert, select, update
 from sqlalchemy.orm import Session, sessionmaker
-
-from database.models import Chunk, Document, DocumentAmendment, DocumentUpdate, OutboxMessage
-from pipeline import DocumentError, DocumentFailure, process_pdf
 from storage import original_pdf_path, resolve_pdf_path, uploaded_pdf_path
 
 INDEXABLE_STATUSES = {"queued", "indexing"}
@@ -23,7 +23,7 @@ class DocumentIndexer:
         try:
             path = resolve_pdf_path(document_id, file_path)
             chunks, ocr_applied = process_pdf(path)
-        except DocumentFailure as error:
+        except DocumentProcessingError as error:
             if error.retryable:
                 raise
             self.mark_failed(document_id, error.code)
@@ -49,7 +49,7 @@ class DocumentIndexer:
     def _save_index(
         self,
         document_id: UUID,
-        chunks: list[dict],
+        chunks: list[EmbeddedDocumentChunk],
         ocr_applied: bool,
     ) -> None:
         with self.sessions.begin() as db:
@@ -72,12 +72,18 @@ class DocumentIndexer:
             return
 
         previous = db.get(Document, pending.previous_id, with_for_update=True)
-        if previous is None or previous.status != "ready" or previous.catalog_document_id != document.catalog_document_id:
+        if (
+            previous is None
+            or previous.status != "ready"
+            or previous.catalog_document_id != document.catalog_document_id
+        ):
             raise ValueError("Исходный документ для обновления недоступен")
 
         links = update(DocumentAmendment)
         db.execute(links.where(DocumentAmendment.document_id == previous.id).values(document_id=document.id))
-        db.execute(links.where(DocumentAmendment.target_document_id == previous.id).values(target_document_id=document.id))
+        db.execute(
+            links.where(DocumentAmendment.target_document_id == previous.id).values(target_document_id=document.id)
+        )
         db.execute(delete(Chunk).where(Chunk.document_id == str(previous.id)))
         db.delete(pending)
         db.flush()
@@ -97,16 +103,19 @@ class DocumentIndexer:
         uploaded_pdf_path(document_id).unlink(missing_ok=True)
 
     @staticmethod
-    def _save_chunks(db: Session, document: Document, chunks: list[dict]) -> None:
+    def _save_chunks(db: Session, document: Document, chunks: list[EmbeddedDocumentChunk]) -> None:
         document_id = str(document.id)
         document_date = document.document_date.isoformat() if document.document_date else None
         amendment_exists = exists().where(DocumentAmendment.document_id == document.id)
         is_amendment = bool(db.scalar(select(amendment_exists)))
         db.execute(delete(Chunk).where(Chunk.document_id == document_id))
-        db.execute(insert(Chunk), [
-            dict(chunk, document_id=document_id, document_date=document_date, amendant=is_amendment)
-            for chunk in chunks
-        ])
+        db.execute(
+            insert(Chunk),
+            [
+                dict(chunk, document_id=document_id, document_date=document_date, amendant=is_amendment)
+                for chunk in chunks
+            ],
+        )
 
     def mark_failed(self, document_id: UUID, error_code: DocumentError) -> None:
         """Поздняя ошибка не должна менять уже опубликованный или удаляемый документ."""

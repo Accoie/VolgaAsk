@@ -1,4 +1,5 @@
 from template_contracts.template_models import DocumentTemplate
+
 from ..models import DialogDecision, DialogSession
 from .form_transitions import FormTransitions
 

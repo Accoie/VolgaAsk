@@ -65,21 +65,32 @@ class ReviewCommandConsumer:
 
     async def _run_review(self, command: ReviewCommand) -> ReviewResult:
         status, report = await self._review_service.review_stored_document(
-            command.chat_id, command.file_id, allow_external=command.allow_external,
+            command.chat_id,
+            command.file_id,
+            allow_external=command.allow_external,
         )
         return ReviewResult(
-            message_id=uuid5(command.message_id, RESULT_QUEUE), request_id=command.message_id,
-            turn_id=command.turn_id, chat_id=command.chat_id, file_id=command.file_id,
-            status=status, report=report,
+            message_id=uuid5(command.message_id, RESULT_QUEUE),
+            request_id=command.message_id,
+            turn_id=command.turn_id,
+            chat_id=command.chat_id,
+            file_id=command.file_id,
+            status=status,
+            report=report,
         )
 
     @staticmethod
     async def _publish_review_result(exchange: AbstractExchange, result: ReviewResult) -> bool:
         confirmation = await exchange.publish(
             Message(
-                result.model_dump_json().encode(), delivery_mode=DeliveryMode.PERSISTENT,
-                content_type="application/json", message_id=str(result.message_id), correlation_id=str(result.request_id),
+                result.model_dump_json().encode(),
+                delivery_mode=DeliveryMode.PERSISTENT,
+                content_type="application/json",
+                message_id=str(result.message_id),
+                correlation_id=str(result.request_id),
             ),
-            routing_key=RESULT_QUEUE, mandatory=True, timeout=PUBLISH_TIMEOUT_SECONDS,
+            routing_key=RESULT_QUEUE,
+            mandatory=True,
+            timeout=PUBLISH_TIMEOUT_SECONDS,
         )
         return isinstance(confirmation, Basic.Ack)

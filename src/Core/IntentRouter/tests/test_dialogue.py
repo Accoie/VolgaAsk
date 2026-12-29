@@ -4,7 +4,7 @@ import pytest
 
 from intent_router.intent import classify_intent
 from intent_router.state import ChatChoice, ChatMode, DocumentState, IntentRequest, MAX_QUESTION_CHARS
-from llm.volgatech import VolgatechInvalidResponse, VolgatechTimeout
+from llm.volgatech import VolgatechInvalidResponseError, VolgatechTimeoutError
 
 
 @pytest.mark.parametrize(("action", "state", "paused"), [
@@ -41,7 +41,7 @@ def test_unavailable_action_cannot_change_the_draft(unavailable_action):
 
 def test_invalid_model_response_is_not_a_valid_clarification():
     request = IntentRequest(question="Порядок перевода")
-    predict = Mock(side_effect=VolgatechInvalidResponse("Некорректный ответ"))
+    predict = Mock(side_effect=VolgatechInvalidResponseError("Некорректный ответ"))
     result = classify_intent(request, predict)
     assert result.action == "question"
     assert result.search_query == request.question
@@ -118,7 +118,7 @@ def test_followup_keeps_the_start_of_the_topic_and_respects_user_limits(remainin
 def test_explicit_question_survives_classifier_timeout_without_changing_document():
     request = IntentRequest(question="Какие сроки?", mode=ChatMode.QUESTION,
                             document_state=DocumentState.COLLECTING_DATA)
-    decision = classify_intent(request, Mock(side_effect=VolgatechTimeout("timeout")))
+    decision = classify_intent(request, Mock(side_effect=VolgatechTimeoutError("timeout")))
 
     assert decision.action == "question"
     assert decision.kind == "new_question"

@@ -3,9 +3,9 @@ from io import BytesIO
 from zipfile import ZipFile
 
 from lxml import etree
-from .docx_parts import COMPONENT_LABEL, COMPONENT_NS, WORD as W, iter_paragraph_tokens, read_docx_parts
 
-from .template_models import Edit
+from .docx_parts import COMPONENT_LABEL, COMPONENT_NS, iter_paragraph_tokens, read_docx_parts
+from .docx_parts import WORD as W
 
 PARAGRAPH_CHANGED = "Абзац изменился. Откройте шаблон заново."
 
@@ -32,8 +32,8 @@ def replace_range(paragraph, start, end, value, component_label=None):
         offset = right
         if right <= start or left >= end:
             continue
-        before = text[:max(0, start - left)]
-        after = text[max(0, end - left):]
+        before = text[: max(0, start - left)]
+        after = text[max(0, end - left) :]
         normalize_text_node(node)
         if inserted:
             write_text(node, before + after)
@@ -115,8 +115,12 @@ class DocxEditor:
         result = []
         for paragraph in self.paragraphs:
             alignment = paragraph.find(f"{W}pPr/{W}jc")
-            result.append({"text": "".join(text for _, text in iter_paragraph_tokens(paragraph)),
-                           "align": alignment.get(W + "val") if alignment is not None else None})
+            result.append(
+                {
+                    "text": "".join(text for _, text in iter_paragraph_tokens(paragraph)),
+                    "align": alignment.get(W + "val") if alignment is not None else None,
+                }
+            )
         return result
 
     def apply_paragraph_edits(self, paragraph_edits, components):
@@ -154,8 +158,9 @@ class DocxEditor:
 
     def mark_layout(self):
         """Помечает абзацы для привязки выделения к исходному DOCX."""
-        existing = (int(node.get(W + "id", "0")) for root in self.parts.values()
-                    for node in root.iter(W + "bookmarkStart"))
+        existing = (
+            int(node.get(W + "id", "0")) for root in self.parts.values() for node in root.iter(W + "bookmarkStart")
+        )
         first_id = max(existing, default=0) + 1
         for index, paragraph in enumerate(self.paragraphs):
             if paragraph.getparent() is None:
@@ -165,10 +170,15 @@ class DocxEditor:
             paragraph.insert(1 if len(paragraph) and paragraph[0].tag == W + "pPr" else 0, start)
             etree.SubElement(paragraph, W + "bookmarkEnd", {W + "id": identifier})
 
-    def keys(self):
+    def field_keys(self):
         """Возвращает уникальные поля в порядке заполнения."""
-        return list(dict.fromkeys(key for paragraph in self.attached() for key in MARKER.findall(
-            "".join(value for _, value in iter_paragraph_tokens(paragraph)))))
+        return list(
+            dict.fromkeys(
+                key
+                for paragraph in self.attached()
+                for key in MARKER.findall("".join(value for _, value in iter_paragraph_tokens(paragraph)))
+            )
+        )
 
     def attached(self):
         """Возвращает абзацы, которые входят в текущий документ."""
@@ -188,6 +198,10 @@ class DocxEditor:
         with ZipFile(BytesIO(self.content)) as original, ZipFile(result, "w") as output:
             for entry in original.infolist():
                 root = self.parts.get(entry.filename)
-                part_bytes = original.read(entry) if root is None else etree.tostring(root, encoding="UTF-8", xml_declaration=True)
+                part_bytes = (
+                    original.read(entry)
+                    if root is None
+                    else etree.tostring(root, encoding="UTF-8", xml_declaration=True)
+                )
                 output.writestr(entry, part_bytes)
         return result.getvalue()

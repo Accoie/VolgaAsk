@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import requests
 
-from portal_storage import PortalVersionChanged, import_pdf, preview_pdf
+from portal_storage import PortalVersionChangedError, import_pdf, preview_pdf
 
 URL = "https://www.volgatech.net/document.pdf"
 PDF = b"%PDF-1.7 fixture"
@@ -40,7 +40,7 @@ class PortalStorageTest(unittest.TestCase):
 
     @patch("portal_storage.fetch_portal_pdf", download)
     def test_changed_version_is_not_published(self):
-        with self.assertRaises(PortalVersionChanged):
+        with self.assertRaises(PortalVersionChangedError):
             import_pdf(URL, "0" * 64, self.directory, self.key)
         self.assertEqual(list(self.directory.iterdir()), [])
 

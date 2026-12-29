@@ -2,7 +2,6 @@ from bisect import bisect_right
 from collections.abc import Iterator
 
 from pydantic import ValidationError
-
 from template_contracts.literal_text import literal_spans, matches_evidence
 from template_contracts.template_models import FieldType, TemplateField
 

@@ -11,7 +11,7 @@ from sqlalchemy.exc import DBAPIError
 
 import indexer as indexer_module
 from database.models import Chunk, Document, DocumentAmendment, DocumentUpdate, OutboxMessage
-from pipeline import DocumentError, DocumentFailure
+from pipeline import DocumentError, DocumentProcessingError
 from storage import original_pdf_path
 
 PDF = b"%PDF-1.7\nSynthetic integration fixture"
@@ -136,7 +136,7 @@ def test_indexing_cannot_restore_document_marked_for_deletion_during_processing(
 def test_pipeline_error_is_persisted_and_duplicate_delivery_does_not_retry_it(indexer, monkeypatch):
     # Arrange
     document_id, file_path = register_pdf(indexer)
-    pipeline = Mock(side_effect=DocumentFailure(DocumentError.UNREADABLE_TEXT))
+    pipeline = Mock(side_effect=DocumentProcessingError(DocumentError.UNREADABLE_TEXT))
     monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
 
     # Act
@@ -182,10 +182,10 @@ def fixture_chunk():
 
 def test_temporary_checker_failure_can_recover_before_final_attempt(indexer, monkeypatch):
     document_id, file_path = register_pdf(indexer)
-    pipeline = Mock(side_effect=[DocumentFailure(DocumentError.CHECKER_TIMEOUT), ([fixture_chunk()], False)])
+    pipeline = Mock(side_effect=[DocumentProcessingError(DocumentError.CHECKER_TIMEOUT), ([fixture_chunk()], False)])
     monkeypatch.setattr(indexer_module, "process_pdf", pipeline)
 
-    with pytest.raises(DocumentFailure):
+    with pytest.raises(DocumentProcessingError):
         indexer.index_document(document_id, file_path)
     indexer.index_document(document_id, file_path)
     indexer.mark_failed(document_id, DocumentError.INDEX_FAILED)

@@ -2,9 +2,8 @@ from pathlib import Path
 from uuid import UUID
 
 from pydantic_settings import SettingsConfigDict
-from volgaask_settings import EnvironmentOptions
-
 from settings import STORAGE_ROOT
+from volgaask_settings import EnvironmentOptions
 
 INVALID_FILE_PATH = "Некорректный путь к PDF в хранилище."
 

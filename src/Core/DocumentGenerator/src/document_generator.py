@@ -1,7 +1,7 @@
 from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError, VolgatechProvider
-from template_contracts.template_models import DocumentTemplate
 from template_contracts.catalog import TemplateCatalogClient
+from template_contracts.template_models import DocumentTemplate
 
 from .document_rendering.docx_renderer import DocxRenderer
 from .errors import DocumentError
@@ -89,10 +89,11 @@ class DocumentGenerator:
 
     def _process_selected_form(self, session: DialogSession, message: str, confirm: bool) -> tuple[str, bytes] | None:
         """Применяет решение для выбранной формы и проверяет разрешение на генерацию."""
+        template_id = session.require_template_id()
         if confirm and session.state == DialogState.AWAITING_GENERATION_CONFIRMATION:
-            template = self.template_catalog_client.get_template(session.template_id)
+            template = self.template_catalog_client.get_template(template_id)
         else:
-            template = self.template_catalog_client.get_template_metadata(session.template_id)
+            template = self.template_catalog_client.get_template_metadata(template_id)
         generation_decision = self._form_state_dispatcher.dispatch_state(session, template, message, confirm=confirm)
         if generation_decision is None:
             return None
@@ -104,7 +105,7 @@ class DocumentGenerator:
             return None
         session.ready_to_render = False
         try:
-            template = self.template_catalog_client.get_template(session.template_id)
+            template = self.template_catalog_client.get_template(session.require_template_id())
             return self._generate_document(session, template)
         except DocumentError as error:
             session.message = str(error)

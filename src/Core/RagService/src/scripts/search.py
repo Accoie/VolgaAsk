@@ -2,14 +2,12 @@ import argparse
 import json
 import logging
 
-from sqlalchemy.engine import Engine
-from sqlalchemy.exc import OperationalError
-
 from configs.config import ModelsConfig
 from database.search import PostgresKnowledgeSearchRepository
 from knowledge_database import create_db_engine
 from processing.retriever import DocumentFragmentRetriever
-
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 
 logger = logging.getLogger(__name__)
 

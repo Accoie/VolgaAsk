@@ -1,10 +1,10 @@
 from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError
-from template_contracts.template_models import TemplateField
 from template_contracts.catalog import TemplateCatalogClient
 from template_contracts.errors import DocumentError
+from template_contracts.template_models import TemplateField
 
-from .catalog import load_template, list_published_templates
+from .catalog import list_published_templates, load_template
 from .document_text import read_document
 from .field_extraction.evidence import extract_verified_values
 from .field_extraction.validation import validate_fields
@@ -12,8 +12,13 @@ from .instructions.field_extraction import FIELD_EXTRACTION_INSTRUCTION
 from .instructions.template_selection import TEMPLATE_SELECTION_INSTRUCTION
 from .ocr.line_recognition import recognize_lines
 from .schemas import (
-    MAX_TEXT_LENGTH, FieldValidationRequest, ExtractedFields, ExtractionRequest, ExtractionResponse,
-    PublishedTemplate, RecognitionResult,
+    MAX_TEXT_LENGTH,
+    ExtractedFields,
+    ExtractionRequest,
+    ExtractionResponse,
+    FieldValidationRequest,
+    PublishedTemplate,
+    RecognitionResult,
 )
 
 PUBLISHED_TEMPLATE_REQUIRED = "Сначала опубликуйте шаблон в разделе управления документами."

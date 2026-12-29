@@ -1,8 +1,8 @@
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-
 from template_contracts.template_models import FieldValue
+
 from .. import messages
 from .replacement import Replacement
 from .state import DialogState

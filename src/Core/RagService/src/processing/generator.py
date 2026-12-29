@@ -1,41 +1,48 @@
 import re
+from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import date
-from typing import AsyncGenerator
 from pathlib import Path
-from llm.volgatech import VolgatechProvider
+from typing import Protocol
 
 from .instructions import DIALOGUE_RULES, PLAIN_LANGUAGE
-
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
 WORD_END = re.compile(r"\s+")
 EMPTY_ANSWER = "Не удалось сформировать ответ. Пожалуйста, уточните вопрос."
 
 
+class StreamingProvider(Protocol):
+    def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]: ...
+
+
 class AnswerGenerator:
-    def __init__(self, client: VolgatechProvider):
+    def __init__(self, client: StreamingProvider):
         self.client = client
 
         prompt_path = PROMPTS_DIR / "prompt.txt"
         if not prompt_path.exists():
             raise FileNotFoundError(f"Файл промпта не найден: {prompt_path}")
-        
+
         self.system_prompt_template = prompt_path.read_text(encoding="utf-8")
 
-    def _messages(self, question: str, contexts: list[str], history: str = "", *, instruction: str = "") -> list[dict[str, str]]:
+    def _messages(
+        self, question: str, contexts: list[str], history: str = "", *, instruction: str = ""
+    ) -> list[dict[str, str]]:
         """Передаёт правила модели отдельно от контекста и вопроса."""
         context = "\n\n---\n\n".join(f"[[{source_number}]] {text}" for source_number, text in enumerate(contexts, 1))
         conversation = f"ПРЕДЫДУЩИЙ РАЗГОВОР (для понимания вопроса):\n{history}\n\n" if history else ""
-        if instruction:
-            instruction = f"{DIALOGUE_RULES}\n{instruction}"
-        else:
-            instruction = self.system_prompt_template
+        instruction = f"{DIALOGUE_RULES}\n{instruction}" if instruction else self.system_prompt_template
         return [
             {"role": "system", "content": f"{instruction}\n{PLAIN_LANGUAGE}\nСегодня {date.today().isoformat()}."},
-            {"role": "user", "content": f"{conversation}КОНТЕКСТ ИЗ ДОКУМЕНТОВ:\n{context}\n\nТЕКУЩИЙ ВОПРОС:\n{question}"},
+            {
+                "role": "user",
+                "content": f"{conversation}КОНТЕКСТ ИЗ ДОКУМЕНТОВ:\n{context}\n\nТЕКУЩИЙ ВОПРОС:\n{question}",
+            },
         ]
 
-    async def generate_stream(self, question: str, contexts: list[str], history: str = "", *, instruction: str = "") -> AsyncGenerator[str, None]:
+    async def generate_stream(
+        self, question: str, contexts: list[str], history: str = "", *, instruction: str = ""
+    ) -> AsyncGenerator[str, None]:
         """Генерирует ответ потоком."""
         stream = self.client.stream(self._messages(question, contexts, history, instruction=instruction))
         pending_text = ""

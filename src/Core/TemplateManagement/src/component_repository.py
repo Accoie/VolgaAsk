@@ -23,8 +23,11 @@ def find_active_component(db: Session, key: str) -> Component | None:
 
 def list_component_definitions(db: Session) -> dict[str, dict]:
     """Возвращает действующую библиотеку полей."""
-    query = select(Component).where(Component.deleted_at.is_(None)).order_by(
-        Component.definition["label"].astext, Component.key)
+    query = (
+        select(Component)
+        .where(Component.deleted_at.is_(None))
+        .order_by(Component.definition["label"].astext, Component.key)
+    )
     return {field.key: get_component_definition(field) for field in db.scalars(query)}
 
 
@@ -32,7 +35,11 @@ def create_component(db: Session, field: dict) -> dict:
     """Создаёт независимый ключ нового поля."""
     key = "field_" + uuid4().hex
     definition = dict(key=key, **field)
-    db.add(Component(key=key, profile_key=definition.get("profile_key"), definition=copy_without_profile_source(definition)))
+    db.add(
+        Component(
+            key=key, profile_key=definition.get("profile_key"), definition=copy_without_profile_source(definition)
+        )
+    )
     return definition
 
 
@@ -57,11 +64,18 @@ def update_component(db: Session, component: Component, definition: dict) -> Non
 
 def remove_component(db: Session, key: str) -> str | None:
     """Удаляет поле, когда оно свободно во всех действующих версиях."""
-    in_use = select(Binding.template_id).join(Form, and_(
-        Form.id == Binding.template_id, Form.revision == Binding.revision
-    )).where(Binding.component_key == key, Form.deleted_at.is_(None)).exists()
-    return db.scalar(update(Component).where(Component.key == key, Component.deleted_at.is_(None),
-                                             ~in_use).values(deleted_at=func.now()).returning(Component.key))
+    in_use = (
+        select(Binding.template_id)
+        .join(Form, and_(Form.id == Binding.template_id, Form.revision == Binding.revision))
+        .where(Binding.component_key == key, Form.deleted_at.is_(None))
+        .exists()
+    )
+    return db.scalar(
+        update(Component)
+        .where(Component.key == key, Component.deleted_at.is_(None), ~in_use)
+        .values(deleted_at=func.now())
+        .returning(Component.key)
+    )
 
 
 def get_component_definition(component: Component, overrides: dict | None = None) -> dict:

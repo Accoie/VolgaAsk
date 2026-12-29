@@ -2,7 +2,7 @@ from template_contracts.errors import FieldError
 from template_contracts.field_validation import FieldValidator
 from template_contracts.template_models import TemplateField
 
-from ..schemas import FieldValidationRequest, ExtractedFields
+from ..schemas import ExtractedFields, FieldValidationRequest
 
 REQUIRED_FIELD_MISSING = "Заполните обязательное поле."
 

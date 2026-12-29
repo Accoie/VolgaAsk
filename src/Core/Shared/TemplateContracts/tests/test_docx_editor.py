@@ -24,7 +24,7 @@ def test_component_in_formatted_text_and_table():
         Edit(paragraph=1, start=9, end=12, component="student"),
     ]
     form.apply_paragraph_edits(paragraph_edits, {"student"})
-    assert form.keys() == ["student"]
+    assert form.field_keys() == ["student"]
     saved = DocxEditor(form.serialize())
     saved.fill({"student": "Иванов & сын"}, {"student": "ФИО студента"})
     result = Document(BytesIO(saved.serialize()))
