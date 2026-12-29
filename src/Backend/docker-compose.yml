@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: volgaask
       POSTGRES_USER: volgaask
-      POSTGRES_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${APP_DB_PASSWORD:?}
     volumes:
       - app_data:/var/lib/postgresql/data
     healthcheck:
@@ -16,18 +16,15 @@ services:
 
   backend:
     build: .
+    env_file:
+      - ../env/rabbitmq.env
     environment:
-      DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
-      KB_PASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_PORT: 5672
-      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in .env}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
-      ADMIN_LOGIN: ${ADMIN_LOGIN:?Set ADMIN_LOGIN in .env}
-      ADMIN_NAME: ${ADMIN_NAME:?Set ADMIN_NAME in .env}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
-      LoginLimitAtProxy: "true"
-      RAG_URL: http://rag:8000
+      Databases__AppPassword: ${APP_DB_PASSWORD:?}
+      Databases__KnowledgePassword: ${RAG_DB_PASSWORD:?}
+      Admin__LOGIN: ${ADMIN_LOGIN:?}
+      Admin__NAME: ${ADMIN_NAME:?}
+      Admin__PASSWORD: ${ADMIN_PASSWORD:?}
+      Access__LoginLimitAtProxy: "true"
     depends_on:
       kb-init:
         condition: service_completed_successfully
@@ -50,8 +47,8 @@ services:
 
 volumes:
   app_data:
-    name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_app_data
-    external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}
+    name: ${VOLGAASK_VOLUME_PREFIX:?}_app_data
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:?}
   auth_keys:
-    name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_auth_keys
-    external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}
+    name: ${VOLGAASK_VOLUME_PREFIX:?}_auth_keys
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:?}

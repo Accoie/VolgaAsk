@@ -1,9 +1,13 @@
 namespace VolgaAsk.Infrastructure.Clients;
 
-internal static class CoreHttpClientNames
+public static class CoreHttpClientNames
 {
-    internal const string DocumentGenerator = "generator";
-    internal const string DocumentRecognizer = "document-recognizer";
-    internal const string IntentRouter = "intent-router";
-    internal const string TemplateManagement = "template-management";
+    public const string DocumentActualizer = "document-actualizer";
+    public const string DocumentGenerator = "generator";
+    public const string DocumentRecognizer = "document-recognizer";
+    public const string IntentRouter = "intent-router";
+    public const string TemplateManagement = "template-management";
+
+    public static IReadOnlyList<string> All { get; } =
+        [DocumentActualizer, DocumentGenerator, DocumentRecognizer, IntentRouter, TemplateManagement];
 }

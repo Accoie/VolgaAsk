@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Options;
+
+using VolgaAsk.Api.Options;
 using VolgaAsk.Application.Ports.Chats;
 using VolgaAsk.Infrastructure.Clients;
 
@@ -5,31 +8,23 @@ namespace VolgaAsk.Api.Bindings;
 
 internal static class HttpClientBindings
 {
-    internal static void AddHttpClients(this IServiceCollection services, IConfiguration configuration)
+    internal static void AddHttpClients(this IServiceCollection services)
     {
-        AddRagClient(services, configuration);
-        AddCoreClients(services, configuration);
-    }
-
-    private static void AddRagClient(IServiceCollection services, IConfiguration configuration)
-    {
-        TimeSpan ragTimeout = configuration.GetValue<TimeSpan>("Services:RagTimeout");
-        services.AddHttpClient<IQuestionAnswerProvider, QuestionAnswerProvider>(client =>
-        {
-            client.BaseAddress = new Uri(configuration["RAG_URL"] ?? configuration.GetRequiredSection("Services:RagUrl").Value!);
-            client.Timeout = ragTimeout;
-        });
-    }
-
-    private static void AddCoreClients(IServiceCollection services, IConfiguration configuration)
-    {
-        TimeSpan serviceTimeout = configuration.GetValue<TimeSpan>("Services:Timeout");
-        foreach (IConfigurationSection service in configuration.GetRequiredSection("Services:Clients").GetChildren())
-        {
-            services.AddHttpClient(service.Key, client =>
+        services.AddHttpClient<IQuestionAnswerProvider, QuestionAnswerProvider>()
+            .ConfigureHttpClient((provider, client) =>
             {
-                client.BaseAddress = new Uri(service.Value ?? throw new InvalidOperationException($"Set {service.Path}."));
-                client.Timeout = serviceTimeout;
+                ServiceOptions endpoints = provider.GetRequiredService<IOptions<ServiceOptions>>().Value;
+                client.BaseAddress = endpoints.RagUrl;
+                client.Timeout = endpoints.RagTimeout;
+            });
+
+        foreach (string name in CoreHttpClientNames.All)
+        {
+            services.AddHttpClient(name, (provider, client) =>
+            {
+                ServiceOptions endpoints = provider.GetRequiredService<IOptions<ServiceOptions>>().Value;
+                client.BaseAddress = endpoints.Clients[name];
+                client.Timeout = endpoints.Timeout;
             });
         }
     }

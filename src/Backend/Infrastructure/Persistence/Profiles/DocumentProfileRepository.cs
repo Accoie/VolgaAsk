@@ -1,12 +1,13 @@
 using VolgaAsk.Application.Ports.Documents;
 using VolgaAsk.Application.Services.Accounts;
 using VolgaAsk.Domain.ValueObjects;
+using VolgaAsk.Infrastructure.Options;
 
 namespace VolgaAsk.Infrastructure.Persistence.Profiles;
 
 public sealed class DocumentProfileRepository(
     ApplicationDbContext db,
-    IConfiguration configuration,
+    IOptions<UniversityOptions> university,
     CurrentAccountContext currentAccount) : IDocumentProfileRepository
 {
     public async Task<Dictionary<string, FieldValue>> LoadFieldValuesAsync(
@@ -30,8 +31,12 @@ public sealed class DocumentProfileRepository(
             return value;
         }
 
-        IConfigurationSection choices = configuration.GetSection("ProfileChoices").GetSection(key);
-        string? mapped = choices.GetChildren().FirstOrDefault(option => option.Key == value.Text)?.Value;
-        return mapped == null ? value : new FieldValue(mapped);
+        if (university.Value.ProfileChoices.TryGetValue(key, out Dictionary<string, string>? choices) &&
+            choices.TryGetValue(value.Text, out string? mapped))
+        {
+            return new FieldValue(mapped);
+        }
+
+        return value;
     }
 }

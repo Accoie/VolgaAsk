@@ -8,7 +8,7 @@ namespace VolgaAsk.Infrastructure.Clients;
 
 public sealed class DocumentActualizerClient(IHttpClientFactory clients) : IDocumentActualizerClient
 {
-    private readonly HttpClient _client = clients.CreateClient("document-actualizer");
+    private readonly HttpClient _client = clients.CreateClient(CoreHttpClientNames.DocumentActualizer);
 
     public async Task RefreshCatalogAsync(CancellationToken cancellationToken)
     {

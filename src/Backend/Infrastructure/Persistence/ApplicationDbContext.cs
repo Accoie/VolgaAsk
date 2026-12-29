@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 using VolgaAsk.Domain.Entities;
 using VolgaAsk.Domain.ValueObjects.Chats;
+using VolgaAsk.Infrastructure.Options;
 using VolgaAsk.Infrastructure.Persistence.Outbox;
 using VolgaAsk.Infrastructure.Persistence.Recognition;
 using VolgaAsk.Infrastructure.Persistence.University;
@@ -11,7 +12,7 @@ using VolgaAsk.Infrastructure.Serialization;
 namespace VolgaAsk.Infrastructure.Persistence;
 
 /// <summary>Конфигурация таблиц приложения.</summary>
-public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IConfiguration configuration) : DbContext(options)
+public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IOptions<UniversityOptions> settings) : DbContext(options)
 {
     public DbSet<Account> Accounts => Set<Account>();
 
@@ -23,7 +24,7 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
 
     public DbSet<RecognizedDocument> RecognizedDocuments => Set<RecognizedDocument>();
 
-    internal string ActiveStudentStatus { get; } = configuration["University:ActiveStatus"] ?? throw new InvalidOperationException("Set University:ActiveStatus.");
+    internal string ActiveStudentStatus { get; } = settings.Value.ActiveStatus;
 
     protected override void OnModelCreating(ModelBuilder model)
     {

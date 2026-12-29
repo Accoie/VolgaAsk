@@ -3,6 +3,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Api/VolgaAsk.Api.csproj" />
     <ProjectReference Include="../Infrastructure/VolgaAsk.Infrastructure.csproj" />
     <ProjectReference Include="../Application/VolgaAsk.Application.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

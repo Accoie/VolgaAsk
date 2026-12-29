@@ -3,9 +3,14 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 using VolgaAsk.Api.Authentication;
+using VolgaAsk.Api.Options;
 using VolgaAsk.Application.Ports.Accounts;
 using VolgaAsk.Domain.Entities;
 using VolgaAsk.Domain.Services;
@@ -15,7 +20,7 @@ namespace VolgaAsk.Api.Bindings;
 
 internal static class AccessBindings
 {
-    internal static void AddAccessControl(this IServiceCollection services, IConfiguration configuration)
+    internal static void AddAccessControl(this IServiceCollection services)
     {
         services.AddSingleton<PasswordHasher<Account>>();
         services.AddSingleton<IPasswordService, PasswordService>();
@@ -24,23 +29,33 @@ internal static class AccessBindings
         services.AddAuthorization(
             options => options.FallbackPolicy = new AuthorizationPolicyBuilder()
             .RequireAuthenticatedUser().Build());
-        services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(configuration["KEYS_DIR"] ?? "/app/keys"));
-        AddLoginLimit(services, configuration);
+        services.AddDataProtection();
+        services.AddOptions<KeyManagementOptions>()
+            .Configure<IOptions<AccessOptions>, ILoggerFactory>(ConfigureKeyStorage);
+        services.AddRateLimiter();
+        services.AddOptions<RateLimiterOptions>()
+            .Configure<IOptions<AccessOptions>>(ConfigureLoginLimit);
     }
 
-    private static void AddLoginLimit(IServiceCollection services, IConfiguration configuration)
+    private static void ConfigureKeyStorage(
+        KeyManagementOptions keys,
+        IOptions<AccessOptions> access,
+        ILoggerFactory loggerFactory)
     {
-        services.AddRateLimiter(options =>
-        {
-            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            if (configuration.GetValue<bool>("LoginLimitAtProxy"))
-            {
-                options.AddPolicy(SessionAuthentication.LoginPolicy, _ => RateLimitPartition.GetNoLimiter("proxy"));
-                return;
-            }
+        DirectoryInfo directory = new(access.Value.KeysDirectory);
+        keys.XmlRepository = new FileSystemXmlRepository(directory, loggerFactory);
+    }
 
-            options.AddPolicy(SessionAuthentication.LoginPolicy, CreateLoginPartition);
-        });
+    private static void ConfigureLoginLimit(RateLimiterOptions options, IOptions<AccessOptions> access)
+    {
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        if (access.Value.LoginLimitAtProxy)
+        {
+            options.AddPolicy(SessionAuthentication.LoginPolicy, _ => RateLimitPartition.GetNoLimiter("proxy"));
+            return;
+        }
+
+        options.AddPolicy(SessionAuthentication.LoginPolicy, CreateLoginPartition);
     }
 
     private static RateLimitPartition<string> CreateLoginPartition(HttpContext context)

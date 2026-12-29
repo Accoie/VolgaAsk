@@ -2,12 +2,13 @@ using System.Security.Cryptography;
 
 using VolgaAsk.Application.Contracts;
 using VolgaAsk.Application.Ports.Knowledge;
+using VolgaAsk.Infrastructure.Options;
 
 namespace VolgaAsk.Infrastructure.Storage;
 
-public sealed class PdfFileStorage(IConfiguration configuration) : IPdfFileStorage
+public sealed class PdfFileStorage(IOptions<StorageOptions> settings) : IPdfFileStorage
 {
-    private string Root => configuration["KB_ROOT"] ?? "/storage/kb";
+    private string Root => settings.Value.KnowledgeRoot;
 
     private string UploadDirectory => Path.Combine(Root, "uploads");
 

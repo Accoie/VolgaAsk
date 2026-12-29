@@ -7,50 +7,55 @@ using VolgaAsk.Domain.Entities;
 using VolgaAsk.Domain.Enums;
 using VolgaAsk.Domain.Services;
 using VolgaAsk.Domain.ValueObjects.Accounts;
+using VolgaAsk.Infrastructure.Options;
 using VolgaAsk.Infrastructure.Persistence.Accounts;
 
 namespace VolgaAsk.Infrastructure.Persistence.Initialization;
 
-public static class DatabaseInitializer
+public sealed class DatabaseInitializer(IServiceScopeFactory scopes) : IHostedService
 {
-    public static async Task InitializeAsync(IServiceProvider services, IConfiguration configuration)
+    public async Task StartAsync(CancellationToken cancellationToken)
     {
-        using IServiceScope scope = services.CreateScope();
+        using IServiceScope scope = scopes.CreateScope();
         ApplicationDbContext db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        await db.Database.EnsureCreatedAsync();
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync();
-        await PostgresTransactionLock.AcquireTransactionLockAsync(db, Guid.Empty, CancellationToken.None);
-        if (!await db.QueryActiveAdministratorIds().AnyAsync())
+        await db.Database.EnsureCreatedAsync(cancellationToken);
+        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await PostgresTransactionLock.AcquireTransactionLockAsync(db, Guid.Empty, cancellationToken);
+        if (!await db.QueryActiveAdministratorIds().AnyAsync(cancellationToken))
         {
-            await CreateAdministratorAsync(db, scope.ServiceProvider, configuration);
+            await CreateAdministratorAsync(db, scope.ServiceProvider, cancellationToken);
         }
 
-        await transaction.CommitAsync();
+        await transaction.CommitAsync(cancellationToken);
     }
 
-    private static async Task CreateAdministratorAsync(ApplicationDbContext db, IServiceProvider services, IConfiguration configuration)
+    public Task StopAsync(CancellationToken cancellationToken)
     {
-        string GetRequiredSetting(string key)
-        {
-            return configuration[key] ?? throw new InvalidOperationException($"Задайте {key} в .env.");
-        }
+        return Task.CompletedTask;
+    }
 
-        AccountRegistration credentials = new AccountRegistration(GetRequiredSetting("ADMIN_LOGIN"), GetRequiredSetting("ADMIN_NAME"), GetRequiredSetting("ADMIN_PASSWORD"), Role.Admin);
+    private static async Task CreateAdministratorAsync(
+        ApplicationDbContext db,
+        IServiceProvider services,
+        CancellationToken cancellationToken)
+    {
+        AdminOptions admin = services.GetRequiredService<IOptions<AdminOptions>>().Value;
+        AccountRegistration credentials = new(admin.Login, admin.Name, admin.Password, Role.Admin);
         if (services.GetRequiredService<IAccountRegistrationValidator>().GetValidationError(credentials) != null)
         {
-            throw new InvalidOperationException("Проверьте ADMIN_LOGIN, ADMIN_NAME и ADMIN_PASSWORD в .env.");
+            throw new InvalidOperationException("Проверьте логин, имя и пароль администратора.");
         }
 
         IPasswordService hasher = services.GetRequiredService<IPasswordService>();
-        if (await db.Accounts.AnyAsync(account => account.Login == credentials.Login))
+        if (await db.Accounts.AnyAsync(account => account.Login == credentials.Login, cancellationToken))
         {
-            throw new InvalidOperationException("Нет активного администратора. Укажите свободный ADMIN_LOGIN для восстановления доступа.");
+            throw new InvalidOperationException("Нет активного администратора. Укажите свободный логин для восстановления доступа.");
         }
 
         Account account = Account.Create(credentials.Login, credentials.Password, Role.Admin, hasher);
         db.Accounts.Add(account);
         AccountProfileWriter profiles = services.GetRequiredService<AccountProfileWriter>();
         ProfileRegistration profile = new(credentials.Name, Role.Admin);
-        await profiles.CreateProfileAsync(account, profile, CancellationToken.None);
+        await profiles.CreateProfileAsync(account, profile, cancellationToken);
     }
 }

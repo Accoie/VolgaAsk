@@ -1,12 +1,13 @@
 using VolgaAsk.Application.Contracts;
 using VolgaAsk.Application.Contracts.Chat;
 using VolgaAsk.Application.Ports.Documents;
+using VolgaAsk.Infrastructure.Options;
 
 namespace VolgaAsk.Infrastructure.Storage;
 
-public sealed class GeneratedDocumentStorage(IConfiguration configuration, ILogger<GeneratedDocumentStorage> logger) : IGeneratedDocumentStorage
+public sealed class GeneratedDocumentStorage(IOptions<StorageOptions> settings, ILogger<GeneratedDocumentStorage> logger) : IGeneratedDocumentStorage
 {
-    private readonly string _documentsRoot = configuration["Storage:DocumentsRoot"] ?? throw new InvalidOperationException("Set Storage:DocumentsRoot.");
+    private readonly string _documentsRoot = settings.Value.DocumentsRoot;
 
     public async Task SaveDocumentAsync(ChatFileKey key, byte[] content, CancellationToken cancellationToken)
     {
