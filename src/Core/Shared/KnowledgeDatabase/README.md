@@ -2,7 +2,7 @@
 
 [VolgaAsk](../../../../README.md) / [Запуск проекта](../../../../README.md#запуск)
 
-Общая библиотека подключения [DocumentIndexer](../../DocumentIndexer/README.md) и [RagService](../../RagService/README.md) к PostgreSQL с pgvector. Схему базы знаний подготавливает `kb-init`. Учётные записи и чаты хранятся отдельно в `app-db`.
+Общая библиотека подключения [DocumentActualizer](../../DocumentActualizer/README.md), [DocumentIndexer](../../DocumentIndexer/README.md) и [RagService](../../RagService/README.md) к PostgreSQL с pgvector. Схему базы знаний подготавливает `kb-init`. Учётные записи и чаты хранятся отдельно в `app-db`.
 
 ## Подключение из Python
 

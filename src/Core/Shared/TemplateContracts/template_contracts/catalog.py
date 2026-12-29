@@ -1,8 +1,8 @@
 import base64
-import os
 
 import httpx
-from pydantic import BaseModel
+from pydantic import BaseModel, HttpUrl
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .errors import DocumentError
 from .template_models import DocumentTemplate, TemplateChoice
@@ -25,8 +25,18 @@ class TemplateCandidate(BaseModel):
         return TemplateChoice(id=template_id, title=self.title, description=self.description, aliases=self.aliases)
 
 
+class TemplateOptions(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="TEMPLATE_", frozen=True)
+
+    url: HttpUrl
+
+
 class TemplateCatalogClient:
     """Читает опубликованные версии только через внутренний API каталога."""
+
+    def __init__(self, options: TemplateOptions | None = None):
+        settings = options or TemplateOptions()
+        self._url = str(settings.url).rstrip("/")
 
     def search(self, query: str) -> list[TemplateCandidate]:
         """Запрашивает ранжированные версии шаблонов."""
@@ -42,7 +52,7 @@ class TemplateCatalogClient:
 
     def request(self, path: str, query: str | None = None):
         """Отличает снятую публикацию от недоступности каталога."""
-        url = os.environ.get("TEMPLATE_URL", "http://template-management:8000") + "/internal/" + path
+        url = self._url + "/internal/" + path
         try:
             with httpx.Client(timeout=CATALOG_TIMEOUT_SECONDS) as client:
                 response = client.get(url) if query is None else client.post(url, json={"query": query})

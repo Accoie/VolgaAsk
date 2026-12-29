@@ -1,6 +1,7 @@
-import os
 from functools import cache
 
+from pydantic import FilePath
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from rapidocr import RapidOCR
 
 CYRILLIC_LINE_HEIGHT = 48
@@ -10,11 +11,17 @@ RELIABLE_LINE_SCORE = 0.90
 MIN_ROTATION_GAIN = 0.05
 
 
+class OcrOptions(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="OCR_", frozen=True)
+
+    model_path: FilePath
+
+
 @cache
 def load_ocr_engine():
     """Подключает локальные веса для печатной и рукописной кириллицы."""
     engine = DocumentOCR(params={
-        "Rec.model_path": os.environ["OCR_MODEL_PATH"],
+        "Rec.model_path": str(OcrOptions().model_path),
         "Rec.rec_img_shape": [3, CYRILLIC_LINE_HEIGHT, CYRILLIC_LINE_HEIGHT],
         "EngineConfig.onnxruntime.intra_op_num_threads": 2,
     })

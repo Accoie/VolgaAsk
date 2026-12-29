@@ -1,12 +1,11 @@
-import os
 import ssl
 from collections.abc import Iterator
 from contextlib import contextmanager
 from uuid import uuid4
 
 import httpx
-
-from . import load_local_environment
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 GIGACHAT_STOP_REASONS = {
     "blacklist": "Сработали тематические ограничения сервиса.",
@@ -20,6 +19,15 @@ TOKEN_LIMITS = (4096, 8192)
 _TOKEN_LIMIT_EXHAUSTED = "GigaChat исчерпал лимит и при повторном запросе (8192 токена, finish_reason=length)."
 
 
+class GigaChatOptions(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="GIGACHAT_", frozen=True, hide_input_in_errors=True)
+
+    credentials: SecretStr = SecretStr("")
+    ca_bundle: str | None = None
+    model: str = "GigaChat"
+    scope: str = "GIGACHAT_API_PERS"
+
+
 class GigaChatError(Exception):
     """Ошибка API GigaChat."""
 
@@ -27,19 +35,20 @@ class GigaChatError(Exception):
 class GigaChatProvider:
     def __init__(self, instruction: str,
                  transport: httpx.BaseTransport | None = None, *,
-                 async_transport: httpx.AsyncBaseTransport | None = None):
+                 async_transport: httpx.AsyncBaseTransport | None = None,
+                 options: GigaChatOptions | None = None):
         """Настраивает транспорт GigaChat."""
+        self.options = options or GigaChatOptions()
         self.instruction = instruction
         self.transport = transport
         self.async_transport = async_transport
 
     def generate(self, text: str) -> str:
         """Генерирует текстовый ответ на запрос."""
-        credentials = _load_credentials()
         with _request_errors():
-            tls = ssl.create_default_context(cafile=os.getenv("GIGACHAT_CA_BUNDLE"))
+            tls = ssl.create_default_context(cafile=self.options.ca_bundle)
             with httpx.Client(verify=tls, transport=self.transport, timeout=60, trust_env=False) as client:
-                client.headers["Authorization"] = _extract_bearer_token(client.send(_build_token_request(client, credentials)))
+                client.headers["Authorization"] = _extract_bearer_token(client.send(_build_token_request(client, self.options)))
                 payload = self._build_completion_payload(text)
                 for limit in TOKEN_LIMITS:
                     response = client.post(API_URL + "/chat/completions", json={**payload, "max_tokens": limit})
@@ -49,11 +58,10 @@ class GigaChatProvider:
 
     async def generate_async(self, text: str) -> str:
         """Генерирует текстовый ответ асинхронно."""
-        credentials = _load_credentials()
         with _request_errors():
-            tls = ssl.create_default_context(cafile=os.getenv("GIGACHAT_CA_BUNDLE"))
+            tls = ssl.create_default_context(cafile=self.options.ca_bundle)
             async with httpx.AsyncClient(verify=tls, transport=self.async_transport, timeout=60, trust_env=False) as client:
-                client.headers["Authorization"] = _extract_bearer_token(await client.send(_build_token_request(client, credentials)))
+                client.headers["Authorization"] = _extract_bearer_token(await client.send(_build_token_request(client, self.options)))
                 payload = self._build_completion_payload(text)
                 for limit in TOKEN_LIMITS:
                     response = await client.post(API_URL + "/chat/completions", json={**payload, "max_tokens": limit})
@@ -64,7 +72,7 @@ class GigaChatProvider:
     def _build_completion_payload(self, text: str) -> dict:
         return {
             "function_call": "none",
-            "model": os.getenv("GIGACHAT_MODEL", "GigaChat"),
+            "model": self.options.model,
             "messages": [
                 {"role": "system", "content": self.instruction},
                 {"role": "user", "content": text},
@@ -73,19 +81,14 @@ class GigaChatProvider:
         }
 
 
-def _load_credentials() -> str:
-    load_local_environment()
-    credentials = os.getenv("GIGACHAT_CREDENTIALS")
+def _build_token_request(client: httpx.Client | httpx.AsyncClient, options: GigaChatOptions) -> httpx.Request:
+    credentials = options.credentials.get_secret_value()
     if not credentials:
-        raise GigaChatError("Задай GIGACHAT_CREDENTIALS для доступа к GigaChat.")
-    return credentials
-
-
-def _build_token_request(client: httpx.Client | httpx.AsyncClient, credentials: str) -> httpx.Request:
+        raise GigaChatError("Не заданы данные авторизации GigaChat.")
     return client.build_request(
         "POST", AUTH_URL,
         headers={"Authorization": f"Basic {credentials}", "RqUID": str(uuid4()), "Accept": "application/json"},
-        data={"scope": os.getenv("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")},
+        data={"scope": options.scope},
     )
 
 

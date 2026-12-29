@@ -9,9 +9,8 @@ from hybrid_search import BM25, fuse_rankings
 
 @pytest.fixture
 def retriever():
-    with patch("processing.retriever.load_cross_encoder"):
+    with patch("processing.retriever.load_cross_encoder"), patch("processing.retriever.Embedder"):
         search = ComparisonRetriever(Mock(), "test")
-    search.embedder = Mock()
     return search
 
 

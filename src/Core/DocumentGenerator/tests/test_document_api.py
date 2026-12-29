@@ -6,7 +6,7 @@ import pytest
 from docx import Document
 from fastapi.testclient import TestClient
 
-from document_generator import api, DocumentGenerator
+from document_generator import DocumentGenerator
 from template_contracts.catalog import TemplateCandidate, TemplateUnavailable
 from template_contracts.template_models import DocumentTemplate, TemplateField, FieldType
 
@@ -22,6 +22,9 @@ def catalog(monkeypatch):
 
 @pytest.fixture
 def client(monkeypatch, catalog, model):
+    monkeypatch.setenv("VOLGATECH_BASE_URL", "https://model.test/api")
+    from document_generator import api
+
     monkeypatch.setattr(api, "generator", DocumentGenerator(model))
     return TestClient(api.app)
 

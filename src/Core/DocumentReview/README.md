@@ -7,7 +7,7 @@
 ## Путь данных
 
 1. [Backend](../../Backend/README.md) проверяет владельца файла и записывает задание в `document_review_outbox`. Обработчик получает команду из очереди `document_review` и открывает файл из `/storage` в режиме чтения.
-2. Обработчик заменяет размеченные значения полей локально. Для поиска замен в свободном тексте он обращается к модели `VOLGATECH_ANONYMIZATION_MODEL` (по умолчанию используется `VOLGATECH_MODEL`) через API Волгатеха.
+2. Обработчик заменяет размеченные значения полей локально. Для поиска замен в свободном тексте он обращается к той же модели `VOLGATECH_MODEL`, что и чат, через API Волгатеха.
 3. Перед отправкой в GigaChat сервис проверяет полученные замены и остаточные данные. В свободном тексте могут остаться персональные данные. Для внешней проверки требуется явное `allow_external=true`. Если подготовка копии не прошла проверку, отправка блокируется.
 4. Обработчик публикует результат в `document_review_results` и подтверждает задание только после подтверждения публикации от RabbitMQ. Backend сохраняет отчёт в сообщении чата. При повторной доставке задания проверка может выполниться повторно.
 
@@ -31,7 +31,7 @@ docker compose logs --tail 80 reviewer
 Выполните из корня проекта в отдельном окружении Python 3.11+.
 
 ```powershell
-python -m pip install -e ./src/Core/Shared/LLM -e ./src/Core/Shared/TemplateContracts -e "./src/Core/DocumentReview[test]"
+python -m pip install -e ./src/Core/Shared/Messaging -e ./src/Core/Shared/LLM -e ./src/Core/Shared/TemplateContracts -e "./src/Core/DocumentReview[test]"
 python -m pytest -q src/Core/DocumentReview/tests
 ```
 

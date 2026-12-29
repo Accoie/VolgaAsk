@@ -55,7 +55,6 @@ def test_valid_json_with_truncated_finish_is_not_a_completed_answer(monkeypatch,
 @pytest.mark.parametrize(("variable", "provider"), [
     ("VOLGATECH_DOCUMENT_MODEL", VolgatechProvider.for_documents),
     ("VOLGATECH_RECOGNITION_MODEL", VolgatechProvider.for_recognition),
-    ("VOLGATECH_ANONYMIZATION_MODEL", VolgatechProvider.for_anonymization),
 ])
 def test_specialized_provider_uses_configured_model_or_common_model(monkeypatch, variable, provider):
     monkeypatch.setenv("VOLGATECH_API_KEY", "test-token")
@@ -74,6 +73,23 @@ def test_specialized_provider_uses_configured_model_or_common_model(monkeypatch,
         provider().request_json("instruction", "message", {})
 
     assert selected == ["common", "specialized"]
+
+
+def test_anonymization_requests_structured_output_from_chat_model(monkeypatch):
+    monkeypatch.setenv("VOLGATECH_API_KEY", "test-token")
+    monkeypatch.setenv("VOLGATECH_MODEL", "chat")
+    monkeypatch.setenv("VOLGATECH_DOCUMENT_MODEL", "indexer")
+
+    def respond(request):
+        payload = json.loads(request.content)
+        assert payload["model"] == "chat"
+        assert payload["response_format"]["type"] == "json_schema"
+        assert payload["response_format"]["json_schema"]["strict"] is True
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        monkeypatch.setattr(httpx, "stream", client.stream)
+        VolgatechProvider.for_anonymization().request_json("instruction", "message", {"type": "object"})
 
 
 def test_missing_model_stops_request_before_transport(monkeypatch):

@@ -9,7 +9,7 @@ services:
     container_name: rag-service-pgvector
     environment:
       POSTGRES_USER: rag_service
-      POSTGRES_PASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${RAG_DB_PASSWORD:?}
       POSTGRES_DB: rag_service
     ports:
       - "127.0.0.1:5432:5432"
@@ -24,13 +24,13 @@ services:
       additional_contexts:
         llm: ../Shared/LLM
         knowledge_database: ../Shared/KnowledgeDatabase
+    env_file:
+      - ../../env/volgatech.env
     environment:
+      VOLGATECH_MODEL: ${VOLGATECH_MODEL:?}
       EMBEDDINGS_URL: http://embeddings:8000
       DATABASE_URL: postgresql+psycopg://rag_service@pgvector:5432/rag_service
-      PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
-      VOLGATECH_BASE_URL: ${VOLGATECH_BASE_URL:?Set VOLGATECH_BASE_URL in .env}
-      VOLGATECH_MODEL: ${VOLGATECH_MODEL:?Set VOLGATECH_MODEL in .env}
-      VOLGATECH_API_KEY: ${VOLGATECH_API_KEY:?Set VOLGATECH_API_KEY in .env}
+      PGPASSWORD: ${RAG_DB_PASSWORD:?}
       LOCAL_MODELS_DIR: /models
     volumes:
       - ../../../storage/models:/models
@@ -44,5 +44,5 @@ services:
 
 volumes:
   pgvector_data:
-    name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_pgvector_data
-    external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}
+    name: ${VOLGAASK_VOLUME_PREFIX:?}_pgvector_data
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:?}

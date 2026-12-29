@@ -8,7 +8,7 @@ services:
     environment:
       EMBEDDINGS_URL: http://embeddings:8000
       TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service
-      PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
+      PGPASSWORD: ${RAG_DB_PASSWORD:?}
     volumes:
       - ../../../storage/templates:/storage/templates
     depends_on:

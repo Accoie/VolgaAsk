@@ -7,7 +7,7 @@ from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTok
 from docling_core.types.doc.document import DoclingDocument
 from transformers import AutoTokenizer
 
-from settings import PathsConfig
+from settings import ModelOptions
 
 
 logger = logging.getLogger(__name__)
@@ -64,7 +64,7 @@ class DocumentChunker:
 
 def load_tokenizer(model_name: str):
     """Использует локальный токенизатор или сохраняет его при первом запуске."""
-    path = PathsConfig.MODELS / model_name.replace("/", "--")
+    path = ModelOptions().models_dir / model_name.replace("/", "--")
     try:
         return AutoTokenizer.from_pretrained(str(path), local_files_only=True)
     except OSError:

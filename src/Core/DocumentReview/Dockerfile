@@ -3,6 +3,7 @@ WORKDIR /app
 COPY pyproject.toml .
 COPY src src
 COPY certs certs
+COPY --from=messaging /rabbitmq.py /app/
 COPY --from=llm /src /app/llm
 COPY --from=template_contracts / /tmp/template_contracts
 RUN pip install --no-cache-dir /tmp/template_contracts .

@@ -1,18 +1,13 @@
 import asyncio
 import logging
-import os
 import signal
 import sys
 from contextlib import suppress
 
-from aio_pika import connect_robust
+from rabbitmq import RabbitMQOptions, connect_to_broker
 
 from .consumer import ReviewCommandConsumer
 from .document_review_service import DocumentReviewService
-
-HEARTBEAT_SECONDS = 30
-CONNECT_TIMEOUT_SECONDS = 30
-RECONNECT_INTERVAL_SECONDS = 5
 
 
 async def main() -> None:
@@ -22,13 +17,7 @@ async def main() -> None:
     if sys.platform != "win32" and worker is not None:
         loop.add_signal_handler(signal.SIGTERM, worker.cancel)
 
-    connection = await connect_robust(
-        host=os.environ["RABBITMQ_HOST"],
-        port=int(os.environ["RABBITMQ_PORT"]),
-        login=os.environ["RABBITMQ_USER"], password=os.environ["RABBITMQ_PASSWORD"],
-        heartbeat=HEARTBEAT_SECONDS,
-        timeout=CONNECT_TIMEOUT_SECONDS, reconnect_interval=RECONNECT_INTERVAL_SECONDS, fail_fast=False,
-    )
+    connection = await connect_to_broker(RabbitMQOptions())
     async with connection:
         consumer = ReviewCommandConsumer(DocumentReviewService())
         await consumer.run(connection)

@@ -32,6 +32,7 @@ ENV TESSDATA_PREFIX=/usr/share/tesseract-ocr/5/tessdata
 COPY pyproject.toml .
 RUN --mount=type=cache,target=/root/.cache/uv uv pip install --system -r pyproject.toml
 COPY src ./src
+COPY --from=messaging /rabbitmq.py /worker/src/
 COPY --from=llm /src /worker/src/llm
 COPY --from=knowledge_database /knowledge_database.py /worker/src/
 CMD ["python","/worker/src/main.py"]

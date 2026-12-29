@@ -81,6 +81,7 @@ def template_selector():
 
 @pytest.fixture
 def generator(template_catalog_client, template_selector, model, renderer, monkeypatch):
+    monkeypatch.setenv("TEMPLATE_URL", "http://templates.test")
     generator = DocumentGenerator(model)
     monkeypatch.setattr(generator, "template_catalog_client", template_catalog_client)
     monkeypatch.setattr(generator, "_template_selector", template_selector)

@@ -1,8 +1,9 @@
 import argparse
 import asyncio
 
-from .schemas import ReviewError
 from .document_review_service import DocumentReviewService
+from .environment import load_review_environment
+from .schemas import ReviewError
 
 
 def main() -> None:
@@ -11,6 +12,7 @@ def main() -> None:
     parser.add_argument("source", help="Путь или ссылка на DOCX")
     parser.add_argument("--allow-external", action="store_true", help="Разрешить отправку копии в GigaChat")
     args = parser.parse_args()
+    load_review_environment()
     service = DocumentReviewService()
     try:
         if args.allow_external:

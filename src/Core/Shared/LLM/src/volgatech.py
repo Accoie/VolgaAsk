@@ -1,16 +1,27 @@
 import json
-import os
 import re
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 
 import httpx
+from pydantic import HttpUrl, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .base import BaseLLMProvider
 
 DOCUMENT_TIMEOUT_SECONDS = 360
 VOLGATECH_UNAVAILABLE = "API Волгатеха недоступен."
 VOLGATECH_INCOMPLETE_STREAM = "Поток Волгатеха завершился без подтверждения."
+
+
+class VolgatechOptions(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="VOLGATECH_", frozen=True, hide_input_in_errors=True)
+
+    base_url: HttpUrl
+    api_key: SecretStr = SecretStr("")
+    model: str = ""
+    recognition_model: str | None = None
+    document_model: str | None = None
 
 
 class VolgatechError(ValueError):
@@ -27,11 +38,13 @@ class VolgatechInvalidResponse(VolgatechError):
 
 class VolgatechProvider(BaseLLMProvider):
     def __init__(self, *, model: str | None = None, timeout: int = 180, think: bool = False,
-                 structured_output: bool = False):
+                 structured_output: bool = False, options: VolgatechOptions | None = None):
         """Читает параметры API Волгатеха."""
-        base_url = os.getenv("VOLGATECH_BASE_URL", "https://aiweb.volgatech.net/api").rstrip("/")
+        settings = options or VolgatechOptions()
+        self._api_key = settings.api_key
+        base_url = str(settings.base_url).rstrip("/")
         self.endpoint = base_url + "/chat/completions"
-        self.model = model or os.getenv("VOLGATECH_MODEL", "")
+        self.model = model or settings.model
         self.timeout = timeout
         self.think = think
         self.structured_output = structured_output
@@ -39,17 +52,18 @@ class VolgatechProvider(BaseLLMProvider):
     @classmethod
     def for_recognition(cls) -> "VolgatechProvider":
         """Выбирает модель для определения бланка и извлечения полей из текста OCR."""
-        return cls(model=os.getenv("VOLGATECH_RECOGNITION_MODEL"))
+        options = VolgatechOptions()
+        return cls(model=options.recognition_model, options=options)
 
     @classmethod
     def for_anonymization(cls) -> "VolgatechProvider":
-        return cls(model=os.getenv("VOLGATECH_ANONYMIZATION_MODEL"),
-                   timeout=DOCUMENT_TIMEOUT_SECONDS, structured_output=True)
+        return cls(timeout=DOCUMENT_TIMEOUT_SECONDS, structured_output=True)
 
     @classmethod
     def for_documents(cls, *, think: bool = True, structured_output: bool = False) -> "VolgatechProvider":
         """Подключает модель для обработки документов."""
-        return cls(model=os.getenv("VOLGATECH_DOCUMENT_MODEL"), timeout=DOCUMENT_TIMEOUT_SECONDS,
+        options = VolgatechOptions()
+        return cls(model=options.document_model, options=options, timeout=DOCUMENT_TIMEOUT_SECONDS,
                    think=think, structured_output=structured_output)
 
     def request_json(self, instruction: str, message: str | list, schema: dict) -> dict:
@@ -141,7 +155,7 @@ class VolgatechProvider(BaseLLMProvider):
         """Добавляет ключ к запросу."""
         if not self.model.strip():
             raise VolgatechError("Не задана модель Волгатеха.")
-        key = os.getenv("VOLGATECH_API_KEY", "").strip()
+        key = self._api_key.get_secret_value().strip()
         if not key:
             raise VolgatechError("Не задан ключ API Волгатеха.")
         return {"Authorization": f"Bearer {key}"}

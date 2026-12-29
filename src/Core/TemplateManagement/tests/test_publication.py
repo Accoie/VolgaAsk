@@ -34,6 +34,7 @@ def catalog(monkeypatch, tmp_path):
             db.exec_driver_sql(f"CREATE SCHEMA {schema}")
         isolated = url.update_query_dict({"options": f"-c search_path={schema},public"})
         monkeypatch.setenv("TEMPLATE_DSN", isolated.render_as_string(hide_password=False))
+        monkeypatch.setenv("EMBEDDINGS_URL", "http://embeddings.test")
         monkeypatch.setenv("TEMPLATE_STORAGE_ROOT", str(tmp_path))
         with TestClient(api.app) as client:
             yield client

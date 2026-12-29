@@ -1,14 +1,16 @@
-import os
 from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 STORAGE_ROOT = (PROJECT_ROOT / "../../../storage").resolve()
 
 
-class PathsConfig:
-    """Все пути к данным проекта."""
-    MODELS = Path(os.getenv("LOCAL_MODELS_DIR", STORAGE_ROOT / "models"))
+class ModelOptions(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="LOCAL_", frozen=True)
+
+    models_dir: Path = STORAGE_ROOT / "models"
 
 
 class ModelsConfig:

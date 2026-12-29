@@ -19,8 +19,8 @@ services:
     image: rabbitmq:4.2-management
     hostname: rabbitmq
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in .env}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
     ports:
       - "127.0.0.1:15672:15672"
     volumes:
@@ -34,7 +34,7 @@ services:
 
 volumes:
   model_cache:
-    name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_model_cache
-    external: ${VOLGAASK_EXTERNAL_VOLUMES:?Set VOLGAASK_EXTERNAL_VOLUMES in .env}
+    name: ${VOLGAASK_VOLUME_PREFIX:?}_model_cache
+    external: ${VOLGAASK_EXTERNAL_VOLUMES:?}
   rabbitmq_data:
-    name: ${VOLGAASK_VOLUME_PREFIX:?Set VOLGAASK_VOLUME_PREFIX in .env}_rabbitmq_data
+    name: ${VOLGAASK_VOLUME_PREFIX:?}_rabbitmq_data

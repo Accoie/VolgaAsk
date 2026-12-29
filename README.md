@@ -31,15 +31,16 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
 Заполните обязательные поля [образца](src/.env.example) в локальном `src/.env`. Секреты храните вне Git.
 
+Сервисы подключают только нужные им группы настроек через `env_file`. В [rabbitmq.env](src/env/rabbitmq.env) и [volgatech.env](src/env/volgatech.env) хранятся ссылки на переменные из `src/.env`. Вводить значения в этих двух файлах не нужно. Например, `RABBITMQ_USER` из `src/.env` передаётся в контейнер как `RABBITMQ__USER`. В Backend это свойство `RabbitMqOptions.User`, а в Python — `RabbitMQOptions.user`.
+
 | Переменные | Что указать |
 | --- | --- |
 | `WEB_PORT` | Свободный порт интерфейса, например `8080` |
 | `APP_DB_PASSWORD`, `RAG_DB_PASSWORD` | Отдельные пароли для основной БД и базы знаний |
 | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Логин и пароль брокера задач |
 | `ADMIN_LOGIN`, `ADMIN_NAME`, `ADMIN_PASSWORD` | Логин, имя и пароль первого администратора |
-| `VOLGATECH_BASE_URL`, `VOLGATECH_API_KEY` | Адрес API, например `https://aiweb.volgatech.net/api`, и выданный ключ |
-| `VOLGATECH_MODEL` | Доступная модель для чата, маршрутизации и заполнения документов |
-| `VOLGATECH_ANONYMIZATION_MODEL` | Необязательно. Модель обезличивания перед внешней проверкой. По умолчанию используется `VOLGATECH_MODEL` |
+| `VOLGATECH_BASE_URL`, `VOLGATECH_API_KEY` | Адрес API Волгатеха и выданный ключ |
+| `VOLGATECH_MODEL` | Модель для чата, маршрутизации, заполнения документов и обезличивания перед внешней проверкой |
 | `VOLGATECH_DOCUMENT_MODEL`, `VOLGATECH_RECOGNITION_MODEL` | Модели для оценки читаемости PDF и извлечения полей заявлений соответственно |
 | `VOLGAASK_VOLUME_PREFIX`, `VOLGAASK_EXTERNAL_VOLUMES` | Для новой установки, например, `volgaask` и `false`. Значение `true` предполагает заранее созданные внешние тома |
 

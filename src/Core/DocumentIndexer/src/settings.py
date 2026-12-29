@@ -1,15 +1,16 @@
-import os
 from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 ROOT = Path(__file__).resolve().parents[1]
 STORAGE_ROOT = (ROOT / "../../../storage").resolve()
 
 
-class PathsConfig:
-    """Пути к локальным моделям индексатора."""
+class ModelOptions(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="INDEXER_", frozen=True)
 
-    MODELS = Path(os.getenv("INDEXER_MODELS_DIR", STORAGE_ROOT / "models"))
+    models_dir: Path = STORAGE_ROOT / "models"
 
 
 class ModelsConfig:

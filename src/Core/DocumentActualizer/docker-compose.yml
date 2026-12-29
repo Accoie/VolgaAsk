@@ -1,14 +1,16 @@
 services:
   document-actualizer:
-    build: .
+    build:
+      context: .
+      additional_contexts:
+        knowledge_database: ../Shared/KnowledgeDatabase
     user: "1654:1654"
     volumes:
       - ../../../storage/kb:/storage/kb
     environment:
       KB_ROOT: /storage/kb
-      KB_DSN: postgresql://rag_service@pgvector/rag_service
       DATABASE_URL: postgresql+psycopg://rag_service@pgvector/rag_service
-      PGPASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD in .env}
+      PGPASSWORD: ${RAG_DB_PASSWORD:?}
     depends_on:
       kb-init:
         condition: service_completed_successfully

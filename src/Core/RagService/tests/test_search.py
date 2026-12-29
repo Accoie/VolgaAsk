@@ -9,9 +9,8 @@ from processing.retriever import DocumentFragmentRetriever
 
 @pytest.fixture
 def retriever():
-    with patch("processing.retriever.load_cross_encoder"):
+    with patch("processing.retriever.load_cross_encoder"), patch("processing.retriever.Embedder"):
         search = DocumentFragmentRetriever(Mock(), "test")
-    search.embedder = Mock()
     search.embedder.embed_text.return_value = [0.2]
     return search
 

@@ -1,9 +1,10 @@
 """Клиент общего сервиса векторизации USER2."""
 
 import math
-import os
 
 import httpx
+from pydantic import HttpUrl
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MAX_BATCH_SIZE = 32
 EMBEDDING_DIMENSIONS = 768
@@ -12,8 +13,18 @@ QUERY_PROMPT = "search_query"
 DOCUMENT_PROMPT = "search_document"
 
 
+class EmbeddingsOptions(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="EMBEDDINGS_", frozen=True)
+
+    url: HttpUrl
+
+
 class Embedder:
     """Кодирует запросы и документы в одном пространстве поиска."""
+
+    def __init__(self, options: EmbeddingsOptions | None = None):
+        settings = options or EmbeddingsOptions()
+        self._url = str(settings.url).rstrip("/")
 
     def embed_text(self, text: str) -> list[float]:
         """Векторизует поисковый запрос."""
@@ -27,11 +38,9 @@ class Embedder:
             vectors.extend(self._encode(batch, DOCUMENT_PROMPT))
         return vectors
 
-    @staticmethod
-    def _encode(texts: list[str], prompt: str) -> list[list[float]]:
-        url = os.getenv("EMBEDDINGS_URL", "http://127.0.0.1:8010")
+    def _encode(self, texts: list[str], prompt: str) -> list[list[float]]:
         response = httpx.post(
-            f"{url}/encode", json={"texts": texts, "prompt": prompt},
+            f"{self._url}/encode", json={"texts": texts, "prompt": prompt},
             timeout=TIMEOUT_SECONDS, trust_env=False,
         )
         response.raise_for_status()

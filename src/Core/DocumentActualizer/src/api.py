@@ -1,5 +1,4 @@
 import logging
-import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Thread
@@ -7,12 +6,19 @@ from uuid import UUID
 
 import requests
 from fastapi import FastAPI, HTTPException, Response
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import select
 
 from catalog_database import CatalogDocument, create_sessions
 from catalog_update import record_version
 from main import CatalogMonitor
 from portal_storage import PortalVersionChanged, import_pdf, preview_pdf
+
+
+class KnowledgeStorageOptions(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="KB_", frozen=True)
+
+    root: Path
 
 
 @asynccontextmanager
@@ -61,7 +67,7 @@ def save_document(catalog_document_id: UUID, document_id: UUID, checksum: str | 
     document = find_document(catalog_document_id)
     if checksum is not None and checksum != document.checksum:
         raise HTTPException(409)
-    directory = Path(os.environ["KB_ROOT"]) / "uploads"
+    directory = KnowledgeStorageOptions().root / "uploads"
     try:
         actual, etag = import_pdf(document.url, checksum, directory, document_id)
     except PortalVersionChanged as error:

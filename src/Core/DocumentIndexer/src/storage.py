@@ -1,15 +1,21 @@
-import os
 from pathlib import Path
 from uuid import UUID
 
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
 from settings import STORAGE_ROOT
 
-KB_ROOT = Path(os.getenv("KB_ROOT", STORAGE_ROOT / "kb"))
 INVALID_FILE_PATH = "Некорректный путь к PDF в хранилище."
 
 
+class KnowledgeStorageOptions(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="KB_", frozen=True)
+
+    root: Path = STORAGE_ROOT / "kb"
+
+
 def _checked_path(folder: str, key: str) -> Path:
-    path = KB_ROOT.resolve() / folder / f"{key}.pdf"
+    path = KnowledgeStorageOptions().root.resolve() / folder / f"{key}.pdf"
     if path.resolve() != path:
         raise ValueError(INVALID_FILE_PATH)
     return path

@@ -10,6 +10,11 @@ from llm import embeddings
 from src import api
 
 
+@pytest.fixture(autouse=True)
+def embedding_environment(monkeypatch):
+    monkeypatch.setenv("EMBEDDINGS_URL", "http://embeddings.test")
+
+
 def test_query_and_documents_share_one_model(monkeypatch):
     model = Mock()
     vector = [1.0] * embeddings.EMBEDDING_DIMENSIONS

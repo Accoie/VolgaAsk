@@ -1,10 +1,9 @@
-import os
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, Text, create_engine, func
+from knowledge_database import create_db_engine
+from sqlalchemy import Boolean, DateTime, Text, func
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.sql import ColumnElement
 
@@ -39,8 +38,7 @@ class CatalogSync(Base):
 
 def create_sessions() -> sessionmaker[Session]:
     """Подключается к существующей базе каталога."""
-    database_url = make_url(os.environ["KB_DSN"]).set(drivername="postgresql+psycopg")
-    return sessionmaker(create_engine(database_url, pool_pre_ping=True))
+    return sessionmaker(create_db_engine())
 
 
 def record_sync_outcome(db: Session, error: str | None, *, refreshed: bool) -> None:

@@ -6,7 +6,6 @@ from knowledge_database import create_db_engine
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-import storage
 from database.schema import initialize_schema
 from indexer import DocumentIndexer
 
@@ -26,7 +25,7 @@ def database(tmp_path, monkeypatch):
         connect_args={"options": f"-c search_path={schema},public"},
         execution_options={"schema_translate_map": {None: schema}},
     )
-    monkeypatch.setattr(storage, "KB_ROOT", tmp_path)
+    monkeypatch.setenv("KB_ROOT", str(tmp_path))
     (tmp_path / "raw").mkdir()
     try:
         yield engine, schema

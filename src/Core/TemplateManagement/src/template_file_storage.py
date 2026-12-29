@@ -6,6 +6,8 @@ from pathlib import Path
 from stat import S_ISREG
 from tempfile import NamedTemporaryFile
 
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
 FILE_KEY = re.compile(r"[a-f0-9]{64}")
 
 
@@ -43,8 +45,14 @@ def file_path(key: str) -> Path:
     return storage_root() / key
 
 
+class TemplateStorageOptions(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="TEMPLATE_", frozen=True)
+
+    storage_root: Path = Path("/storage/templates")
+
+
 def storage_root() -> Path:
-    return Path(os.getenv("TEMPLATE_STORAGE_ROOT", "/storage/templates"))
+    return TemplateStorageOptions().storage_root
 
 
 def old_file_keys(cutoff: float) -> Iterator[str]:
