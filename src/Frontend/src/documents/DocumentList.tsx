@@ -21,15 +21,6 @@ export function DocumentRow({
   return (
     <div
       className={clickable ? 'row document-list-row document-list-row--open' : 'row document-list-row'}
-      onClick={
-        clickable
-          ? (event) => {
-              if ((event.target as Element).closest('button, a') || window.getSelection()?.isCollapsed === false) return
-              if (href) window.open(href, '_blank', 'noopener,noreferrer')
-              else onOpen?.()
-            }
-          : undefined
-      }
     >
       <span className="file-mark" aria-hidden="true">
         PDF
@@ -95,6 +86,10 @@ type ExpandableTitleProps = {
   disabled?: boolean
 }
 export function ExpandableTitle(props: ExpandableTitleProps) {
+  return <MeasuredTitle key={props.title} {...props} />
+}
+
+function MeasuredTitle(props: ExpandableTitleProps) {
   const { title } = props
   const container = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLSpanElement>(null)
@@ -116,15 +111,14 @@ export function ExpandableTitle(props: ExpandableTitleProps) {
     return () => observer.disconnect()
   }, [title])
 
-  useEffect(() => setExpanded(false), [title])
 
   const titleClass = expanded ? 'expandable-title__text is-expanded' : 'expandable-title__text'
 
   return (
     <div className="expandable-title" ref={container}>
       <TitleAction {...props} className={titleClass} />
-      <span className="expandable-title__measure" ref={measure} aria-hidden="true">
-        {title}
+      <span className="expandable-title__width" aria-hidden="true">
+        <span className="expandable-title__measure" ref={measure}>{title}</span>
       </span>
       {expandable && (
         <button

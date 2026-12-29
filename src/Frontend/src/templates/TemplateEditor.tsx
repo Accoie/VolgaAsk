@@ -246,10 +246,10 @@ function HeadingActions({
       </button>
       <h1>Редактор шаблона</h1>
       <div className="actions">
-        <button disabled={!canSubmit} onClick={() => onSubmitTemplate('preview')}>
+        <button disabled={!canSubmit} onClick={() => void onSubmitTemplate('preview')}>
           Предпросмотр
         </button>
-        <button className="primary" disabled={!canSubmit} onClick={() => onSubmitTemplate('publish')}>
+        <button className="primary" disabled={!canSubmit} onClick={() => void onSubmitTemplate('publish')}>
           Опубликовать
         </button>
       </div>

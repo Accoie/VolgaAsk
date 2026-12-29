@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { canRetry, errorMessage } from './http/errors'
 
 export const maxPollingFailures = 3
@@ -8,25 +8,25 @@ type PollingOptions<T> = {
   delayMs?: number
   idleIntervalMs?: number
 } & ({ pending: (value: T) => boolean; intervalMs: number } | { pending?: never; intervalMs?: never })
-type PollingResult<T> = { path: string; value?: T; error?: string }
+type PollingResult<T> = { value?: T; error?: string }
 
 export function usePolling<T>(options: PollingOptions<T>) {
   const { path, load, pending, intervalMs, idleIntervalMs, delayMs = 0 } = options
-  const [result, setResult] = useState<PollingResult<T>>()
+  const request = useMemo(() => ({ path, load, delayMs, idleIntervalMs }), [path, load, delayMs, idleIntervalMs])
+  const [result, setResult] = useState<{ request: typeof request; data: PollingResult<T> }>()
   const [revision, setRevision] = useState(0)
   useEffect(() => {
-    setResult(undefined)
     if (!path) return
     const controller = new AbortController()
-    const resource = { path, load, delayMs, idleIntervalMs }
+    const resource = { ...request, path }
     const policy = pending ? { pending, intervalMs } : undefined
-    const stop = startPolling(resource, controller.signal, setResult, policy)
+    const stop = startPolling(resource, controller.signal, (data) => setResult({ request, data }), policy)
     return () => {
       controller.abort()
       stop()
     }
-  }, [path, load, pending, intervalMs, idleIntervalMs, delayMs, revision])
-  const current = result?.path === path ? result : undefined
+  }, [path, request, pending, intervalMs, revision])
+  const current = result?.request === request ? result.data : undefined
   function reload() {
     setResult(undefined)
     setRevision((value) => value + 1)
@@ -56,7 +56,7 @@ function startPolling<T>(
     try {
       const value = await load(path, signal)
       if (signal.aborted) return
-      update({ path, value })
+      update({ value })
       if (!policy?.pending(value)) {
         if (resource.idleIntervalMs) timer = window.setTimeout(refreshVisible, resource.idleIntervalMs)
         return
@@ -66,7 +66,7 @@ function startPolling<T>(
       if (signal.aborted) return
       failures++
       if (!policy || !canRetry(error) || failures >= maxPollingFailures) {
-        update({ path, error: errorMessage(error) })
+        update({ error: errorMessage(error) })
         return
       }
     }

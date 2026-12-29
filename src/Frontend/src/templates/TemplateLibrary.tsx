@@ -224,15 +224,7 @@ function useTemplateActions({
   const uploadDialog = useRef<HTMLDialogElement>(null)
 
   function openTemplateEditor(entry: TemplateListItem) {
-    return executeTemplateAction(async () => {
-      if (entry.kind === 'library') {
-        onEditTemplate(entry.item.id)
-        return
-      }
-      const imported = await importTemplate(entry.item.id)
-      refreshLists()
-      onEditTemplate(imported.id)
-    })
+    return executeTemplateAction(async () => onEditTemplate(await resolveTemplateId(entry, refreshLists)))
   }
 
   function submitTemplateUpload(event: FormEvent<HTMLFormElement>) {
@@ -336,7 +328,7 @@ function TemplateDetails({ state, selected }: { state: TemplateState; selected: 
           <a href={selected.item.url} target="_blank" rel="noreferrer">
             Открыть бланк МФЦ
           </a>
-          <button className="primary" disabled={isProcessingTemplate} onClick={() => openTemplateEditor(selected)}>
+          <button className="primary" disabled={isProcessingTemplate} onClick={() => void openTemplateEditor(selected)}>
             <Icon name="plus" />
             Создать по бланку
           </button>
@@ -394,7 +386,7 @@ function TemplateLibraryActions({
   return (
     <>
       <div className="actions document-title-actions">
-        <button className="primary" disabled={isProcessingTemplate} onClick={() => openTemplateEditor(selected)}>
+        <button className="primary" disabled={isProcessingTemplate} onClick={() => void openTemplateEditor(selected)}>
           <Icon name="edit" />
           Редактировать
         </button>
@@ -410,7 +402,7 @@ function TemplateLibraryActions({
           <button
             className="remove-template"
             disabled={isProcessingTemplate}
-            onClick={() => removeTemplate(selected.item.id)}
+            onClick={() => void removeTemplate(selected.item.id)}
           >
             Подтвердить удаление
           </button>
@@ -444,4 +436,11 @@ function useVisibleTemplates({ library, portal, view, portalRequested, search }:
   const showEmpty = !loading && !items.length && visibleLists.every((list) => !list.error)
   const importedAll = view === 'portal' && !query && portal.items.length > 0
   return { items, filters, visibleLists, loading, showEmpty, importedAll }
+}
+
+async function resolveTemplateId(entry: TemplateListItem, refreshLists: () => void) {
+  if (entry.kind === 'library') return entry.item.id
+  const imported = await importTemplate(entry.item.id)
+  refreshLists()
+  return imported.id
 }

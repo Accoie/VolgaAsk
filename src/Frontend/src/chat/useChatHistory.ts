@@ -9,6 +9,10 @@ function mergeChatTurns(current: Turn[], latest: Turn[]) {
   return [...current.filter((turn) => turn.id !== undefined && turn.id < first), ...latest]
 }
 
+export function scrollConversation(view: HTMLElement, offset = 0) {
+  view.scrollTop = view.scrollHeight - offset
+}
+
 export function useConversationScroll(turns: Turn[], pending: string | undefined) {
   const conversation = useRef<HTMLElement>(null)
   const scrollOffsetRef = useRef<number | null>(null)
@@ -16,7 +20,7 @@ export function useConversationScroll(turns: Turn[], pending: string | undefined
     const view = conversation.current
     if (!view) return
     const previousScrollOffset = scrollOffsetRef.current
-    view.scrollTop = previousScrollOffset === null ? view.scrollHeight : view.scrollHeight - previousScrollOffset
+    scrollConversation(view, previousScrollOffset ?? 0)
     scrollOffsetRef.current = null
   }, [turns, pending])
   function preserveScrollPosition() {
@@ -29,6 +33,10 @@ export function useConversationScroll(turns: Turn[], pending: string | undefined
 type ChatHistoryPage = { turns: Turn[]; hasEarlier: boolean }
 type HistoryLoadAction = 'open' | 'earlier' | 'refresh'
 const emptyHistory: ChatHistoryPage = { turns: [], hasEarlier: false }
+
+function getHistoryCursor(page: ChatHistoryPage, action: HistoryLoadAction) {
+  if (action === 'earlier') return page.turns[0]?.id
+}
 
 function applyHistoryPage(current: ChatHistoryPage, rows: Turn[], action: HistoryLoadAction): ChatHistoryPage {
   const fullPage = rows.length === historyLimit
@@ -54,8 +62,7 @@ export function useChatHistory(onError: (message: string) => void) {
   }
   async function loadHistoryPage(chatId: string, action: HistoryLoadAction, preserveScrollPosition?: () => void) {
     if (!chatId || selectedChatIdRef.current !== chatId) return
-    const beforeTurnId = action === 'earlier' ? page.turns[0]?.id : undefined
-    if (action === 'earlier' && !beforeTurnId) return
+    const beforeTurnId = getHistoryCursor(page, action)
     historyRequestRef.current?.abort()
     const controller = new AbortController()
     historyRequestRef.current = controller
@@ -82,7 +89,9 @@ export function useChatHistory(onError: (message: string) => void) {
     openHistory,
     ...page,
     refreshHistory: (chatId: string) => loadHistoryPage(chatId, 'refresh'),
-    loadEarlierMessages: (preserve: () => void) => loadHistoryPage(id, 'earlier', preserve),
+    loadEarlierMessages: async (preserve: () => void) => {
+      if (page.turns[0]?.id) await loadHistoryPage(id, 'earlier', preserve)
+    },
     loading: loading === 'open' || loading === 'refresh',
     loadingEarlier: loading === 'earlier',
   }

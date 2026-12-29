@@ -52,7 +52,7 @@ export function WorkspaceNavigation(props: WorkspaceNavigationProps) {
         ref={historyDrawerRef}
         className="history-drawer"
         aria-label="История чатов"
-        onClick={(event) => {
+        onPointerDown={(event) => {
           if (event.target === event.currentTarget) historyDrawerRef.current?.close()
         }}
       >
@@ -72,7 +72,7 @@ export function WorkspaceNavigation(props: WorkspaceNavigationProps) {
 }
 
 function ChatHistoryList(props: WorkspaceNavigationProps) {
-  const { page, loading, busy, chatList, onOpenChat } = props
+  const { chatList } = props
   const { rows: visible, query } = chatList
   return (
     <>
@@ -92,26 +92,7 @@ function ChatHistoryList(props: WorkspaceNavigationProps) {
         )}
         {chatList.loading && !visible.length && <HistorySkeleton />}
         {visible.map((chat) => (
-          <div className="history-item" key={chat.id}>
-            <button
-              disabled={loading}
-              aria-current={page === 'chat' && chat.id === props.selectedId ? 'page' : undefined}
-              title={chat.title}
-              onClick={() => onOpenChat(chat.id)}
-            >
-              <Icon name="chat" />
-              <span>{chat.title}</span>
-            </button>
-            <button
-              className="delete-chat"
-              disabled={busy || props.isStreaming(chat.id)}
-              title="Удалить чат"
-              aria-label={`Удалить чат «${chat.title}»`}
-              onClick={() => props.onDeleteChat(chat)}
-            >
-              <Icon name="close" />
-            </button>
-          </div>
+          <ChatHistoryRow key={chat.id} {...props} chat={chat} />
         ))}
         {chatList.hasNextPage && (
           <button disabled={chatList.loading} onClick={() => void chatList.next()}>
@@ -237,5 +218,31 @@ function ChatHistoryButton({ onShowHistory }: { onShowHistory: () => void }) {
     >
       <Icon name="menu" />
     </button>
+  )
+}
+
+function ChatHistoryRow(props: WorkspaceNavigationProps & { chat: Chat }) {
+  const { page, loading, busy, onOpenChat, chat } = props
+  return (
+    <div className="history-item">
+      <button
+        disabled={loading}
+        aria-current={page === 'chat' && chat.id === props.selectedId ? 'page' : undefined}
+        title={chat.title}
+        onClick={() => onOpenChat(chat.id)}
+      >
+        <Icon name="chat" />
+        <span>{chat.title}</span>
+      </button>
+      <button
+        className="delete-chat"
+        disabled={busy || props.isStreaming(chat.id)}
+        title="Удалить чат"
+        aria-label={`Удалить чат «${chat.title}»`}
+        onClick={() => props.onDeleteChat(chat)}
+      >
+        <Icon name="close" />
+      </button>
+    </div>
   )
 }

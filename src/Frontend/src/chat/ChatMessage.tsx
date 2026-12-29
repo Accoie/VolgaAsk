@@ -57,7 +57,7 @@ function AnswerActions({ turn, busy, revising, send }: Pick<ChatMessageProps, 't
     <>
       {turn.awaitingConfirmation && !revising && (
         <div className="actions intent-choices">
-          <button type="button" disabled={busy} onClick={() => send({ kind: 'confirm' })}>
+          <button type="button" disabled={busy} onClick={() => void send({ kind: 'confirm' })}>
             {confirmLabel}
           </button>
         </div>
@@ -69,7 +69,7 @@ function AnswerActions({ turn, busy, revising, send }: Pick<ChatMessageProps, 't
               key={option.templateId ?? option.label}
               type="button"
               disabled={busy}
-              onClick={() => send({ kind: 'select', option })}
+              onClick={() => void send({ kind: 'select', option })}
             >
               {getOptionLabel(option, index, options)}
             </button>
@@ -79,7 +79,7 @@ function AnswerActions({ turn, busy, revising, send }: Pick<ChatMessageProps, 't
       {turn.awaitingIntent && (
         <div className="actions intent-choices" role="group" aria-label="Уточнение сценария">
           {intentActions.map(({ label, mode }) => (
-            <button key={mode} type="button" disabled={busy} onClick={() => send({ kind: 'intent', choice: mode })}>
+            <button key={mode} type="button" disabled={busy} onClick={() => void send({ kind: 'intent', choice: mode })}>
               {label}
             </button>
           ))}

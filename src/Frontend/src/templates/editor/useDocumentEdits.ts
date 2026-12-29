@@ -16,10 +16,7 @@ export function useDocumentEdits(
   const [layoutEdits, setLayoutEdits] = useState(() => history.slice(0, cursor))
   const [selection, select] = useState<WordSelection>()
   const edits = useMemo(() => history.slice(0, cursor), [history, cursor])
-  const usedComponentKeys = useMemo(
-    () => collectFieldKeys(applyParagraphEdits(initial.blocks, edits)),
-    [initial.blocks, edits]
-  )
+  const usedComponentKeys = useComponentKeys(initial, edits)
   const layout = useWordLayout(initial, layoutEdits, setError)
 
   function replaceLayout(next: WordEdit[], position: number) {
@@ -48,28 +45,22 @@ export function useDocumentEdits(
     replaceLayout(history, position)
   }
   return {
-    history,
-    cursor,
-    selection,
-    select,
-    edits,
-    layout,
-    usedComponentKeys,
+    history, cursor, selection, select, edits, layout, usedComponentKeys,
     applyDocumentEdit,
     changeText,
     restoreHistoryPosition,
   }
 }
 function useWordLayout(initial: TemplateEditorData, layoutEdits: WordEdit[], setError: (message: string) => void) {
-  const [layout, setLayout] = useState<{ file: Blob; blocks: string[] }>()
+  const [layout, setLayout] = useState<{ file: Blob; blocks: string[]; edits: WordEdit[]; template: TemplateEditorData }>()
   useEffect(() => {
     const controller = new AbortController()
-    setLayout(undefined)
     const changes = { title: initial.title, revision: initial.revision, edits: layoutEdits }
     loadTemplateLayout(initial.id, changes, controller.signal)
       .then((file) => {
         if (controller.signal.aborted) return
-        setLayout({ file, blocks: applyParagraphEdits(initial.blocks, layoutEdits).map((block) => block.text) })
+        const blocks = applyParagraphEdits(initial.blocks, layoutEdits).map((block) => block.text)
+        setLayout({ file, blocks, edits: layoutEdits, template: initial })
       })
       .catch((event) => {
         if (!controller.signal.aborted) setError(errorMessage(event))
@@ -77,5 +68,12 @@ function useWordLayout(initial: TemplateEditorData, layoutEdits: WordEdit[], set
     return () => controller.abort()
   }, [layoutEdits, initial, setError])
 
-  return layout
+  if (layout?.template === initial && layout.edits === layoutEdits) return layout
+}
+
+function useComponentKeys(initial: TemplateEditorData, edits: WordEdit[]) {
+  return useMemo(
+    () => collectFieldKeys(applyParagraphEdits(initial.blocks, edits)),
+    [initial.blocks, edits]
+  )
 }

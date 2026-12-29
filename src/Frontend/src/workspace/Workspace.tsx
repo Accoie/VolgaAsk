@@ -43,7 +43,7 @@ export default function Workspace({ account, onSignOut, themeToggle, example }: 
         account={account}
         themeToggle={themeToggle}
         onSignOut={() =>
-          logout()
+          void logout()
             .then(onSignOut)
             .catch((error) => setLogoutError(error.message))
         }
@@ -104,7 +104,7 @@ function DeleteChatDialog({
       <h2 id="delete-chat-title">Удалить чат?</h2>
       <p id="delete-chat-description">«{chat.title}» исчезнет из истории.</p>
       <form method="dialog" className="actions">
-        <button autoFocus>Отмена</button>
+        <button>Отмена</button>
         <button type="submit" value="delete" className="danger" disabled={busy}>
           Удалить
         </button>

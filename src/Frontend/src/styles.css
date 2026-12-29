@@ -267,7 +267,10 @@ input[type=checkbox]:disabled { cursor: default }
 .document-icon-action--edit { --document-icon: url('./assets/edit-document.png') }
 .document-icon-action--download { --document-icon: url('./assets/download-document.png') }
 .document-icon-action--delete { --document-icon: url('./assets/delete-document.png') }
-.document-list-row--open { cursor: pointer }
+.document-list-row--open { position: relative; cursor: pointer }
+.document-list-row--open .expandable-title { position: static }
+.document-list-row--open .expandable-title__text::after { content: ''; position: absolute; inset: 0 }
+.document-list-row--open :is(a, button):not(.expandable-title__text) { position: relative; z-index: 1 }
 .document-list-row--open:hover :is(button, a).expandable-title__text { color: var(--blue) }
 .row { padding: 18px 0; flex-wrap: wrap; border-bottom: 1px solid var(--line); justify-content: space-between }
 .row span { overflow-wrap: anywhere }
@@ -284,6 +287,7 @@ input[type=checkbox]:disabled { cursor: default }
 }
 .expandable-title__open:hover:enabled { color: var(--blue); background: transparent; box-shadow: none }
 .expandable-title__text.is-expanded { display: block; overflow: visible }
+.expandable-title__width { display: block; position: relative; height: 0; overflow: hidden }
 .expandable-title__measure { position: absolute; inset: 0 auto auto 0; width: 100%; visibility: hidden; pointer-events: none; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere }
 .expandable-title__toggle { display: block; margin-top: 3px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--blue); font-size: 12px }
 .expandable-title__toggle:hover:enabled { background: transparent; text-decoration: underline; box-shadow: none }

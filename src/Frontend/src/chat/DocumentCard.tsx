@@ -37,7 +37,7 @@ export function DocumentCard({ chatId, turn, busy, canRevise, onRevise }: Docume
               </button>
             )}
             {review.available && (
-              <button type="button" className="document-check" onClick={review.submitReviewRequest}>
+              <button type="button" className="document-check" onClick={() => void review.submitReviewRequest()}>
                 <WorkspaceIcon name="auto" />
                 {review.failed ? 'Повторить проверку в GigaChat' : 'Проверить в GigaChat'}
               </button>
@@ -103,7 +103,7 @@ function useDocumentReview(path: string, turn: Turn) {
   const [result, setResult] = useState<DocumentReviewStatus>()
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  const initial = result ?? { state: turn.reviewState, report: turn.report }
+  const initial = result ?? { state: turn.reviewState ?? 'NotRequested', report: turn.report }
   const poll = usePolling({
     path: initial.state === 'Pending' ? path : null,
     load: fetchDocumentReview,
@@ -111,9 +111,6 @@ function useDocumentReview(path: string, turn: Turn) {
     intervalMs: reviewIntervalMs,
   })
   const status = poll.value ?? initial
-  const pending = status.state === 'Pending' && !poll.error
-  const failed = status.state === 'Failed'
-  const report = status.state === 'Completed' ? status.report : null
 
   async function submitReviewRequest() {
     setSending(true)
@@ -130,13 +127,30 @@ function useDocumentReview(path: string, turn: Turn) {
     }
   }
 
+  return { submitReviewRequest, ...reviewPresentation(status, poll, sending, error) }
+}
+
+function reviewPresentation(
+  status: DocumentReviewStatus,
+  poll: { error?: string; reload: () => void },
+  sending: boolean,
+  error: string
+) {
+  const pending = status.state === 'Pending' && !poll.error
+  const failed = status.state === 'Failed'
+  const report = status.state === 'Completed' ? status.report : null
+  const available = !sending && !pending && !report && !poll.error
   return {
-    submitReviewRequest,
     report,
     failed,
     pending: sending || pending,
-    available: !sending && !pending && !report && !poll.error,
+    available,
     retry: poll.error ? poll.reload : undefined,
-    error: poll.error || error || (failed && !sending ? status.report : null),
+    error: poll.error || error || reviewFailure(status, sending),
   }
+}
+
+function reviewFailure(status: DocumentReviewStatus, sending: boolean) {
+  if (sending || status.state !== 'Failed') return null
+  return status.report
 }

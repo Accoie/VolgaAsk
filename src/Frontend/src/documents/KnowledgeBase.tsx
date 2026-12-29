@@ -76,9 +76,7 @@ function useKnowledgeBase(storageKey: string) {
     idleIntervalMs: catalogPollMs,
     delayMs: query ? searchDelayMs : 0,
   })
-  useEffect(() => {
-    if (offset && page.value && !page.value.items.length) setOffset(0)
-  }, [offset, page.value])
+  if (offset && page.value && !page.value.items.length) setOffset(0)
 
   function selectSection(next: KnowledgeSection) {
     setSection(next)
@@ -127,15 +125,7 @@ function useDocumentActions(onUploaded: () => void, reload: () => void) {
     })
   }
   function checkPortal() {
-    void execute(async () => {
-      setCheckingPortal(true)
-      try {
-        await refreshPortalCatalog()
-        reload()
-      } finally {
-        setCheckingPortal(false)
-      }
-    })
+    void execute(() => refreshCatalog(setCheckingPortal, reload))
   }
   function confirmDocumentDeletion(id: string) {
     void execute(async () => {
@@ -152,7 +142,7 @@ function useDocumentActions(onUploaded: () => void, reload: () => void) {
 type DocumentActions = ReturnType<typeof useDocumentActions>
 
 function LibraryDocument({ documentEntry, state }: { documentEntry: LibraryDocumentEntry; state: DocumentActions }) {
-  const { busy, pendingDeletionId, setPendingDeletionId, confirmDocumentDeletion } = state
+  const { pendingDeletionId } = state
   const { setPreview } = state.dialog
   const openPreview =
     documentEntry.status === 'ready'
@@ -178,37 +168,9 @@ function LibraryDocument({ documentEntry, state }: { documentEntry: LibraryDocum
           )}
         </>
       }
-      titleActions={
-        ['ready', 'failed'].includes(documentEntry.status) && (
-          <>
-            {documentEntry.updateChecksum && (
-              <button
-                className="import-pdf"
-                disabled={busy || pendingDeletionId === documentEntry.id}
-                onClick={() => state.updateDocument(documentEntry)}
-              >
-                Обновить
-              </button>
-            )}
-            {openPreview && <DocumentAction icon="preview" label="Просмотреть документ" onClick={openPreview} />}
-            <DocumentAction
-              icon="delete"
-              label="Удалить"
-              disabled={busy || pendingDeletionId === documentEntry.id}
-              onClick={() => setPendingDeletionId(documentEntry.id)}
-            />
-          </>
-        )
-      }
+      titleActions={<LibraryActions {...{ documentEntry, state, openPreview }} />}
       actions={
-        pendingDeletionId === documentEntry.id && (
-          <>
-            <button disabled={busy} onClick={() => confirmDocumentDeletion(documentEntry.id)}>
-              Подтвердить удаление
-            </button>
-            <button onClick={() => setPendingDeletionId('')}>Отмена</button>
-          </>
-        )
+        pendingDeletionId === documentEntry.id && <ConfirmDocumentDeletion id={documentEntry.id} state={state} />
       }
     />
   )
@@ -252,9 +214,9 @@ function PortalDocument({ documentEntry, state }: { documentEntry: PortalDocumen
 
 export function KnowledgeBase({ storageKey }: { storageKey: string }) {
   const browser = useKnowledgeBase(storageKey)
-  const { section, page, selectSection, search, searchDocuments } = browser
+  const { section, page, selectSection } = browser
   const actions = useDocumentActions(() => selectSection('library'), page.reload)
-  const { preview, setPreview, openUploadDialog, uploadSource } = actions.dialog
+  const { preview, setPreview, uploadSource } = actions.dialog
   const tabs = buildDocumentTabs(page.value)
   function changeSection(next: KnowledgeSection) {
     actions.setPendingDeletionId('')
@@ -271,36 +233,7 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
           onClose={() => setPreview(undefined)}
         />
       )}
-      <div className="document-tools">
-        <div className="history-search">
-          <Icon name="search" />
-          <input
-            type="search"
-            aria-label="Поиск по документам"
-            placeholder="Поиск по названию или файлу"
-            value={search}
-            onChange={(event) => {
-              actions.setPendingDeletionId('')
-              searchDocuments(event.target.value)
-            }}
-          />
-        </div>
-        <button
-          type="button"
-          className="check-portal"
-          aria-label="Проверить портал"
-          title="Проверить портал"
-          aria-busy={actions.checkingPortal}
-          disabled={actions.busy}
-          onClick={actions.checkPortal}
-        >
-          <Icon name="refresh" />
-        </button>
-        <button className="primary" disabled={actions.busy} onClick={() => openUploadDialog('upload')}>
-          <Icon name="plus" />
-          Добавить PDF
-        </button>
-      </div>
+      <DocumentTools actions={actions} browser={browser} />
       {page.value?.sync?.refreshed && (
         <small className="catalog-time" role="status">
           Список на портале проверен {new Date(page.value.sync.refreshed).toLocaleString('ru-RU')}
@@ -519,5 +452,84 @@ function UploadSourceFields({ uploadSource }: { uploadSource: PortalDocumentEntr
         </>
       )}
     </>
+  )
+}
+
+async function refreshCatalog(setChecking: (value: boolean) => void, reload: () => void) {
+  setChecking(true)
+  try {
+    await refreshPortalCatalog()
+    reload()
+  } finally {
+    setChecking(false)
+  }
+}
+
+function ConfirmDocumentDeletion({ id, state }: { id: string; state: DocumentActions }) {
+  return (
+    <>
+      <button disabled={state.busy} onClick={() => state.confirmDocumentDeletion(id)}>
+        Подтвердить удаление
+      </button>
+      <button onClick={() => state.setPendingDeletionId('')}>Отмена</button>
+    </>
+  )
+}
+
+function LibraryActions({ documentEntry, state, openPreview }: {
+  documentEntry: LibraryDocumentEntry
+  state: DocumentActions
+  openPreview?: () => void
+}) {
+  if (!['ready', 'failed'].includes(documentEntry.status)) return null
+  const disabled = state.busy || state.pendingDeletionId === documentEntry.id
+  return (
+    <>
+      {documentEntry.updateChecksum && (
+        <button className="import-pdf" disabled={disabled} onClick={() => state.updateDocument(documentEntry)}>
+          Обновить
+        </button>
+      )}
+      {openPreview && <DocumentAction icon="preview" label="Просмотреть документ" onClick={openPreview} />}
+      <DocumentAction icon="delete" label="Удалить" disabled={disabled}
+        onClick={() => state.setPendingDeletionId(documentEntry.id)} />
+    </>
+  )
+}
+
+function DocumentTools({ actions, browser }: { actions: DocumentActions; browser: ReturnType<typeof useKnowledgeBase> }) {
+  const { search, searchDocuments } = browser
+  const { openUploadDialog } = actions.dialog
+  return (
+    <div className="document-tools">
+      <div className="history-search">
+        <Icon name="search" />
+        <input
+          type="search"
+          aria-label="Поиск по документам"
+          placeholder="Поиск по названию или файлу"
+          value={search}
+          onChange={(event) => {
+            actions.setPendingDeletionId('')
+            searchDocuments(event.target.value)
+          }}
+        />
+      </div>
+      <button
+        type="button"
+        className="check-portal"
+        aria-label="Проверить портал"
+        title="Проверить портал"
+        aria-busy={actions.checkingPortal}
+        disabled={actions.busy}
+        onClick={actions.checkPortal}
+      >
+        <Icon name="refresh" />
+      </button>
+      <button className="primary" disabled={actions.busy} onClick={() => openUploadDialog('upload')}>
+        <Icon name="plus" />
+        Добавить PDF
+      </button>
+    </div>
   )
 }

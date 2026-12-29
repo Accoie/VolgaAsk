@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { ApplicationIcon as Icon } from './ApplicationIcon'
 
 import { ACCEPTED_FILES } from './documentUploadPolicy'
@@ -14,20 +14,18 @@ type DocumentUploadProps = {
   onRecognize: (file: File) => void
 }
 export function DocumentUpload({ file, busy, dragging, error, onSelectFile, onRecognize }: DocumentUploadProps) {
-  const [textMode, setTextMode] = useState(false)
+  const [textForFile, setTextForFile] = useState<File | null>()
+  const textMode = textForFile === (file ?? null)
   const [text, setText] = useState('')
-  useEffect(() => {
-    if (file) setTextMode(false)
-  }, [file])
   const useText = textMode && !busy
   return (
     <section className="application-panel upload-panel">
       <h1>Новое заявление</h1>
       <div className="management-tabs">
-        <button disabled={busy} aria-pressed={!textMode} onClick={() => setTextMode(false)}>
+        <button disabled={busy} aria-pressed={!textMode} onClick={() => setTextForFile(undefined)}>
           Файл или фото
         </button>
-        <button disabled={busy} aria-pressed={textMode} onClick={() => setTextMode(true)}>
+        <button disabled={busy} aria-pressed={textMode} onClick={() => setTextForFile(file ?? null)}>
           Вставить текст
         </button>
       </div>

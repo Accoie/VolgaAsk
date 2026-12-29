@@ -11,96 +11,119 @@ type DocumentPreviewProps = { title: string; onClose: () => void } & (
   | { path: string; file?: never; format?: 'docx' | 'pdf' | 'image' | 'text' }
 )
 
-export function DocumentPreview({ file, path, title, onClose, format = 'docx' }: DocumentPreviewProps) {
+export function DocumentPreview(props: DocumentPreviewProps) {
+  return <PreviewDialog key={props.path && props.format + ':' + props.path} {...props} />
+}
+
+function PreviewDialog({ file, path, title, onClose, format = 'docx' }: DocumentPreviewProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     dialog.current?.showModal()
   }, [])
-  const { downloaded, mediaUrl, text, failed } = usePreviewFile(path, format)
-  const docx = file ?? downloaded
+  const preview = usePreviewFile(path, format)
   return (
     <dialog className="preview-dialog" ref={dialog} aria-label={title} onCancel={onClose}>
-      <div className="preview-heading">
-        <strong>{title}</strong>
-        <div className="actions">
-          {format === 'pdf' && path && (
-            <a
-              className="preview-download"
-              href={`/api/${path}?download=true`}
-              aria-label="Скачать PDF"
-              title="Скачать PDF"
-            >
-              <WorkspaceIcon name="download" />
-            </a>
-          )}
-          <button type="button" onClick={onClose}>
-            Закрыть
-          </button>
-        </div>
-      </div>
-      {docx && <DocxViewer file={docx} title={title} />}
-      {text !== undefined && <pre className="original-text">{text}</pre>}
-      {mediaUrl && format === 'image' && (
-        <div className="original-photo">
-          <img src={mediaUrl} alt={title} />
-        </div>
-      )}
-      {mediaUrl && format === 'pdf' && <iframe src={mediaUrl} title={title} />}
-      {!docx && !mediaUrl && text === undefined && !failed && (
-        <PreviewSkeleton />
-      )}
-      {failed && <p role="alert">{DOCUMENT_PREVIEW_LOAD_FAILED}</p>}
+      <PreviewHeading title={title} pdfPath={format === 'pdf' ? path : undefined} onClose={onClose} />
+      {file ? <DocxViewer file={file} title={title} /> : <PreviewContent preview={preview} title={title} />}
     </dialog>
   )
 }
 
-function usePreviewFile(path: string | undefined, format: DocumentPreviewProps['format']) {
-  const [downloaded, setDownloaded] = useState<Blob>()
-  const [mediaUrl, setMediaUrl] = useState<string>()
-  const [text, setText] = useState<string>()
-  const [failed, setFailed] = useState(false)
+type Preview =
+  | { kind: 'loading' | 'failed' }
+  | { kind: 'docx'; file: Blob }
+  | { kind: 'text'; text: string }
+  | { kind: 'image' | 'pdf'; url: string }
 
+function PreviewContent({ preview, title }: { preview: Preview; title: string }) {
+  switch (preview.kind) {
+    case 'loading':
+      return <PreviewSkeleton />
+    case 'failed':
+      return <p role="alert">{DOCUMENT_PREVIEW_LOAD_FAILED}</p>
+    case 'docx':
+      return <DocxViewer file={preview.file} title={title} />
+    case 'text':
+      return <pre className="original-text">{preview.text}</pre>
+    case 'image':
+      return (
+        <div className="original-photo">
+          <img src={preview.url} alt={title} />
+        </div>
+      )
+    case 'pdf':
+      return <iframe src={preview.url} title={title} />
+  }
+}
+
+async function preparePreview(blob: Blob, format: NonNullable<DocumentPreviewProps['format']>): Promise<Preview> {
+  if (format === 'docx') return { kind: format, file: blob }
+  if (format === 'text') {
+    const bytes = await blob.arrayBuffer()
+    const [first, second] = new Uint8Array(bytes)
+    const decoder = new TextDecoder(detectTextEncoding(first, second))
+    return { kind: format, text: decoder.decode(bytes) }
+  }
+  const allowedTypes = format === 'image' ? ['image/png', 'image/jpeg'] : ['application/pdf']
+  if (!allowedTypes.includes(blob.type)) throw new Error(DOCUMENT_PREVIEW_LOAD_FAILED)
+  return { kind: format, url: URL.createObjectURL(blob) }
+}
+
+function usePreviewFile(path: string | undefined, format: NonNullable<DocumentPreviewProps['format']>) {
+  const [preview, setPreview] = useState<Preview>({ kind: 'loading' })
   useEffect(() => {
-    setDownloaded(undefined)
-    setMediaUrl(undefined)
-    setText(undefined)
-    setFailed(false)
     if (!path) return
     const controller = new AbortController()
     let objectUrl: string | undefined
     downloadBlob(path, { signal: controller.signal })
-      .then((blob) => {
-        if (controller.signal.aborted) return
-        if (format === 'docx') {
-          setDownloaded(blob)
-          return
+      .then((blob) => preparePreview(blob, format))
+      .then((result) => {
+        if ('url' in result) {
+          if (controller.signal.aborted) return URL.revokeObjectURL(result.url)
+          objectUrl = result.url
         }
-        if (format === 'text') {
-          return blob.arrayBuffer().then((bytes) => {
-            const [first, second] = new Uint8Array(bytes)
-            const encoding = detectTextEncoding(first, second)
-            if (!controller.signal.aborted) setText(new TextDecoder(encoding).decode(bytes))
-          })
-        }
-        const allowedTypes = format === 'image' ? ['image/png', 'image/jpeg'] : ['application/pdf']
-        if (!allowedTypes.includes(blob.type)) throw new Error(DOCUMENT_PREVIEW_LOAD_FAILED)
-        objectUrl = URL.createObjectURL(blob)
-        setMediaUrl(objectUrl)
+        if (!controller.signal.aborted) setPreview(result)
       })
       .catch(() => {
-        if (!controller.signal.aborted) setFailed(true)
+        if (!controller.signal.aborted) setPreview({ kind: 'failed' })
       })
     return () => {
       controller.abort()
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }, [path, format])
-
-  return { downloaded, mediaUrl, text, failed }
+  return preview
 }
 
 function detectTextEncoding(first?: number, second?: number) {
   if (first === 0xff && second === 0xfe) return 'utf-16le'
   if (first === 0xfe && second === 0xff) return 'utf-16be'
   return 'utf-8'
+}
+
+function PreviewHeading({ title, pdfPath, onClose }: {
+  title: string
+  pdfPath?: string
+  onClose: () => void
+}) {
+  return (
+    <div className="preview-heading">
+      <strong>{title}</strong>
+      <div className="actions">
+        {pdfPath && (
+          <a
+            className="preview-download"
+            href={`/api/${pdfPath}?download=true`}
+            aria-label="Скачать PDF"
+            title="Скачать PDF"
+          >
+            <WorkspaceIcon name="download" />
+          </a>
+        )}
+        <button type="button" onClick={onClose}>
+          Закрыть
+        </button>
+      </div>
+    </div>
+  )
 }

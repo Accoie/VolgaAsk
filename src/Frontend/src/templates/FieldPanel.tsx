@@ -2,8 +2,9 @@ import { useRef, useEffect, useState } from 'react'
 import { DocumentAction } from '../documents/DocumentList'
 import { errorMessage } from '../shared/http/errors'
 import { WorkspaceIcon } from '../shared/WorkspaceIcon'
+import { fieldFormValues } from './fieldFormValues'
 import { ComponentForm } from './ComponentForm'
-import type { TemplateField, ProfileSource, FieldOptions, FieldTarget, TemplateFormValues } from './templateTypes'
+import type { TemplateField, ProfileSource, FieldOptions, FieldTarget } from './templateTypes'
 import type { useFieldLibrary } from './editor/useFieldLibrary'
 
 type FieldLibrary = ReturnType<typeof useFieldLibrary>
@@ -122,21 +123,6 @@ function FieldScope({ target, usedComponentKeys, library, saving }: FieldEditorP
       )}
     </div>
   )
-}
-
-function fieldFormValues(field: TemplateField): TemplateFormValues {
-  const values: TemplateFormValues = {
-    label: field.label,
-    type: field.type,
-    description: field.description ?? '',
-    profile_key: field.profile_key ?? '',
-    min: String(field.constraints?.min ?? ''),
-    max: String(field.constraints?.max ?? ''),
-    pattern: field.constraints?.pattern ?? '',
-    options: field.options?.join('\n') ?? '',
-  }
-  if (field.required) values.required = 'on'
-  return values
 }
 
 function isCustomized(field: TemplateField, shared?: TemplateField) {
@@ -268,7 +254,7 @@ function DeleteComponentDialog({
         <button type="button" disabled={pending} onClick={onCancel}>
           Отмена
         </button>
-        <button type="button" className="danger" disabled={pending} onClick={confirmComponentDeletion}>
+        <button type="button" className="danger" disabled={pending} onClick={() => void confirmComponentDeletion()}>
           {pending ? 'Удаляю…' : 'Удалить'}
         </button>
       </div>

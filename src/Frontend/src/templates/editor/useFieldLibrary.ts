@@ -19,9 +19,8 @@ export function useFieldLibrary(initial: TemplateEditorData, saved: LibraryDraft
   const [shared, setShared] = useState(() => indexFieldsByKey(initial.library_components))
   const [templateFieldOverrides, setTemplateFieldOverrides] = useState(saved?.templateFieldOverrides ?? {})
   const [componentSearch, setComponentSearch] = useState(saved?.componentSearch ?? '')
-  const [target, setTarget] = useState(saved?.target)
-  const [formValues, setFormValues] = useState(saved?.formValues)
-  const [otherScopeValues, setOtherScopeValues] = useState(saved?.otherScopeValues)
+  const editor = useFieldEditor(saved)
+  const { target, selectFieldTarget } = editor
   const [pendingDeletion, setPendingDeletion] = useState<TemplateField>()
   const [deleting, setDeleting] = useState(false)
   const { local, labels } = useMemo(
@@ -36,24 +35,6 @@ export function useFieldLibrary(initial: TemplateEditorData, saved: LibraryDraft
       ),
     [query, shared],
   )
-  function selectFieldTarget(next?: FieldTarget) {
-    if (!next && otherScopeValues && target && target.scope !== 'new') {
-      setTarget(oppositeScope(target))
-      setFormValues(otherScopeValues)
-    } else {
-      setTarget(next)
-      setFormValues(undefined)
-    }
-    setOtherScopeValues(undefined)
-  }
-
-  function switchScope() {
-    if (!target || target.scope === 'new') return
-    setTarget(oppositeScope(target))
-    setOtherScopeValues(formValues)
-    setFormValues(otherScopeValues)
-  }
-
   const actions = createFieldCommands({
     target,
     setShared,
@@ -62,19 +43,13 @@ export function useFieldLibrary(initial: TemplateEditorData, saved: LibraryDraft
     setDeleting,
     setPendingDeletion,
   })
-  const draft = { templateFieldOverrides, componentSearch, target, formValues, otherScopeValues }
+  const draft = { templateFieldOverrides, componentSearch, target, formValues: editor.formValues,
+    otherScopeValues: editor.otherScopeValues }
   const selectedField = resolveField(target, shared, local)
   return {
-    draft,
-    local,
-    labels,
-    visible,
-    selectedField,
-    shared,
-    switchScope,
-    setComponentSearch,
-    selectFieldTarget,
-    setFormValues,
+    draft, local, labels, visible, selectedField, shared, setComponentSearch, selectFieldTarget,
+    switchScope: editor.switchScope,
+    setFormValues: editor.setFormValues,
     pendingDeletion,
     setPendingDeletion,
     deleting,
@@ -163,4 +138,29 @@ function resolveTemplateFields(
     labels.set(key, effective.label)
   }
   return { local, labels }
+}
+
+function useFieldEditor(saved: LibraryDraft | null) {
+  const [target, setTarget] = useState(saved?.target)
+  const [formValues, setFormValues] = useState(saved?.formValues)
+  const [otherScopeValues, setOtherScopeValues] = useState(saved?.otherScopeValues)
+  function selectFieldTarget(next?: FieldTarget) {
+    if (!next && otherScopeValues && target && target.scope !== 'new') {
+      setTarget(oppositeScope(target))
+      setFormValues(otherScopeValues)
+    } else {
+      setTarget(next)
+      setFormValues(undefined)
+    }
+    setOtherScopeValues(undefined)
+  }
+
+  function switchScope() {
+    if (!target || target.scope === 'new') return
+    setTarget(oppositeScope(target))
+    setOtherScopeValues(formValues)
+    setFormValues(otherScopeValues)
+  }
+
+  return { target, selectFieldTarget, formValues, setFormValues, otherScopeValues, switchScope }
 }

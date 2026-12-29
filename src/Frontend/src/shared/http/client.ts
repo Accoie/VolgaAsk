@@ -15,13 +15,17 @@ export async function requestApiResponse(path: string, options?: RequestInit) {
   if (response.ok) return response
   if (response.status === 401 && path !== 'auth/login') window.dispatchEvent(new Event('session-expired'))
   const fallback = response.status === 429 ? getRateLimitMessage(path) : HTTP_ERROR_MESSAGES[response.status]
+  const message = await readErrorMessage(response)
+  throw new HttpError(response.status, message || fallback || 'Сервис временно недоступен.')
+}
+
+async function readErrorMessage(response: Response) {
   const contentType = response.headers.get('content-type') ?? ''
   if (contentType.startsWith('application/json')) {
     const failure = await response.json().catch(() => null)
-    if (typeof failure?.detail === 'string') throw new HttpError(response.status, failure.detail)
+    if (typeof failure?.detail === 'string') return failure.detail as string
   }
-  const message = contentType.startsWith('text/plain') && (await response.text())
-  throw new HttpError(response.status, message || fallback || 'Сервис временно недоступен.')
+  if (contentType.startsWith('text/plain')) return response.text()
 }
 
 export function requestJson<T = void>(path: string, options?: RequestInit): Promise<T>

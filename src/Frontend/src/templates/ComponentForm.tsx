@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { fieldFormValues } from './fieldFormValues'
 import { WorkspaceIcon } from '../shared/WorkspaceIcon'
 import { errorMessage } from '../shared/http/errors'
 import { type FieldType } from './fieldTypes'
@@ -33,6 +34,7 @@ export function ComponentForm({
 }: ComponentFormProps) {
   const [error, setError] = useState('')
 
+  const defaults = resolveFieldDefaults({ initial, values })
   const [type, setType] = useState<FieldType>((values?.type as FieldType | undefined) ?? initial?.type ?? 'string')
   async function handleComponentSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -48,12 +50,12 @@ export function ComponentForm({
     <form
       className="component-form"
       inert={busy}
-      onSubmit={handleComponentSubmit}
+      onSubmit={(event) => void handleComponentSubmit(event)}
       onChange={(event) => onDraftChange(Object.fromEntries(new FormData(event.currentTarget)) as TemplateFormValues)}
     >
-      <FieldIdentity initial={initial} values={values} />
+      <FieldIdentity values={defaults} />
       <FieldTypePicker {...{ type, setType, sources, initial, values }} />
-      <FieldConstraints {...{ initial, values, type }} />
+      <FieldConstraints values={defaults} type={type} />
       {error && <p role="alert">{error}</p>}
       <div className="actions">
         <button disabled={busy} className="primary">
@@ -91,7 +93,16 @@ function readFieldOptions(formData: FormData, type: FieldType): FieldOptions {
   }
 }
 
-function FieldIdentity({ initial, values }: FieldDefaults) {
+function resolveFieldDefaults({ initial, values }: FieldDefaults) {
+  if (!initial) return values
+  const defaults = fieldFormValues(initial)
+  if (!values) return defaults
+  // FormData опускает снятый флажок, но скрытые поля другого типа нужно сохранить.
+  if (!('required' in values)) delete defaults.required
+  return { ...defaults, ...values }
+}
+
+function FieldIdentity({ values }: FieldDefaults) {
   return (
     <>
       <label>
@@ -100,19 +111,18 @@ function FieldIdentity({ initial, values }: FieldDefaults) {
           name="label"
           required
           maxLength={160}
-          defaultValue={values?.label ?? initial?.label}
-          autoFocus={!initial}
+          defaultValue={values?.label}
         />
       </label>
       <label>
         Пояснение к полю (необязательно)
-        <input name="description" maxLength={500} defaultValue={values?.description ?? initial?.description ?? ''} />
+        <input name="description" maxLength={500} defaultValue={values?.description ?? ''} />
       </label>
       <label className="check-field">
         <input
           type="checkbox"
           name="required"
-          defaultChecked={values ? 'required' in values : (initial?.required ?? true)}
+          defaultChecked={!values || 'required' in values}
         />
         Обязательное поле
       </label>
@@ -157,16 +167,17 @@ function FieldTypePicker({
 }
 
 type FieldDefaults = Pick<ComponentFormProps, 'initial' | 'values'>
-function FieldConstraints({ initial, values, type }: FieldDefaults & { type: FieldType }) {
+function FieldConstraints({ values, type }: FieldDefaults & { type: FieldType }) {
   if (type === 'choice') {
     return (
       <label>
         Варианты, по одному на строку
-        <textarea name="options" rows={3} required defaultValue={values?.options ?? initial?.options?.join('\n')} />
+        <textarea name="options" rows={3} required defaultValue={values?.options} />
       </label>
     )
   }
   if (type !== 'string' && type !== 'integer') return null
+  const unit = type === 'string' ? ' символов' : ''
 
   return (
     <details
@@ -181,18 +192,18 @@ function FieldConstraints({ initial, values, type }: FieldDefaults & { type: Fie
       <div className="constraint-inputs">
         <div className="field-bounds">
           <label>
-            Минимум{type === 'string' && ' символов'}
-            <input type="number" name="min" step="1" defaultValue={values?.min ?? initial?.constraints?.min} />
+            Минимум{unit}
+            <input type="number" name="min" step="1" defaultValue={values?.min} />
           </label>
           <label>
-            Максимум{type === 'string' && ' символов'}
-            <input type="number" name="max" step="1" defaultValue={values?.max ?? initial?.constraints?.max} />
+            Максимум{unit}
+            <input type="number" name="max" step="1" defaultValue={values?.max} />
           </label>
         </div>
         {type === 'string' && (
           <label>
             Формат (регулярное выражение)
-            <input name="pattern" maxLength={300} defaultValue={values?.pattern ?? initial?.constraints?.pattern} />
+            <input name="pattern" maxLength={300} defaultValue={values?.pattern} />
           </label>
         )}
       </div>

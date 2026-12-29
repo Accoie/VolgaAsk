@@ -1,7 +1,8 @@
 import { historyLimit } from '../src/chat/chatApi'
 import { buildMessageInput } from '../src/chat/chatCommands'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
+import { useChatList } from '../src/chat/useChatList'
 import { useChatSession } from '../src/chat/useChatSession'
 import { ChatPage } from '../src/chat/ChatPage'
 import { streamChatReply } from '../src/chat/chatStream'
@@ -152,7 +153,6 @@ test('история запрашивает сообщения до первог
   expect(screen.queryByText('Предыдущие сообщения')).toBeNull()
 })
 
-
 test('у готового документа скачивание и доработка доступны без автоматической загрузки файла', () => {
   const fetch = vi.fn()
   vi.stubGlobal('fetch', fetch)
@@ -167,4 +167,26 @@ test('у готового документа скачивание и дораб�
   fireEvent.click(screen.getByRole('button', { name: 'Доработать' }))
   expect(onRevise).toHaveBeenCalledOnce()
   expect(fetch).not.toHaveBeenCalled()
+})
+
+test('смена поиска отменяет предыдущую загрузку чатов и игнорирует запоздалый ответ', async () => {
+  vi.useFakeTimers()
+  const previous = createDeferred<Response>()
+  const fetch = vi
+    .fn()
+    .mockReturnValueOnce(previous.promise)
+    .mockResolvedValueOnce(jsonResponse([{ id: 'new' }]))
+  vi.stubGlobal('fetch', fetch)
+  const { result } = renderHook(useChatList)
+  await act(async () => {
+    await vi.runAllTimersAsync()
+  })
+  act(() => result.current.setQuery('Новое'))
+  expect(fetch.mock.calls[0]?.[1].signal.aborted).toBe(true)
+  await act(async () => {
+    await vi.runAllTimersAsync()
+  })
+  await act(async () => previous.resolve(jsonResponse([{ id: 'old' }])))
+  expect(result.current.rows.map((row) => row.id)).toEqual(['new'])
+  expect(fetch).toHaveBeenCalledTimes(2)
 })

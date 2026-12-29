@@ -48,11 +48,7 @@ function useApplicationReview({ application, onUpdateFields, onSaved }: Applicat
   function editFieldValue(key: string, value: ApplicationFieldValue) {
     if (!draft) return
     setChecked(false)
-    const errors = { ...draft.errors }
-    const source_lines = { ...draft.source_lines }
-    delete errors[key]
-    delete source_lines[key]
-    onUpdateFields({ ...draft, values: { ...draft.values, [key]: value }, errors, source_lines })
+    onUpdateFields(updateFieldValue(draft, key, value))
   }
 
   const { checked, setChecked, validateDraft, saveReviewedApplication } = useApplicationValidation({
@@ -81,33 +77,12 @@ function useApplicationReview({ application, onUpdateFields, onSaved }: Applicat
 export function ApplicationReview(props: ApplicationReviewProps) {
   const { application } = props
   const review = useApplicationReview(props)
-  const { draft, focused, selectTemplate, checked, validateDraft, status, error, switchingTo } = review
+  const { draft, focused, checked, validateDraft, status, error, switchingTo } = review
   const notice = draft ? draft.notice : application.notice
   return (
     <section className="application-panel review-panel">
       <h1>Распознавание документа</h1>
-      {application.templates.length > 0 && (
-        <label className="template-picker">
-          {application.extracted ? 'Изменить шаблон' : 'Выбрать шаблон'}
-          <select
-            value={switchingTo || draft?.template_id || ''}
-            disabled={!!status}
-            onChange={(event) => selectTemplate(event.target.value)}
-          >
-            <option value="" disabled>
-              Выберите шаблон
-            </option>
-            {application.templates.map((template) => (
-              <option key={template.id} value={template.id}>
-                {template.title}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {application.templates.length > 1 && !status && (
-        <small className="template-hint">При выборе другого шаблона поля заполнятся заново по тексту заявления.</small>
-      )}
+      <TemplatePicker application={application} review={review} />
       {status && <p role="status">{status}</p>}
       {error && <p role="alert">{error}</p>}
       {!switchingTo && notice && <p role="status">{notice}</p>}
@@ -209,9 +184,6 @@ function getPreviewFormat(contentType: string) {
 
 function CopyApplicationFields({ fields, disabled = false }: { fields: SavedApplicationField[]; disabled?: boolean }) {
   const [notice, setNotice] = useState('')
-  useEffect(() => {
-    setNotice('')
-  }, [disabled])
   async function copyFieldValues() {
     try {
       await navigator.clipboard.writeText(
@@ -226,7 +198,7 @@ function CopyApplicationFields({ fields, disabled = false }: { fields: SavedAppl
     <div className="copy-fields">
       <button
         disabled={disabled}
-        onClick={copyFieldValues}
+        onClick={() => void copyFieldValues()}
         title="Скопировать проверенные данные"
         aria-label="Скопировать проверенные данные"
       >
@@ -343,7 +315,7 @@ function ReviewFields({ draft, review }: { draft: FieldExtraction; review: Retur
       )}
       <small className="save-notice">Вместе с полями сохранятся исходный файл и распознанный текст.</small>
       <div className="review-actions">
-        <CopyApplicationFields fields={fields} disabled={!checked || !!status} />
+        <CopyApplicationFields key={String(!checked || !!status)} fields={fields} disabled={!checked || !!status} />
         <button className="action-primary" disabled={!checked || !!status} onClick={saveReviewedApplication}>
           Сохранить заявление
         </button>
@@ -404,5 +376,46 @@ function SavedSource({ application }: { application: SavedApplicationDetails }) 
         <p>Оригинал этого заявления не сохранён.</p>
       )}
     </section>
+  )
+}
+
+function updateFieldValue(draft: FieldExtraction, key: string, value: ApplicationFieldValue) {
+  const errors = { ...draft.errors }
+  const source_lines = { ...draft.source_lines }
+  delete errors[key]
+  delete source_lines[key]
+  return { ...draft, values: { ...draft.values, [key]: value }, errors, source_lines }
+}
+
+function TemplatePicker({ application, review }: {
+  application: ApplicationReviewProps['application']
+  review: ReturnType<typeof useApplicationReview>
+}) {
+  const { status, selectTemplate, switchingTo, draft } = review
+  return (
+    <>
+      {application.templates.length > 0 && (
+        <label className="template-picker">
+          {application.extracted ? 'Изменить шаблон' : 'Выбрать шаблон'}
+          <select
+            value={switchingTo || draft?.template_id || ''}
+            disabled={!!status}
+            onChange={(event) => selectTemplate(event.target.value)}
+          >
+            <option value="" disabled>
+              Выберите шаблон
+            </option>
+            {application.templates.map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {application.templates.length > 1 && !status && (
+        <small className="template-hint">При выборе другого шаблона поля заполнятся заново по тексту заявления.</small>
+      )}
+    </>
   )
 }

@@ -57,7 +57,7 @@ export default function DocumentRecognition({ pending, setPending }: DocumentRec
             dragging={drop.dragging}
             error={upload.uploadError}
             onSelectFile={upload.chooseDocument}
-            onRecognize={upload.recognizeDocument}
+            onRecognize={(file) => void upload.recognizeDocument(file)}
           />
         )}
         {screen === 'review' && active && (
@@ -169,17 +169,11 @@ function buildApplicationEntries({ pending, archive, filter, query }: Applicatio
 }
 
 function ApplicationList(props: ApplicationListProps) {
-  const { openApplicationScreen, archive, deletion, query, setQuery, filter, setFilter, dragging, pending } = props
-  const { loading, error, total, hasNextPage, loadMore } = archive
-  const { deleting, setDeleteTarget } = deletion
+  const { openApplicationScreen, archive, deletion, query, setQuery, filter, setFilter, dragging } = props
+  const { loading, error } = archive
+  const { deleting } = deletion
   const { visible, draftCount } = buildApplicationEntries(props)
-  const loadingArchive = loading && filter !== 'pending'
-  const showTotal = filter !== 'pending' && !loading && !error
-  const filters = [
-    { key: 'all', label: 'Все', count: showTotal ? total + draftCount : undefined },
-    { key: 'pending', label: 'На проверке', count: draftCount },
-    { key: 'saved', label: 'Проверены', count: showTotal ? total : undefined },
-  ] as const
+  const filters = buildArchiveFilters(props, draftCount)
   return (
     <>
       <UploadButtons dragging={dragging} disabled={deleting} onStartUpload={() => openApplicationScreen('upload')} />
@@ -197,27 +191,8 @@ function ApplicationList(props: ApplicationListProps) {
           <ApplicationRow key={row.id} {...{ row, deletion, loading, openApplicationScreen }} />
         ))}
       </div>
-      {hasNextPage && filter !== 'pending' && !loading && !error && (
-        <button className="load-more" onClick={loadMore}>
-          Показать ещё
-        </button>
-      )}
-      {loadingArchive && <ListSkeleton label="Загрузка заявлений" count={visible.length ? 1 : 3} />}
-      {!loadingArchive && !error && !visible.length && (
-        <p>{query || filter !== 'all' ? 'Нет заявлений по выбранным условиям.' : 'У вас пока нет заявлений.'}</p>
-      )}
-      <div className="application-footer">
-        {!!(total + pending.length) && (
-          <button
-            className="clear-applications"
-            disabled={loading || deleting}
-            onClick={() => setDeleteTarget('history')}
-          >
-            Очистить историю
-          </button>
-        )}
-        {!!pending.length && <small>Заявления со статусом «На проверке» доступны до обновления страницы.</small>}
-      </div>
+      <ArchivePagination archive={archive} filter={filter} query={query} count={visible.length} />
+      <ApplicationFooter {...props} />
     </>
   )
 }
@@ -323,7 +298,7 @@ function DeleteApplicationsDialog({ deletion, loading }: { deletion: Application
           : `«${deleteTarget?.title ?? ''}» и его исходник будут удалены.`}
       </p>
       <form method="dialog" className="actions">
-        <button autoFocus>Отмена</button>
+        <button>Отмена</button>
         <button type="submit" value="delete" className="danger" disabled={loading || deleting}>
           {clearingHistory ? 'Подтвердить очистку' : 'Подтвердить удаление'}
         </button>
@@ -388,4 +363,47 @@ function ApplicationSearch({ query, setQuery }: Pick<ApplicationListProps, 'quer
       />
     </label>
   )
+}
+
+function buildArchiveFilters({ archive, filter }: ApplicationListProps, draftCount: number) {
+  const { total, error, loading } = archive
+  const showTotal = filter !== 'pending' && !loading && !error
+  return [
+    { key: 'all', label: 'Все', count: showTotal ? total + draftCount : undefined },
+    { key: 'pending', label: 'На проверке', count: draftCount },
+    { key: 'saved', label: 'Проверены', count: showTotal ? total : undefined },
+  ] as const
+}
+
+function ApplicationFooter({ pending, archive, deletion }: ApplicationListProps) {
+  const { loading, total } = archive
+  const { deleting, setDeleteTarget } = deletion
+  return (
+      <div className="application-footer">
+        {!!(total + pending.length) && (
+          <button
+            className="clear-applications"
+            disabled={loading || deleting}
+            onClick={() => setDeleteTarget('history')}
+          >
+            Очистить историю
+          </button>
+        )}
+        {!!pending.length && <small>Заявления со статусом «На проверке» доступны до обновления страницы.</small>}
+      </div>
+  )
+}
+
+function ArchivePagination({ archive, filter, query, count }:
+  Pick<ApplicationListProps, 'archive' | 'filter' | 'query'> & { count: number }
+) {
+  if (archive.error) return null
+  if (filter !== 'pending') {
+    if (archive.loading) return <ListSkeleton label="Загрузка заявлений" count={count ? 1 : 3} />
+    if (archive.hasNextPage) {
+      return <button className="load-more" onClick={archive.loadMore}>Показать ещё</button>
+    }
+  }
+  if (count) return null
+  return <p>{query || filter !== 'all' ? 'Нет заявлений по выбранным условиям.' : 'У вас пока нет заявлений.'}</p>
 }

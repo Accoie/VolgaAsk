@@ -14,7 +14,7 @@ function archivePage(id: string) {
 
 test('поиск загружает одну страницу и запрашивает следующую только по действию сотрудника', async () => {
   vi.useFakeTimers()
-  const fetch = vi.fn(async (_path: string) => archivePage('first'))
+  const fetch = vi.fn<(path: string) => Promise<Response>>(async () => archivePage('first'))
   vi.stubGlobal('fetch', fetch)
   const { result, rerender } = renderHook((query) => useApplicationArchive(query, true), { initialProps: 'Ив' })
   rerender('Иван')

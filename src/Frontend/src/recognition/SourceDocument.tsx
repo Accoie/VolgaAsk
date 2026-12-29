@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { formatFieldValue, type PendingApplication, type FieldExtraction, type OcrTextBlock } from './recognitionTypes'
 
 export function SourceDocument({
@@ -34,25 +34,23 @@ export function SourceDocument({
 }
 
 function SourcePhoto({ file, markers }: { file: File; markers: ReturnType<typeof buildFieldMarkers> }) {
-  const [url, setUrl] = useState('')
   const [size, setSize] = useState({ width: 0, height: 0 })
-  useEffect(() => {
+  const attachPhoto = useCallback((image: HTMLImageElement | null) => {
+    if (!image) return
     const source = URL.createObjectURL(file)
-    setUrl(source)
+    image.src = source
     return () => URL.revokeObjectURL(source)
   }, [file])
   return (
     <figure className="source-sheet">
       <div>
-        {url && (
           <img
-            src={url}
+            ref={attachPhoto}
             alt={file.name}
             onLoad={(event) => {
               setSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
             }}
           />
-        )}
         {size.width > 0 && (
           <svg aria-hidden="true" viewBox={`0 0 ${size.width} ${size.height}`}>
             {[...markers].map(([block, marker], markerIndex) => (
@@ -89,15 +87,7 @@ function buildFieldMarkers(
   const markers = new Map<OcrTextBlock, { missing: boolean; focused: boolean }>()
   if (!draft) return markers
   for (const field of draft.fields) {
-    const value = draft.values[field.key]
-    const missing = field.required && (value == null || value === '')
-    const needle = normalizeOcrText(missing ? field.label || field.key : formatFieldValue(value ?? null))
-    if (!needle) continue
-    const sourceLines = draft.source_lines?.[field.key]
-    const matches =
-      !missing && sourceLines?.length
-        ? sourceLines.map((index) => lines[index]).filter((line) => line !== undefined)
-        : findMatchingLines(needle, transcript, lines)
+    const { missing, matches } = locateField(field, draft, { lines, transcript })
     for (const { block } of matches) {
       const previous = markers.get(block)
       markers.set(block, {
@@ -123,4 +113,24 @@ function findMatchingLines(
 
 function normalizeOcrText(text: string) {
   return text.toLocaleLowerCase('ru').trim().replace(/\s+/g, ' ')
+}
+
+function isMissingValue(field: FieldExtraction['fields'][number], value: FieldExtraction['values'][string] | undefined) {
+  return field.required && (value == null || value === '')
+}
+
+function locateField(
+  field: FieldExtraction['fields'][number],
+  draft: FieldExtraction,
+  { lines, transcript }: ReturnType<typeof indexTranscript>
+) {
+  const value = draft.values[field.key]
+  const missing = isMissingValue(field, value)
+  const needle = normalizeOcrText(missing ? field.label || field.key : formatFieldValue(value ?? null))
+  if (!needle) return { missing, matches: [] }
+  const sourceLines = missing ? undefined : draft.source_lines?.[field.key]
+  const matches = sourceLines?.length
+    ? sourceLines.map((index) => lines[index]).filter((line) => line !== undefined)
+    : findMatchingLines(needle, transcript, lines)
+  return { missing, matches }
 }

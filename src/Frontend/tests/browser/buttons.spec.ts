@@ -48,12 +48,14 @@ test('вкладки документов занимают всю высоту �
       const tab = tabs.getByRole('button', { name })
       await tab.hover({ position: { x: 8, y: 2 } })
       await expect(tab).toHaveCSS('white-space', 'nowrap')
-      expect(await tab.evaluate((button) => {
-        const group = button.parentElement!
-        const style = getComputedStyle(group)
-        const height = group.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
-        return button.clientHeight === height && group.scrollWidth <= group.clientWidth && button.matches(':hover')
-      })).toBe(true)
+      expect(
+        await tab.evaluate((button) => {
+          const group = button.parentElement!
+          const style = getComputedStyle(group)
+          const height = group.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+          return button.clientHeight === height && group.scrollWidth <= group.clientWidth && button.matches(':hover')
+        })
+      ).toBe(true)
     }
   }
 })

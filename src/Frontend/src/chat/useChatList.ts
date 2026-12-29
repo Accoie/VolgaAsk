@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react'
+import { useCallback, type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react'
 import { searchDelayMs } from '../shared/useResource'
 import { fetchChats, chatPageSize } from './chatApi'
 import { errorMessage } from '../shared/http/errors'
@@ -8,7 +8,7 @@ export type ChatList = ReturnType<typeof useChatList>
 
 export function useChatList() {
   const [rows, setRows] = useState<Chat[]>([])
-  const [query, setQuery] = useState('')
+  const [query, setSearchText] = useState('')
   const currentQueryRef = useRef('')
   const search = query.trim()
 
@@ -19,16 +19,13 @@ export function useChatList() {
 
   useEffect(() => {
     currentQueryRef.current = search
-    setRows([])
-    setHasNextPage(false)
-    setLoading(true)
     const timer = window.setTimeout(() => void loadChatPage(0), search ? searchDelayMs : 0)
     return () => {
       window.clearTimeout(timer)
       chatListRequestRef.current?.abort()
       chatListRequestRef.current = null
     }
-  }, [search])
+  }, [search, chatListRequestRef, loadChatPage])
 
   function moveChatToTop(chat: Chat) {
     setRows((previous) => {
@@ -45,7 +42,15 @@ export function useChatList() {
   return {
     rows,
     query,
-    setQuery,
+    setQuery(value: string) {
+      if (value.trim() !== search) {
+        chatListRequestRef.current?.abort()
+        setRows([])
+        setHasNextPage(false)
+        setLoading(true)
+      }
+      setSearchText(value)
+    },
     loading,
     error,
     hasNextPage,
@@ -60,7 +65,7 @@ function useChatPages(search: string, setRows: Dispatch<SetStateAction<Chat[]>>)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const chatListRequestRef = useRef<AbortController | null>(null)
-  async function loadChatPage(offset: number) {
+  const loadChatPage = useCallback(async (offset: number) => {
     if (chatListRequestRef.current) return
     const controller = new AbortController()
     chatListRequestRef.current = controller
@@ -83,7 +88,7 @@ function useChatPages(search: string, setRows: Dispatch<SetStateAction<Chat[]>>)
         setLoading(false)
       }
     }
-  }
+  }, [search, setRows])
 
   return { chatListRequestRef, loading, setLoading, hasNextPage, setHasNextPage, error, loadChatPage }
 }

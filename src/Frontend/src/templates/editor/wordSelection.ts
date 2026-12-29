@@ -8,7 +8,8 @@ function readParagraphRange(row: HTMLElement, range: Range): WordSelection {
     const chip = element?.closest<HTMLElement>('[data-marker]')
     const prefix = row.ownerDocument.createRange()
     prefix.selectNodeContents(row)
-    if (chip) end ? prefix.setEndAfter(chip) : prefix.setEndBefore(chip)
+    if (chip && end) prefix.setEndAfter(chip)
+    else if (chip) prefix.setEndBefore(chip)
     else prefix.setEnd(container, offset)
     return Math.min(size, countCharacters(readWordText(prefix.cloneContents())))
   }

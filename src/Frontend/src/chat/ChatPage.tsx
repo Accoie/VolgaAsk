@@ -8,7 +8,7 @@ import { ChatComposer } from './ChatComposer'
 import { ChatGreeting, ChatSuggestions } from './ChatWelcome'
 import { ChatMessage } from './ChatMessage'
 import { ReplyProgress } from './ReplyProgress'
-import { useConversationScroll } from './useChatHistory'
+import { scrollConversation, useConversationScroll } from './useChatHistory'
 import type { ChatSession, PendingChatReply } from './useChatSession'
 import { type Turn } from './chatTypes'
 
@@ -41,7 +41,7 @@ function PendingReply({ reply, container }: { reply: PendingChatReply; container
   const { answer, status } = useObservable(reply.progress)
   useLayoutEffect(() => {
     const view = container.current
-    if (view) view.scrollTop = view.scrollHeight
+    if (view) scrollConversation(view)
   }, [answer, status, container])
   return (
     <article>

@@ -4,7 +4,7 @@ import { createObservable } from '../shared/observable'
 import { errorMessage } from '../shared/http/errors'
 import { type Chat } from './chatTypes'
 import { streamChatReply, type ReplyProgressState } from './chatStream'
-import { buildMessageInput, type MessageInput, type SendMessage } from './chatCommands'
+import { buildMessageInput, type ChatCommand, type MessageInput, type SendMessage } from './chatCommands'
 import { useChatComposer } from './ChatComposer'
 import type { ChatSuggestion } from './ChatWelcome'
 import { useChatList } from './useChatList'
@@ -41,7 +41,7 @@ function useReplyStreams() {
     setStreams((current) => ({ ...current, [id]: { question, mode: choice ?? mode, progress } }))
     return progress.set
   }
-  return { active: active.current, streams, startReply, finishReply }
+  return { active, streams, startReply, finishReply }
 }
 
 export function useChatSession(example: ChatSuggestion | undefined, showChat: () => void) {
@@ -64,7 +64,7 @@ export function useChatSession(example: ChatSuggestion | undefined, showChat: ()
   }
 
   async function removeChat(chat: Chat) {
-    if (busy || replies.active.has(chat.id)) return
+    if (busy || replies.active.current.has(chat.id)) return
     setChanging(true)
     setError('')
     try {
@@ -110,51 +110,35 @@ async function createChatForMessage(
   controller: AbortController
 ) {
   setChanging(true)
-  replies.active.set('', controller)
+  replies.active.current.set('', controller)
   try {
     const chat = await createChat(controller.signal)
     chatList.moveChatToTop(chat)
     history.selectChat(chat.id)
     return chat.id
   } finally {
-    replies.active.delete('')
+    replies.active.current.delete('')
     setChanging(false)
   }
 }
 
 function createMessageSender(context: SendMessageContext): SendMessage {
-  const { busy, history, composer, replies, chatList, setError } = context
+  const { busy, history, composer, replies, setError } = context
   return async (command) => {
     const input = buildMessageInput(command)
     const { question } = input
     let chatId = history.id
-    if (!question || busy || replies.active.has(chatId)) return
+    if (!question || busy || replies.active.current.has(chatId)) return
     const controller = new AbortController()
     setError('')
     if (command.kind === 'message') composer.draft.set('')
     try {
       if (!chatId) chatId = await createChatForMessage(context, controller)
       if (controller.signal.aborted) return
-      replies.active.set(chatId, controller)
-      const onProgress = replies.startReply(chatId, input)
-      const expectedTurnId = history.turns.at(-1)?.id
-      const updated = await streamChatReply(chatId, { ...input, expectedTurnId }, controller.signal, onProgress)
-      chatList.moveChatToTop(updated)
-      if (history.selectedChatIdRef.current !== chatId) return
-      await history.refreshHistory(chatId)
-      if (history.selectedChatIdRef.current === chatId) {
-        composer.setRevision(null)
-        composer.setMode('auto')
-      }
+      await receiveReply(context, chatId, input, controller)
     } catch (error) {
-      if (controller.signal.aborted || history.selectedChatIdRef.current !== chatId) return
-      if (command.kind === 'message' && !composer.draft.get()) composer.draft.set(command.text)
-      if (composer.revision) {
-        composer.setRevision(null)
-        composer.setMode('auto')
-      }
-      if (chatId) await history.refreshHistory(chatId)
-      if (history.selectedChatIdRef.current === chatId) setError(errorMessage(error))
+      if (controller.signal.aborted) return
+      await recoverMessage(context, chatId, command, error)
     } finally {
       replies.finishReply(chatId)
     }
@@ -162,3 +146,33 @@ function createMessageSender(context: SendMessageContext): SendMessage {
 }
 
 export type ChatSession = ReturnType<typeof useChatSession>
+
+function resetComposer(composer: SendMessageContext['composer']) {
+  composer.setRevision(null)
+  composer.setMode('auto')
+}
+
+async function recoverMessage(context: SendMessageContext, chatId: string, command: ChatCommand, error: unknown) {
+  const { composer, history, setError } = context
+  if (history.selectedChatIdRef.current !== chatId) return
+  if (command.kind === 'message' && !composer.draft.get()) composer.draft.set(command.text)
+  if (composer.revision) resetComposer(composer)
+  if (chatId) await history.refreshHistory(chatId)
+  if (history.selectedChatIdRef.current === chatId) setError(errorMessage(error))
+}
+
+async function receiveReply(
+  { history, replies, chatList, composer }: SendMessageContext,
+  chatId: string,
+  input: MessageInput,
+  controller: AbortController
+) {
+  replies.active.current.set(chatId, controller)
+  const onProgress = replies.startReply(chatId, input)
+  const expectedTurnId = history.turns.at(-1)?.id
+  const updated = await streamChatReply(chatId, { ...input, expectedTurnId }, controller.signal, onProgress)
+  chatList.moveChatToTop(updated)
+  if (history.selectedChatIdRef.current !== chatId) return
+  await history.refreshHistory(chatId)
+  if (history.selectedChatIdRef.current === chatId) resetComposer(composer)
+}

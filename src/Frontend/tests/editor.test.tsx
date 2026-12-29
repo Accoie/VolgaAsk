@@ -29,7 +29,7 @@ function TestFieldPanel({ bound = true }: { bound?: boolean }) {
 }
 
 test('свёрнутые ограничения сохраняют значения при создании поля', async () => {
-  const save = vi.fn(async (_url: string, _request: RequestInit) => jsonResponse(shared))
+  const save = vi.fn<(path: string, options: RequestInit) => Promise<Response>>(async () => jsonResponse(shared))
   vi.stubGlobal('fetch', save)
   render(<TestFieldPanel />)
   fireEvent.click(screen.getByText('Добавить поле'))
@@ -53,8 +53,8 @@ test('обязательные варианты выбора видны сраз
 })
 
 test('черновики шаблона и библиотеки не смешиваются при переключении и сохранении', async () => {
-  const save = vi.fn(async (_path: string, _options: RequestInit) =>
-    jsonResponse({ ...shared, description: 'Обновлено' }),
+  const save = vi.fn<(path: string, options: RequestInit) => Promise<Response>>(async () =>
+    jsonResponse({ ...shared, description: 'Обновлено' })
   )
   vi.stubGlobal('fetch', save)
   render(<TestFieldPanel />)
@@ -110,11 +110,11 @@ test('редактор блокирует правки при публикаци
 })
 
 test('после удаления поля из документа локальное пояснение не перезаписывает библиотеку', async () => {
-  const save = vi.fn(async (_path: string, _options: RequestInit) =>
-    jsonResponse({ ...shared, label: 'Новое название' }),
+  const save = vi.fn<(path: string, options: RequestInit) => Promise<Response>>(async () =>
+    jsonResponse({ ...shared, label: 'Новое название' })
   )
   vi.stubGlobal('fetch', (path: string, options: RequestInit) =>
-    path.endsWith('/layout') ? new Response() : save(path, options),
+    path.endsWith('/layout') ? new Response() : save(path, options)
   )
   const { result } = renderHook(() => {
     const edits = useDocumentEdits(initial, null, showError)
@@ -124,7 +124,7 @@ test('после удаления поля из документа локаль�
   act(() => result.current.selectFieldTarget({ scope: 'template', key: 'name' }))
   await act(() => result.current.saveField({ ...shared, description: 'Только в шаблоне' }))
   act(() =>
-    result.current.edits.applyDocumentEdit({ paragraph: 0, start: 0, end: 10, text: '', deleteParagraph: true }),
+    result.current.edits.applyDocumentEdit({ paragraph: 0, start: 0, end: 10, text: '', deleteParagraph: true })
   )
   expect(result.current.edits.usedComponentKeys.has(shared.key)).toBe(false)
   expect(save).not.toHaveBeenCalled()
@@ -135,7 +135,7 @@ test('после удаления поля из документа локаль�
   await act(() => result.current.saveField({ ...field, label: 'Новое название' }))
   expect(save).toHaveBeenCalledWith(
     '/api/templates/components/name',
-    expect.objectContaining({ method: 'PUT', body: expect.stringContaining(shared.description) }),
+    expect.objectContaining({ method: 'PUT', body: expect.stringContaining(shared.description) })
   )
   expect(result.current.local.get('name')?.description).toBe('Только в шаблоне')
 })

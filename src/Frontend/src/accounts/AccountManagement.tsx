@@ -42,7 +42,7 @@ function useAccountDirectory() {
   }
 
   function applyAccountChanges(user: Account, changes: AccountChange) {
-    return execute(async () => {
+    void execute(async () => {
       await updateAccount(user.id, changes)
       reload()
     })
@@ -165,7 +165,7 @@ function CreateAccountForm({
       }}
       onClose={onClose}
     >
-      <form onSubmit={handleCreateAccountSubmit}>
+      <form onSubmit={(event) => void handleCreateAccountSubmit(event)}>
         <h2 id="create-title">Создать аккаунт</h2>
         <AccountFormFields />
         {error && <p role="alert">{error}</p>}

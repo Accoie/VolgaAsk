@@ -3,18 +3,8 @@ import { readParagraphText } from './wordText'
 
 export function decorateFields(row: HTMLElement, labels: Map<string, string>) {
   const ownerDocument = row.ownerDocument
-  const walker = ownerDocument.createTreeWalker(row, NodeFilter.SHOW_TEXT)
   const visible = readParagraphText(row)
-  const nodes: { node: Node; start: number; end: number }[] = []
-  let offset = 0
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node.parentElement?.closest('p') !== row) continue
-    const text = node.textContent || ''
-    const start = visible.indexOf(text, offset)
-    if (start < 0) continue
-    offset = start + text.length
-    nodes.push({ node, start, end: offset })
-  }
+  const nodes = collectTextNodes(row, visible)
   for (const match of Array.from(visible.matchAll(fieldMarker)).reverse()) {
     const start = match.index
     const end = start + match[0].length
@@ -42,4 +32,19 @@ export function highlightField(body: HTMLElement, key: string) {
   for (const chip of body.querySelectorAll<HTMLElement>('.word-component')) {
     chip.classList.toggle('active', chip.dataset.key === key)
   }
+}
+
+function collectTextNodes(row: HTMLElement, visible: string) {
+  const walker = row.ownerDocument.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+  const nodes: { node: Node; start: number; end: number }[] = []
+  let offset = 0
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement?.closest('p') !== row) continue
+    const text = node.textContent || ''
+    const start = visible.indexOf(text, offset)
+    if (start < 0) continue
+    offset = start + text.length
+    nodes.push({ node, start, end: offset })
+  }
+  return nodes
 }

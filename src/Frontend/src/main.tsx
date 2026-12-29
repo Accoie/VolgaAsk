@@ -41,7 +41,7 @@ function LoginForm({
   return (
     <div className="shell">
       <main className="login">
-        <form className="card" onSubmit={handleLoginSubmit}>
+        <form className="card" onSubmit={(event) => void handleLoginSubmit(event)}>
           <div className="login-brand">
             <Brand showEmblem />
             <SettingsButton>{themeToggle}</SettingsButton>
@@ -116,7 +116,6 @@ function LoginCredentials() {
       <label>
         Логин
         <input
-          autoFocus
           name="login"
           maxLength={64}
           required

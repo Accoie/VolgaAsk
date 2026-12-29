@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
+import { DocumentPreview } from '../src/documents/DocumentPreview'
 import { KnowledgeBase } from '../src/documents/KnowledgeBase'
 import { createDeferred, jsonResponse } from './support'
 
@@ -54,12 +55,16 @@ test('при ошибке новой вкладки документы стар�
 })
 
 test('новая версия остаётся предложением до нажатия кнопки обновления', async () => {
-  vi.stubGlobal('ResizeObserver', class {
-    observe() {}
-    disconnect() {}
-  })
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  )
   const item = { ...page.items[0], catalogDocumentId: 'entry', updateChecksum: 'new' }
-  const fetch = vi.fn()
+  const fetch = vi
+    .fn()
     .mockResolvedValueOnce(jsonResponse({ ...page, items: [item] }))
     .mockResolvedValueOnce(jsonResponse({ id: 'candidate' }))
     .mockResolvedValue(jsonResponse(page))
@@ -69,23 +74,30 @@ test('новая версия остаётся предложением до н�
   expect(fetch).toHaveBeenCalledTimes(1)
   await act(async () => fireEvent.click(update))
   const request = fetch.mock.calls[1]
-  if (!request) throw new Error("Запрос обновления не отправлен")
+  if (!request) throw new Error('Запрос обновления не отправлен')
   expect(request[0]).toContain('kb/import')
   expect(JSON.parse(request[1].body)).toEqual({
-    catalogDocumentId: 'entry', replacesId: 'old', expectedChecksum: 'new',
+    catalogDocumentId: 'entry',
+    replacesId: 'old',
+    expectedChecksum: 'new',
   })
 })
 
-
 test('после конфликта карточка получает новую редакцию без повторной отправки', async () => {
-  vi.stubGlobal('ResizeObserver', class {
-    observe() {}
-    disconnect() {}
-  })
-  const version = (updateChecksum: string) => jsonResponse({
-    ...page, items: [{ ...page.items[0], catalogDocumentId: 'entry', updateChecksum }],
-  })
-  const fetch = vi.fn()
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  )
+  const version = (updateChecksum: string) =>
+    jsonResponse({
+      ...page,
+      items: [{ ...page.items[0], catalogDocumentId: 'entry', updateChecksum }],
+    })
+  const fetch = vi
+    .fn()
     .mockResolvedValueOnce(version('v2'))
     .mockResolvedValueOnce(new Response('Документ на портале изменился.', { status: 409 }))
     .mockResolvedValueOnce(version('v3'))
@@ -102,7 +114,8 @@ test('после конфликта карточка получает новую
 })
 
 test('проверка портала обновляет список документов', async () => {
-  const fetch = vi.fn()
+  const fetch = vi
+    .fn()
     .mockResolvedValueOnce(jsonResponse({ ...page, items: [] }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(jsonResponse({ ...page, portalCount: 2, items: [] }))
@@ -117,4 +130,18 @@ test('проверка портала обновляет список докум
   expect(sync.getAttribute('aria-busy')).toBe('false')
   expect(fetch.mock.calls[1]?.[0]).toContain('kb/catalog/refresh')
   expect(fetch.mock.calls[1]?.[1].method).toBe('POST')
+})
+
+test('после смены документа превью не показывает текст предыдущего файла', async () => {
+  const next = createDeferred<Response>()
+  const fetch = vi.fn().mockResolvedValueOnce(new Response('Первый текст')).mockReturnValueOnce(next.promise)
+  vi.stubGlobal('fetch', fetch)
+  const props = { title: 'Документ', format: 'text' as const, onClose: vi.fn() }
+  const { rerender } = render(<DocumentPreview {...props} path="first" />)
+  await screen.findByText('Первый текст')
+
+  rerender(<DocumentPreview {...props} path="second" />)
+  expect(screen.queryByText('Первый текст')).toBeNull()
+  await act(async () => next.resolve(new Response('Второй текст')))
+  await screen.findByText('Второй текст')
 })
