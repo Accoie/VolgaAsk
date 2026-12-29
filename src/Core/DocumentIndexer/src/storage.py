@@ -1,21 +1,22 @@
 from pathlib import Path
 from uuid import UUID
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
+from volgaask_settings import EnvironmentOptions
 
 from settings import STORAGE_ROOT
 
 INVALID_FILE_PATH = "Некорректный путь к PDF в хранилище."
 
 
-class KnowledgeStorageOptions(BaseSettings):
+class KnowledgeStorageOptions(EnvironmentOptions):
     model_config = SettingsConfigDict(env_prefix="KB_", frozen=True)
 
     root: Path = STORAGE_ROOT / "kb"
 
 
 def _checked_path(folder: str, key: str) -> Path:
-    path = KnowledgeStorageOptions().root.resolve() / folder / f"{key}.pdf"
+    path = KnowledgeStorageOptions.from_environment().root.resolve() / folder / f"{key}.pdf"
     if path.resolve() != path:
         raise ValueError(INVALID_FILE_PATH)
     return path

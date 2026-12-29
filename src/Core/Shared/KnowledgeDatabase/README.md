@@ -9,7 +9,7 @@
 Установите библиотеку из корня проекта в окружение потребителя.
 
 ```powershell
-python -m pip install -e ./src/Core/Shared/KnowledgeDatabase
+python -m pip install -e ./src/Core/Shared/Settings -e ./src/Core/Shared/KnowledgeDatabase
 $env:DATABASE_URL = "postgresql+psycopg://rag_service@127.0.0.1:5432/rag_service"
 ```
 

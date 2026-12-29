@@ -1,10 +1,11 @@
 from aio_pika import connect_robust
 from aio_pika.abc import AbstractRobustConnection
 from pydantic import Field, PositiveInt, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
+from volgaask_settings import EnvironmentOptions
 
 
-class RabbitMQOptions(BaseSettings):
+class RabbitMQOptions(EnvironmentOptions):
     model_config = SettingsConfigDict(env_prefix="RABBITMQ__", frozen=True, hide_input_in_errors=True)
 
     host: str = Field(min_length=1)

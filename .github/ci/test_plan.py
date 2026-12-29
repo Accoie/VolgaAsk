@@ -25,6 +25,10 @@ class CheckSelectionTests(TestCase):
         self.assertTrue(checks["backend"] and checks["docker"])
         self.assertFalse(checks["frontend"] or checks["core"])
 
+    def test_settings_change_checks_every_python_consumer(self):
+        checks = select_checks(["src/Core/Shared/Settings/volgaask_settings.py"])
+        self.assertEqual(set(checks["core"]), set(select_checks(None)["core"]))
+
     def test_shared_library_runs_its_tests_and_consumers(self):
         checks = select_checks(["src/Core/Shared/Messaging/rabbitmq.py"])
         modules = set(checks["core"])

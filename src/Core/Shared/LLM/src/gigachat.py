@@ -5,7 +5,8 @@ from uuid import uuid4
 
 import httpx
 from pydantic import SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
+from volgaask_settings import EnvironmentOptions
 
 GIGACHAT_STOP_REASONS = {
     "blacklist": "Сработали тематические ограничения сервиса.",
@@ -19,7 +20,7 @@ TOKEN_LIMITS = (4096, 8192)
 _TOKEN_LIMIT_EXHAUSTED = "GigaChat исчерпал лимит и при повторном запросе (8192 токена, finish_reason=length)."
 
 
-class GigaChatOptions(BaseSettings):
+class GigaChatOptions(EnvironmentOptions):
     model_config = SettingsConfigDict(env_prefix="GIGACHAT_", frozen=True, hide_input_in_errors=True)
 
     credentials: SecretStr = SecretStr("")
@@ -38,7 +39,7 @@ class GigaChatProvider:
                  async_transport: httpx.AsyncBaseTransport | None = None,
                  options: GigaChatOptions | None = None):
         """Настраивает транспорт GigaChat."""
-        self.options = options or GigaChatOptions()
+        self.options = options or GigaChatOptions.from_environment()
         self.instruction = instruction
         self.transport = transport
         self.async_transport = async_transport

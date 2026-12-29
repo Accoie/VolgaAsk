@@ -27,7 +27,7 @@
 Выполните из корня проекта в отдельном окружении Python 3.11+.
 
 ```powershell
-python -m pip install -e ./src/Core/Shared/LLM -e ./src/Core/Shared/TemplateContracts -e "./src/Core/DocumentRecognizer[test]"
+python -m pip install -e ./src/Core/Shared/Settings -e ./src/Core/Shared/LLM -e ./src/Core/Shared/TemplateContracts -e "./src/Core/DocumentRecognizer[test]"
 python -m pytest -q src/Core/DocumentRecognizer/tests
 ```
 

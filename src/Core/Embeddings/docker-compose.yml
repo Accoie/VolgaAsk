@@ -4,6 +4,7 @@ services:
       context: .
       target: embeddings
       additional_contexts:
+        settings: ../Shared/Settings
         llm: ../Shared/LLM
     ports:
       - "127.0.0.1:8010:8000"

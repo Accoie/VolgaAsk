@@ -28,7 +28,7 @@ $vectors[0].Count
 Выполните из корня репозитория.
 
 ```powershell
-python -m pip install -e ./src/Core/Shared/LLM pytest httpx fastapi numpy
+python -m pip install -e ./src/Core/Shared/Settings -e ./src/Core/Shared/LLM pytest httpx fastapi numpy
 Push-Location src/Core/Embeddings
 try {
     python -m pytest -q tests

@@ -30,7 +30,7 @@ def select_checks(paths: list[str] | None) -> dict:
     }
     modules = []
     for module, settings in MODULES.items():
-        folders = [module] + [f"Shared/{name}" for name in settings.shared]
+        folders = [module] + [f"Shared/{name}" for name in settings.shared_packages]
         prefixes = tuple(f"src/Core/{folder}/" for folder in folders)
         if full or any(path.startswith(prefixes) for path in files):
             modules.append(module)

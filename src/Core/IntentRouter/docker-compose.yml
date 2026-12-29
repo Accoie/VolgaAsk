@@ -3,6 +3,7 @@ services:
     build:
       context: .
       additional_contexts:
+        settings: ../Shared/Settings
         llm: ../Shared/LLM
     env_file:
       - ../../env/volgatech.env

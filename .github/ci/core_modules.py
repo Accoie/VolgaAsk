@@ -10,8 +10,12 @@ class Module:
     cpu_torch: bool = False
     use_unittest: bool = False
 
+    @property
+    def shared_packages(self) -> tuple[str, ...]:
+        return ("Settings", *self.shared)
+
     def packages(self, name: str) -> list[str]:
-        shared = [f"./Shared/{library}" for library in self.shared]
+        shared = [f"./Shared/{library}" for library in self.shared_packages]
         if self.test_packages:
             return [*shared, *self.test_packages]
         return [*shared, f"./{name}[{self.extras}]"]

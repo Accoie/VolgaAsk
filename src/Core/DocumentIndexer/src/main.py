@@ -32,7 +32,7 @@ async def run_worker(indexer: DocumentIndexer) -> None:
     if sys.platform != "win32" and worker is not None:
         loop.add_signal_handler(signal.SIGTERM, lambda: worker.cancel() if not worker.cancelling() else None)
 
-    connection = await connect_to_broker(RabbitMQOptions())
+    connection = await connect_to_broker(RabbitMQOptions.from_environment())
     async with connection:
         await IndexingCommandConsumer(indexer).run(connection)
 

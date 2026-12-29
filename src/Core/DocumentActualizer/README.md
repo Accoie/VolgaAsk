@@ -28,7 +28,7 @@ docker compose logs --tail 80 document-actualizer
 Для локальных тестов в PowerShell из корня проекта установите зависимости в отдельное окружение Python.
 
 ```powershell
-python -m pip install fastapi requests beautifulsoup4 -e ./src/Core/Shared/KnowledgeDatabase
+python -m pip install fastapi requests beautifulsoup4 -e ./src/Core/Shared/Settings -e ./src/Core/Shared/KnowledgeDatabase
 $previousPath = $env:PYTHONPATH
 try {
     $env:PYTHONPATH = "src/Core/DocumentActualizer/src"

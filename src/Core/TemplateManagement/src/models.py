@@ -3,7 +3,8 @@ from functools import cache
 from pathlib import Path
 
 from pydantic import SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
+from volgaask_settings import EnvironmentOptions
 from sqlalchemy import DDL, event
 from sqlalchemy import DateTime, ForeignKey, ForeignKeyConstraint, Text, UniqueConstraint, create_engine, func, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -27,11 +28,11 @@ def initialize_catalog() -> None:
 @cache
 def sessions():
     """Подключает сервис к каталогу шаблонов."""
-    url = make_url(TemplateDatabaseOptions().dsn.get_secret_value()).set(drivername="postgresql+psycopg")
+    url = make_url(TemplateDatabaseOptions.from_environment().dsn.get_secret_value()).set(drivername="postgresql+psycopg")
     return sessionmaker(create_engine(url, pool_pre_ping=True))
 
 
-class TemplateDatabaseOptions(BaseSettings):
+class TemplateDatabaseOptions(EnvironmentOptions):
     model_config = SettingsConfigDict(env_prefix="TEMPLATE_", frozen=True, hide_input_in_errors=True)
 
     dsn: SecretStr

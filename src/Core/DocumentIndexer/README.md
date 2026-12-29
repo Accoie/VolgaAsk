@@ -31,7 +31,7 @@ docker compose logs --tail 80 kb-init document-indexer
 Выполните из корня проекта в отдельном окружении Python 3.11+.
 
 ```powershell
-python -m pip install -e ./src/Core/Shared/Messaging -e ./src/Core/Shared/LLM -e ./src/Core/Shared/KnowledgeDatabase -e "./src/Core/DocumentIndexer[test]"
+python -m pip install -e ./src/Core/Shared/Settings -e ./src/Core/Shared/Messaging -e ./src/Core/Shared/LLM -e ./src/Core/Shared/KnowledgeDatabase -e "./src/Core/DocumentIndexer[test]"
 python -m pytest -q src/Core/DocumentIndexer/tests
 ```
 

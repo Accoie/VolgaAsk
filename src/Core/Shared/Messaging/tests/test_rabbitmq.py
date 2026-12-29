@@ -18,7 +18,7 @@ def broker_environment(monkeypatch):
 def test_worker_uses_typed_connection_settings(broker_environment, monkeypatch):
     connect = AsyncMock()
     monkeypatch.setattr(rabbitmq, "connect_robust", connect)
-    settings = rabbitmq.RabbitMQOptions()
+    settings = rabbitmq.RabbitMQOptions.from_environment()
 
     asyncio.run(rabbitmq.connect_to_broker(settings))
 
@@ -34,11 +34,11 @@ def test_worker_uses_typed_connection_settings(broker_environment, monkeypatch):
 def test_invalid_port_does_not_expose_password(broker_environment, monkeypatch, port):
     monkeypatch.setenv("RABBITMQ__PORT", port)
     with pytest.raises(ValidationError) as error:
-        rabbitmq.RabbitMQOptions()
+        rabbitmq.RabbitMQOptions.from_environment()
     assert "private-value" not in str(error.value)
 
 
 def test_missing_password_is_rejected(broker_environment, monkeypatch):
     monkeypatch.delenv("RABBITMQ__PASSWORD")
     with pytest.raises(ValidationError, match="password"):
-        rabbitmq.RabbitMQOptions()
+        rabbitmq.RabbitMQOptions.from_environment()

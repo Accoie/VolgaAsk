@@ -4,7 +4,8 @@ import math
 
 import httpx
 from pydantic import HttpUrl
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
+from volgaask_settings import EnvironmentOptions
 
 MAX_BATCH_SIZE = 32
 EMBEDDING_DIMENSIONS = 768
@@ -13,7 +14,7 @@ QUERY_PROMPT = "search_query"
 DOCUMENT_PROMPT = "search_document"
 
 
-class EmbeddingsOptions(BaseSettings):
+class EmbeddingsOptions(EnvironmentOptions):
     model_config = SettingsConfigDict(env_prefix="EMBEDDINGS_", frozen=True)
 
     url: HttpUrl
@@ -23,7 +24,7 @@ class Embedder:
     """Кодирует запросы и документы в одном пространстве поиска."""
 
     def __init__(self, options: EmbeddingsOptions | None = None):
-        settings = options or EmbeddingsOptions()
+        settings = options or EmbeddingsOptions.from_environment()
         self._url = str(settings.url).rstrip("/")
 
     def embed_text(self, text: str) -> list[float]:

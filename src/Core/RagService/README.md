@@ -26,7 +26,7 @@ docker compose exec rag python -m scripts.search "Кто избирает рек
 Выполните из корня проекта в отдельном окружении Python 3.11+.
 
 ```powershell
-python -m pip install -e ./src/Core/Shared/LLM -e ./src/Core/Shared/KnowledgeDatabase -e "./src/Core/RagService[dev]"
+python -m pip install -e ./src/Core/Shared/Settings -e ./src/Core/Shared/LLM -e ./src/Core/Shared/KnowledgeDatabase -e "./src/Core/RagService[dev]"
 python -m pytest -q src/Core/RagService/tests
 ```
 

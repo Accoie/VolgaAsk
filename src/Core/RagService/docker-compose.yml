@@ -22,6 +22,7 @@ services:
       dockerfile: ../Embeddings/Dockerfile
       target: rag
       additional_contexts:
+        settings: ../Shared/Settings
         llm: ../Shared/LLM
         knowledge_database: ../Shared/KnowledgeDatabase
     env_file:

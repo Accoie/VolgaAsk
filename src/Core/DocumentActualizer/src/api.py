@@ -6,7 +6,8 @@ from uuid import UUID
 
 import requests
 from fastapi import FastAPI, HTTPException, Response
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
+from volgaask_settings import EnvironmentOptions
 from sqlalchemy import select
 
 from catalog_database import CatalogDocument, create_sessions
@@ -15,7 +16,7 @@ from main import CatalogMonitor
 from portal_storage import PortalVersionChanged, import_pdf, preview_pdf
 
 
-class KnowledgeStorageOptions(BaseSettings):
+class KnowledgeStorageOptions(EnvironmentOptions):
     model_config = SettingsConfigDict(env_prefix="KB_", frozen=True)
 
     root: Path
@@ -67,7 +68,7 @@ def save_document(catalog_document_id: UUID, document_id: UUID, checksum: str | 
     document = find_document(catalog_document_id)
     if checksum is not None and checksum != document.checksum:
         raise HTTPException(409)
-    directory = KnowledgeStorageOptions().root / "uploads"
+    directory = KnowledgeStorageOptions.from_environment().root / "uploads"
     try:
         actual, etag = import_pdf(document.url, checksum, directory, document_id)
     except PortalVersionChanged as error:

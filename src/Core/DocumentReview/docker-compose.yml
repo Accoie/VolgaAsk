@@ -3,6 +3,7 @@ services:
     build:
       context: .
       additional_contexts:
+        settings: ../Shared/Settings
         messaging: ../Shared/Messaging
         llm: ../Shared/LLM
         template_contracts: ../Shared/TemplateContracts

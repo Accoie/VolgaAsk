@@ -15,14 +15,14 @@
 
 ## Подключение
 
-Установите `python -m pip install -e ./src/Core/Shared/LLM` из корня проекта в том же окружении, что и вызывающий сервис. Для API Волгатеха задайте `VOLGATECH_BASE_URL` и `VOLGATECH_API_KEY`. Имя модели зависит от задачи и задаётся в сервисе. Для векторизации укажите `EMBEDDINGS_URL`.
+Установите `python -m pip install -e ./src/Core/Shared/Settings -e ./src/Core/Shared/LLM` из корня проекта в том же окружении, что и вызывающий сервис. Для API Волгатеха задайте `VOLGATECH_BASE_URL` и `VOLGATECH_API_KEY`. Имя модели зависит от задачи и задаётся в сервисе. Для векторизации укажите `EMBEDDINGS_URL`.
 
 ## Проверка
 
 Выполните из корня проекта в отдельном окружении Python 3.11+.
 
 ```powershell
-python -m pip install -e "./src/Core/Shared/LLM[test]"
+python -m pip install -e ./src/Core/Shared/Settings -e "./src/Core/Shared/LLM[test]"
 python -m pytest -q src/Core/Shared/LLM/tests
 ```
 

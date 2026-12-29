@@ -2,7 +2,8 @@ import base64
 
 import httpx
 from pydantic import BaseModel, HttpUrl
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
+from volgaask_settings import EnvironmentOptions
 
 from .errors import DocumentError
 from .template_models import DocumentTemplate, TemplateChoice
@@ -25,7 +26,7 @@ class TemplateCandidate(BaseModel):
         return TemplateChoice(id=template_id, title=self.title, description=self.description, aliases=self.aliases)
 
 
-class TemplateOptions(BaseSettings):
+class TemplateOptions(EnvironmentOptions):
     model_config = SettingsConfigDict(env_prefix="TEMPLATE_", frozen=True)
 
     url: HttpUrl
@@ -35,7 +36,7 @@ class TemplateCatalogClient:
     """Читает опубликованные версии только через внутренний API каталога."""
 
     def __init__(self, options: TemplateOptions | None = None):
-        settings = options or TemplateOptions()
+        settings = options or TemplateOptions.from_environment()
         self._url = str(settings.url).rstrip("/")
 
     def search(self, query: str) -> list[TemplateCandidate]:

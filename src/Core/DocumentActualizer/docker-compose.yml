@@ -3,6 +3,7 @@ services:
     build:
       context: .
       additional_contexts:
+        settings: ../Shared/Settings
         knowledge_database: ../Shared/KnowledgeDatabase
     user: "1654:1654"
     volumes:

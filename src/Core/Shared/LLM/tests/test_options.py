@@ -35,5 +35,5 @@ def test_invalid_api_endpoint_does_not_expose_key(monkeypatch):
     monkeypatch.setenv("VOLGATECH_API_KEY", "private-value")
 
     with pytest.raises(ValidationError, match="base_url") as error:
-        VolgatechOptions()
+        VolgatechOptions.from_environment()
     assert "private-value" not in str(error.value)

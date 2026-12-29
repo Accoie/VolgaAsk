@@ -5,6 +5,7 @@ services:
       dockerfile: ../Embeddings/Dockerfile
       target: indexer
       additional_contexts:
+        settings: ../Shared/Settings
         messaging: ../Shared/Messaging
         llm: ../Shared/LLM
         knowledge_database: ../Shared/KnowledgeDatabase

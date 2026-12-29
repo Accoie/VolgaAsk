@@ -64,7 +64,7 @@ class DocumentChunker:
 
 def load_tokenizer(model_name: str):
     """Использует локальный токенизатор или сохраняет его при первом запуске."""
-    path = ModelOptions().models_dir / model_name.replace("/", "--")
+    path = ModelOptions.from_environment().models_dir / model_name.replace("/", "--")
     try:
         return AutoTokenizer.from_pretrained(str(path), local_files_only=True)
     except OSError:

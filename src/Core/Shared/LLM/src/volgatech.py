@@ -5,7 +5,8 @@ from contextlib import contextmanager
 
 import httpx
 from pydantic import HttpUrl, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
+from volgaask_settings import EnvironmentOptions
 
 from .base import BaseLLMProvider
 
@@ -14,7 +15,7 @@ VOLGATECH_UNAVAILABLE = "API Волгатеха недоступен."
 VOLGATECH_INCOMPLETE_STREAM = "Поток Волгатеха завершился без подтверждения."
 
 
-class VolgatechOptions(BaseSettings):
+class VolgatechOptions(EnvironmentOptions):
     model_config = SettingsConfigDict(env_prefix="VOLGATECH_", frozen=True, hide_input_in_errors=True)
 
     base_url: HttpUrl
@@ -40,7 +41,7 @@ class VolgatechProvider(BaseLLMProvider):
     def __init__(self, *, model: str | None = None, timeout: int = 180, think: bool = False,
                  structured_output: bool = False, options: VolgatechOptions | None = None):
         """Читает параметры API Волгатеха."""
-        settings = options or VolgatechOptions()
+        settings = options or VolgatechOptions.from_environment()
         self._api_key = settings.api_key
         base_url = str(settings.base_url).rstrip("/")
         self.endpoint = base_url + "/chat/completions"
@@ -52,7 +53,7 @@ class VolgatechProvider(BaseLLMProvider):
     @classmethod
     def for_recognition(cls) -> "VolgatechProvider":
         """Выбирает модель для определения бланка и извлечения полей из текста OCR."""
-        options = VolgatechOptions()
+        options = VolgatechOptions.from_environment()
         return cls(model=options.recognition_model, options=options)
 
     @classmethod
@@ -62,7 +63,7 @@ class VolgatechProvider(BaseLLMProvider):
     @classmethod
     def for_documents(cls, *, think: bool = True, structured_output: bool = False) -> "VolgatechProvider":
         """Подключает модель для обработки документов."""
-        options = VolgatechOptions()
+        options = VolgatechOptions.from_environment()
         return cls(model=options.document_model, options=options, timeout=DOCUMENT_TIMEOUT_SECONDS,
                    think=think, structured_output=structured_output)
 
