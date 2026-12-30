@@ -8,7 +8,7 @@ WORKDIR /app
 COPY --from=settings / /tmp/settings
 COPY pyproject.toml .
 RUN --mount=type=cache,target=/root/.cache/uv uv pip install --system /tmp/settings -r pyproject.toml
-COPY --from=llm /src/embeddings.py /app/llm/embeddings.py
+COPY --from=llm /src/embeddings.py /src/hf_inference.py /app/llm/
 COPY src ./src
 CMD ["uvicorn", "src.api:app", "--host", "0.0.0.0", "--port", "8000"]
 

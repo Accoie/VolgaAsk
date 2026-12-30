@@ -1,4 +1,4 @@
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 from compare_retrieval import ComparisonRetriever
@@ -7,9 +7,8 @@ from hybrid_search import BM25, fuse_rankings
 
 
 @pytest.fixture
-def retriever():
-    with patch("processing.retriever.load_cross_encoder"), patch("processing.retriever.Embedder"):
-        return ComparisonRetriever(Mock(), "test")
+def retriever(score_pairs, query_embedder):
+    return ComparisonRetriever(Mock())
 
 
 def test_rrf_prefers_shared_candidate_and_breaks_ties_in_vector_order():
@@ -38,12 +37,12 @@ def test_repeated_query_words_do_not_outweigh_a_better_match():
     assert search.search("отпуск " * 20 + "приказ") == [second, first]
 
 
-def test_empty_vector_search_cannot_reuse_previous_question_candidates(retriever):
+def test_empty_vector_search_cannot_reuse_previous_question_candidates(retriever, score_pairs):
     repository = retriever.search_repository
     first = Chunk(id=1, document_id="base", text="отпуск")
     repository.find_nearest_chunks.side_effect = [[first], []]
     repository.find_amendment_ids.return_value = {}
-    retriever.reranker.predict.return_value = [1.0]
+    score_pairs.return_value = [1.0]
     lexical = BM25([first])
 
     previous = retriever.rank_candidates("отпуск", lexical, hybrid=False)
@@ -52,10 +51,10 @@ def test_empty_vector_search_cannot_reuse_previous_question_candidates(retriever
     assert previous.methods["vector"] == [first]
     assert current.methods["vector"] == current.methods["reranked"] == []
     assert current.methods["linked"] == current.methods["equal"] == []
-    retriever.reranker.predict.assert_called_once()
+    score_pairs.assert_called_once()
 
 
-def test_hybrid_reranks_once_before_adding_amendments(retriever):
+def test_hybrid_reranks_once_before_adding_amendments(retriever, score_pairs):
     candidates = [Chunk(id=i, document_id="base", text=str(i), embedding=[i]) for i in range(20)]
     lexical_match = Chunk(id=20, document_id="base", text="20", embedding=[20])
     amendment = Chunk(id=21, document_id="change")
@@ -71,7 +70,7 @@ def test_hybrid_reranks_once_before_adding_amendments(retriever):
     repository.find_amendment_ids.return_value = {"base": ["change"]}
     lexical = Mock()
     lexical.search.return_value = [lexical_match]
-    retriever.reranker.predict.return_value = list(range(20))
+    score_pairs.return_value = list(range(20))
 
     rankings = retriever.rank_candidates("вопрос", lexical, hybrid=True)
     results = rankings.methods
@@ -81,5 +80,5 @@ def test_hybrid_reranks_once_before_adding_amendments(retriever):
     assert len(fused) == 20
     assert results["rrf_reranked"] == fused[-5:][::-1]
     assert results["rrf_linked"] == results["rrf_reranked"] + [amendment]
-    retriever.reranker.predict.assert_called_once()
+    score_pairs.assert_called_once()
     retriever.embedder.embed_text.assert_called_once_with("вопрос")

@@ -1,13 +1,18 @@
 import logging
+from typing import TYPE_CHECKING
 
 from configs.config import ModelOptions
-from sentence_transformers import CrossEncoder
+
+if TYPE_CHECKING:
+    from sentence_transformers import CrossEncoder
 
 logger = logging.getLogger(__name__)
 
 
-def load_cross_encoder(model_name: str) -> CrossEncoder:
+def load_cross_encoder(model_name: str) -> "CrossEncoder":
     """Загружает локальный ранжировщик или сохраняет его при первом запуске."""
+    from sentence_transformers import CrossEncoder
+
     path = ModelOptions.from_environment().models_dir / model_name.replace("/", "--")
     try:
         model = CrossEncoder(str(path), local_files_only=True)

@@ -1,4 +1,4 @@
-"""Общий CPU-сервис эмбеддингов для поиска документов и шаблонов."""
+"""Общий сервис эмбеддингов для поиска документов и шаблонов."""
 
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Literal
 
 from fastapi import FastAPI
 from llm.embeddings import MAX_BATCH_SIZE
+from llm.hf_inference import SearchOptions
 from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
@@ -20,7 +21,11 @@ inference_lock = Lock()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Загружает одну модель до приёма запросов."""
-    app.state.model = load_embedding_model()
+    options = SearchOptions.from_environment()
+    app.state.provider = options.search_provider
+    app.state.cloud = options.cloud_client()
+    if app.state.cloud is None:
+        app.state.model = load_embedding_model()
     yield
 
 
@@ -37,6 +42,8 @@ class EmbeddingRequest(BaseModel):
 @app.post("/encode")
 def encode_texts(request: EmbeddingRequest) -> list[list[float]]:
     """Сохраняет порядок документов и режим кодирования USER2."""
+    if app.state.cloud is not None:
+        return app.state.cloud.encode(MODEL_NAME, request.texts, request.prompt)
     with inference_lock:
         vectors = app.state.model.encode(request.texts, prompt_name=request.prompt)
     return vectors.tolist()
@@ -45,7 +52,7 @@ def encode_texts(request: EmbeddingRequest) -> list[list[float]]:
 @app.get("/health")
 def health() -> dict[str, str]:
     """Подтверждает готовность модели."""
-    return {"model": MODEL_NAME}
+    return {"model": MODEL_NAME, "provider": app.state.provider}
 
 
 def load_embedding_model() -> "SentenceTransformer":

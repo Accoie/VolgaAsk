@@ -46,11 +46,15 @@ class Embedder:
         )
         response.raise_for_status()
         vectors = response.json()
-        if not isinstance(vectors, list) or len(vectors) != len(texts):
-            raise ValueError("Число векторов не соответствует числу текстов")
-        for vector in vectors:
-            validate_vector(vector)
-        return vectors
+        return validate_vectors(vectors, len(texts))
+
+
+def validate_vectors(vectors: object, count: int) -> list[list[float]]:
+    if not isinstance(vectors, list) or len(vectors) != count:
+        raise ValueError("Число векторов не соответствует числу текстов")
+    for vector in vectors:
+        validate_vector(vector)
+    return vectors
 
 
 def validate_vector(vector: object) -> None:

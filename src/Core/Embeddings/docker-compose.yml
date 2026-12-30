@@ -6,6 +6,8 @@ services:
       additional_contexts:
         settings: ../Shared/Settings
         llm: ../Shared/LLM
+    env_file:
+      - ../../env/search.env
     ports:
       - "127.0.0.1:8010:8000"
     volumes:

@@ -1,10 +1,11 @@
 from dataclasses import dataclass
 from itertools import zip_longest
 
+from configs.config import RerankerOptions
 from database.models import Chunk
-from database.search import KnowledgeSearchRepository
+from database.search import KnowledgeSearchRepository, Source
 from llm.embeddings import Embedder
-from utils.model_loader import load_cross_encoder
+from processing.chunk_reranker import ChunkReranker
 
 
 @dataclass(frozen=True)
@@ -18,35 +19,44 @@ class DocumentFragment:
     title: str
     version: str | None
 
+    @classmethod
+    def from_chunk(cls, chunk: Chunk, source: Source) -> "DocumentFragment":
+        return cls(
+            text=f"{source.label}\n{chunk.text}",
+            document_id=chunk.document_id,
+            chunk_id=chunk.id,
+            pages=chunk.page_numbers or [],
+            title=source.title,
+            version=source.version,
+        )
+
 
 class DocumentFragmentRetriever:
-    """Ищет чанки, релевантные вопросу"""
-
-    CANDIDATES_MULTIPLIER: int = 4
+    """Подбирает фрагменты документов и связанные поправки для ответа."""
 
     def __init__(
-        self,
-        search_repository: KnowledgeSearchRepository,
-        reranker_model_name: str,
+        self, search_repository: KnowledgeSearchRepository, *, options: RerankerOptions | None = None,
     ) -> None:
         self.search_repository = search_repository
         self.embedder = Embedder()
-        self.reranker = load_cross_encoder(reranker_model_name)
+        options = options or RerankerOptions.from_environment()
+        self.candidate_multiplier = options.candidate_multiplier
+        self.reranker = ChunkReranker(options)
 
     def search(self, question: str, top_k: int = 5) -> list[Chunk]:
-        """Найти top_k чанков: быстрый поиск + rerank."""
+        """Уточняет порядок результатов векторного поиска для заданного вопроса."""
         query_vector = self.embedder.embed_text(question)
         return self._search_by_vector(question, query_vector, top_k)
 
     def _search_by_vector(self, question: str, vector: list[float], limit: int) -> list[Chunk]:
-        candidates = self.search_repository.find_nearest_chunks(vector, limit * self.CANDIDATES_MULTIPLIER)
-        if not candidates:
-            return []
-        return self._rerank(candidates, question)[:limit]
+        candidate_limit = limit * self.candidate_multiplier
+        candidates = self.search_repository.find_nearest_chunks(vector, candidate_limit)
+        return self.reranker.rank(question, candidates, limit)
 
     def retrieve_contexts(self, question: str, top_k: int = 5) -> list[str]:
         """Дополняет смысловой поиск короткими цитатами из свежих документов."""
-        return [document_fragment.text for document_fragment in self.retrieve_document_fragments(question, top_k)]
+        fragments = self.retrieve_document_fragments(question, top_k)
+        return [fragment.text for fragment in fragments]
 
     def retrieve_document_fragments(self, question: str, top_k: int = 5) -> list[DocumentFragment]:
         """Сохраняет связь каждой выдержки с исходным фрагментом."""
@@ -54,7 +64,8 @@ class DocumentFragmentRetriever:
         chunks = self._search_by_vector(question, query_vector, top_k)
         if not chunks:
             return []
-        selected = chunks + self._find_amendment_chunks(question, chunks, top_k, query_vector)
+        amendments = self._find_amendment_chunks(question, chunks, top_k, query_vector)
+        selected = chunks + amendments
         return self._build_document_fragments(selected, question=question, excerpt_limit=top_k + 1)
 
     def expand(self, question: str, chunks: list[Chunk], limit: int) -> list[Chunk]:
@@ -88,17 +99,7 @@ class DocumentFragmentRetriever:
             if source is None:
                 # После ранжирования документ уже могли снять с публикации.
                 continue
-            text = f"{source.label}\n{chunk.text}"
-            document_fragments.append(
-                DocumentFragment(
-                    text=text,
-                    document_id=chunk.document_id,
-                    chunk_id=chunk.id,
-                    pages=chunk.page_numbers or [],
-                    title=source.title,
-                    version=source.version,
-                )
-            )
+            document_fragments.append(DocumentFragment.from_chunk(chunk, source))
         return document_fragments
 
     def _find_amendment_chunks(
@@ -147,10 +148,3 @@ class DocumentFragmentRetriever:
                 if len(selected) == limit:
                     return selected
         return selected
-
-    def _rerank(self, candidates: list[Chunk], question: str) -> list[Chunk]:
-        pairs = [(question, chunk.text) for chunk in candidates]
-        scores = self.reranker.predict(pairs)
-
-        ranked = sorted(zip(candidates, scores, strict=True), key=lambda x: x[1], reverse=True)
-        return [chunk for chunk, _ in ranked]

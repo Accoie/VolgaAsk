@@ -5,7 +5,7 @@ import json
 import sys
 from dataclasses import dataclass
 
-from configs.config import ModelsConfig
+from configs.config import RerankerOptions
 from corpus_snapshot import DATASET, SNAPSHOT, EvaluationCase, compute_checksum
 from database.models import Chunk
 from database.search import PostgresKnowledgeSearchRepository
@@ -25,7 +25,12 @@ class SearchRankings:
 
 
 class ComparisonRetriever(DocumentFragmentRetriever):
-    candidate_limit = TOP_K * DocumentFragmentRetriever.CANDIDATES_MULTIPLIER
+    # Для сравнения методов фиксируем глубину выборки независимо от настроек сервиса.
+    candidate_limit = 20
+
+    def __init__(self, repository: PostgresKnowledgeSearchRepository) -> None:
+        # Историческое сравнение методов оценивает все 20 полных текстов.
+        super().__init__(repository, options=RerankerOptions(focused=False))
 
     def rank_candidates(self, question: str, lexical: BM25, *, hybrid: bool) -> SearchRankings:
         embedding = self.embedder.embed_text(question)
@@ -37,7 +42,7 @@ class ComparisonRetriever(DocumentFragmentRetriever):
             selected = fuse_rankings(vector, keywords, self.candidate_limit)
             candidates.update(bm25_20=keywords, rrf20=selected)
 
-        ranked = self._rerank(selected, question) if selected else []
+        ranked = self.reranker.rank(question, selected, self.candidate_limit)
         candidates["reranked20"] = ranked
         first = ranked[:TOP_K]
         linked = first + self._find_amendment_chunks(question, first, TOP_K, embedding)
@@ -87,7 +92,7 @@ def compare_methods(corpus: EvaluationCorpus, *, hybrid: bool) -> dict:
         with Session(engine) as db:
             lexical = BM25(list(db.scalars(select(Chunk).order_by(Chunk.id))))
         repository = PostgresKnowledgeSearchRepository(engine)
-        retriever = ComparisonRetriever(repository, ModelsConfig.RERANKER)
+        retriever = ComparisonRetriever(repository)
         for case in corpus.cases:
             rankings = retriever.rank_candidates(case["question"], lexical, hybrid=hybrid)
             if not methods:

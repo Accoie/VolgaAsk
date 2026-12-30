@@ -2,7 +2,6 @@ from dataclasses import dataclass
 from itertools import islice
 
 import numpy as np
-from configs.config import ModelsConfig
 from corpus_snapshot import AMENDMENT, STATUTE, EvaluationCase, read_dataset, read_snapshot
 from database.knowledge_models import KnowledgeDocument
 from database.models import Chunk
@@ -51,7 +50,7 @@ class FixtureSearch:
 
 
 def build_retriever(search_repository):
-    return DocumentFragmentRetriever(search_repository, ModelsConfig.RERANKER)
+    return DocumentFragmentRetriever(search_repository)
 
 
 @dataclass

@@ -11,6 +11,7 @@ from src import api
 
 @pytest.fixture(autouse=True)
 def embedding_environment(monkeypatch):
+    monkeypatch.setenv("SEARCH_PROVIDER", "local")
     monkeypatch.setenv("EMBEDDINGS_URL", "http://embeddings.test")
 
 
@@ -82,3 +83,25 @@ def test_client_splits_large_batches_preserving_order(monkeypatch):
 
     assert batches == [texts[:-1], texts[-1:]]
     assert [int(vector[0]) for vector in vectors] == list(range(len(texts)))
+
+
+def test_cloud_uses_query_prefix_without_loading_local_model(monkeypatch):
+    monkeypatch.setenv("SEARCH_PROVIDER", "hf")
+    monkeypatch.setenv("HF_TOKEN", "test-token")
+    load = Mock()
+    monkeypatch.setattr(api, "load_embedding_model", load)
+    vector = [0.2] * embeddings.EMBEDDING_DIMENSIONS
+    post = Mock(return_value=Mock(json=lambda: [vector]))
+    monkeypatch.setattr(embeddings.httpx, "post", post)
+    with TestClient(api.app) as client:
+        response = client.post("/encode", json={"texts": ["Отпуск"], "prompt": "search_query"})
+        assert response.json() == [vector]
+        assert post.call_args.kwargs["json"] == {"inputs": ["search_query: Отпуск"]}
+    load.assert_not_called()
+
+
+def test_cloud_requires_token(monkeypatch):
+    monkeypatch.setenv("SEARCH_PROVIDER", "hf")
+    monkeypatch.setenv("HF_TOKEN", "")
+    with pytest.raises(ValueError, match="HF_TOKEN"):
+        api.SearchOptions.from_environment().cloud_client()

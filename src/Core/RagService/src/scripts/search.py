@@ -2,7 +2,6 @@ import argparse
 import json
 import logging
 
-from configs.config import ModelsConfig
 from database.search import PostgresKnowledgeSearchRepository
 from knowledge_database import create_db_engine
 from processing.retriever import DocumentFragmentRetriever
@@ -25,7 +24,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _create_retriever(engine: Engine) -> DocumentFragmentRetriever:
-    return DocumentFragmentRetriever(PostgresKnowledgeSearchRepository(engine), ModelsConfig.RERANKER)
+    return DocumentFragmentRetriever(PostgresKnowledgeSearchRepository(engine))
 
 
 def _search(engine: Engine, query: str, top_k: int) -> list[dict[str, object]]:

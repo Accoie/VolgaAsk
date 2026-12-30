@@ -3,7 +3,6 @@ import asyncio
 import logging
 import sys
 
-from configs.config import ModelsConfig
 from database.search import PostgresKnowledgeSearchRepository
 from knowledge_database import create_db_engine
 from llm.volgatech import VolgatechProvider
@@ -16,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 async def main(top_k: int):
     engine = create_db_engine()
-    retriever = DocumentFragmentRetriever(PostgresKnowledgeSearchRepository(engine), ModelsConfig.RERANKER)
+    retriever = DocumentFragmentRetriever(PostgresKnowledgeSearchRepository(engine))
     generator = AnswerGenerator(VolgatechProvider())
 
     try:

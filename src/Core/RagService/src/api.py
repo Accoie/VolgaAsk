@@ -2,7 +2,6 @@ import json
 import logging
 from contextlib import asynccontextmanager
 
-from configs.config import ModelsConfig
 from database.search import PostgresKnowledgeSearchRepository
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
@@ -22,7 +21,7 @@ async def lifespan(app: FastAPI):
     """Подключает индекс и модели поиска."""
     engine = create_db_engine()
     try:
-        search = DocumentFragmentRetriever(PostgresKnowledgeSearchRepository(engine), ModelsConfig.RERANKER)
+        search = DocumentFragmentRetriever(PostgresKnowledgeSearchRepository(engine))
         app.state.answers = AnswerService(search, AnswerGenerator(VolgatechProvider()))
         yield
     finally:

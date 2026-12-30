@@ -4,7 +4,6 @@ import json
 import sys
 from time import perf_counter
 
-from configs.config import ModelsConfig
 from corpus_snapshot import EvaluationCase
 from database.models import Chunk
 from database.search import PostgresKnowledgeSearchRepository
@@ -17,7 +16,7 @@ from search_fixture import EvaluationCorpus
 class MeasuredRetriever(DocumentFragmentRetriever):
     """Фиксирует границы этапов, сохраняя алгоритм поиска сервиса."""
 
-    def _search_by_vector(self, question, vector, limit):
+    def _search_by_vector(self, question: str, vector: list[float], limit: int) -> list[Chunk]:
         self.ranked = super()._search_by_vector(question, vector, limit)
         self.ranked_at = perf_counter()
         return self.ranked
@@ -52,7 +51,7 @@ def main() -> None:
     with open_test_database() as engine:
         corpus.verify_snapshot(engine)
         repository = PostgresKnowledgeSearchRepository(engine)
-        retriever = MeasuredRetriever(repository, ModelsConfig.RERANKER)
+        retriever = MeasuredRetriever(repository)
         for case in corpus.cases:
             result = measure(retriever, case, corpus.gold[case["id"]])
             results.append(result)
