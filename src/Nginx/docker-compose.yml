@@ -9,3 +9,8 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+    networks: [default, publication]
+
+networks:
+  publication:
+    internal: true

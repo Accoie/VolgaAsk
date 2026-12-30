@@ -1,0 +1,23 @@
+name: volgaask-tuna
+
+services:
+  tuna-proxy:
+    image: nginx:stable-alpine
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [default, publication]
+    restart: unless-stopped
+
+  tuna:
+    image: yuccastream/tuna@sha256:831f347025fcea83ab56d899ba8947c79e3e6c4e82e6b3ab4f7fc088f0474c9f
+    command: http tuna-proxy:8080 --subdomain=${TUNA_SUBDOMAIN:?} --inspect=false --https-redirect --log stdout
+    environment:
+      TUNA_API_KEY: ${TUNA_API_KEY:?}
+    depends_on:
+      - tuna-proxy
+    restart: unless-stopped
+
+networks:
+  publication:
+    external: true
+    name: volgaask_publication

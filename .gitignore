@@ -1,5 +1,6 @@
 /.env
 /src/.env
+/src/Tuna/.env
 *.code-workspace
 /.agents/
 /storage/
