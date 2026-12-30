@@ -247,6 +247,36 @@ def test_rejects_proposal_that_skips_words_between_ocr_lines(fields):
     assert sources == {}
 
 
+def test_unique_value_is_its_own_quote_when_evidence_is_omitted(fields):
+    reply = {"items": [{"key": "group", "value": "Г-11"}, {"key": "year", "value": 2}]}
+
+    values, sources = extract_verified_values(reply, fields, "Группа Г-11\nКурс 2")
+
+    assert values == {"group": "Г-11", "year": 2}
+    assert sources == {"group": [0], "year": [1]}
+
+
+@pytest.mark.parametrize("text", ["Г-11\nГ-11", "Г-110", "Г-12"])
+def test_missing_quote_cannot_confirm_ambiguous_partial_or_absent_value(fields, text):
+    reply = {"items": [{"key": "group", "value": "Г-11"}]}
+
+    assert extract_verified_values(reply, fields, text) == ({}, {})
+
+
+@pytest.mark.parametrize("quote", ["", "Г-12"])
+def test_invalid_explicit_quote_is_not_replaced_by_unique_value(fields, quote):
+    reply = {"items": [{"key": "group", "value": "Г-11", "evidence": quote}]}
+
+    assert extract_verified_values(reply, fields, "Группа Г-11") == ({}, {})
+
+
+def test_choice_still_requires_explicit_quote():
+    field = TemplateField(key="form", type=FieldType.CHOICE, options=["очная", "заочная"])
+    reply = {"items": [{"key": "form", "value": "очная"}]}
+
+    assert extract_verified_values(reply, [field], "Форма: очная") == ({}, {})
+
+
 def test_locates_repeated_value_using_its_evidence(fields):
     # Arrange
     text = "Вариант: 2\n\nУчебный курс: 2"

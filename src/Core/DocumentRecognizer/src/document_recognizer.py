@@ -1,3 +1,8 @@
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from time import perf_counter
+
 from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError
 from template_contracts.catalog import TemplateCatalogClient
@@ -19,6 +24,7 @@ from .schemas import (
     FieldValidationRequest,
     PublishedTemplate,
     RecognitionResult,
+    TextBlock,
 )
 
 PUBLISHED_TEMPLATE_REQUIRED = "Сначала опубликуйте шаблон в разделе управления документами."
@@ -26,6 +32,26 @@ NO_OCR_TEXT = "Текст не распознан. Выберите шаблон
 TEMPLATE_SELECTION_REQUIRED = "Выберите подходящий шаблон."
 MODEL_UNAVAILABLE = "Модель недоступна. Выберите шаблон для проверки полей."
 FIELD_EXTRACTION_FAILED = "Не удалось извлечь значения моделью. Поля можно заполнить вручную."
+
+logger = logging.getLogger("uvicorn.error.recognition")
+
+
+@contextmanager
+def measure_stage(stage: str) -> Iterator[None]:
+    """Записывает длительность этапа без текста, имён файлов и данных заявителя."""
+    started = perf_counter()
+    try:
+        yield
+    finally:
+        logger.info("recognition stage=%s seconds=%.3f", stage, perf_counter() - started)
+
+
+def read_blocks(content: bytes, media_type: str) -> list[TextBlock]:
+    if media_type in ("image/jpeg", "image/png"):
+        with measure_stage("photo_ocr"):
+            return recognize_lines(content)
+    with measure_stage("read_document"):
+        return read_document(content, media_type)
 
 
 class DocumentRecognizer:
@@ -37,41 +63,39 @@ class DocumentRecognizer:
 
     def recognize(self, content: bytes, media_type: str = "image/jpeg") -> RecognitionResult:
         """Определяет шаблон и извлекает значения из текста заявления."""
-        if media_type in ("image/jpeg", "image/png"):
-            blocks = recognize_lines(content)
-        else:
-            blocks = read_document(content, media_type)
+        blocks = read_blocks(content, media_type)
         text = "\n".join(block.text for block in blocks)
         if len(text) > MAX_TEXT_LENGTH:
             raise ValueError(f"В заявлении должно быть не более {MAX_TEXT_LENGTH} символов.")
         result = RecognitionResult(templates=[], blocks=blocks, extracted=None)
         try:
-            result.templates = list_published_templates()
-        except DocumentError as error:
-            result.notice = str(error)
-            return result
-        if not result.templates:
-            result.notice = PUBLISHED_TEMPLATE_REQUIRED
-            return result
-        if not text:
-            result.notice = NO_OCR_TEXT
-            return result
-        try:
-            template = self.select_template(text)
-            if template is None:
-                result.notice = TEMPLATE_SELECTION_REQUIRED
-                return result
-            request = ExtractionRequest(template_id=template.id, revision=template.revision, text=text)
-            result.extracted = self.extract(request)
+            with measure_stage("list_templates"):
+                result.templates = list_published_templates()
+            self._extract_from_published_templates(text, result)
         except VolgatechError:
             result.notice = MODEL_UNAVAILABLE
         except DocumentError as error:
             result.notice = str(error)
         return result
 
+    def _extract_from_published_templates(self, text: str, result: RecognitionResult) -> None:
+        if not result.templates:
+            result.notice = PUBLISHED_TEMPLATE_REQUIRED
+            return
+        if not text:
+            result.notice = NO_OCR_TEXT
+            return
+        template = self.select_template(text)
+        if template is None:
+            result.notice = TEMPLATE_SELECTION_REQUIRED
+            return
+        request = ExtractionRequest(template_id=template.id, revision=template.revision, text=text)
+        result.extracted = self.extract(request)
+
     def select_template(self, text: str) -> PublishedTemplate | None:
         """Принимает только идентификатор из кандидатов по тексту OCR."""
-        candidates = self.template_search.search(text)
+        with measure_stage("search_templates"):
+            candidates = self.template_search.search(text)
         if not candidates:
             return None
 
@@ -79,6 +103,12 @@ class DocumentRecognizer:
             candidate.id: PublishedTemplate(id=candidate.id, revision=candidate.revision, title=candidate.title)
             for candidate in candidates
         }
+        with measure_stage("select_template"):
+            return self._choose_candidate(candidates_by_id, text)
+
+    def _choose_candidate(
+        self, candidates_by_id: dict[str, PublishedTemplate], text: str,
+    ) -> PublishedTemplate | None:
         candidate_titles = [
             template.model_dump(include={"id", "title"}) for template in candidates_by_id.values()
         ]
@@ -96,13 +126,15 @@ class DocumentRecognizer:
 
     def extract(self, request: ExtractionRequest) -> ExtractedFields:
         """Возвращает редактируемые поля даже при неудаче модели."""
-        title, fields = load_template(request.template_id, request.revision)
+        with measure_stage("load_template"):
+            title, fields = load_template(request.template_id, request.revision)
         confirmation = FieldValidationRequest(template_id=request.template_id, revision=request.revision, values={})
         if not request.text.strip():
             return validate_fields(fields, confirmation)
 
         try:
-            reply = self._request_field_evidence(title, fields, request.text)
+            with measure_stage("extract_fields"):
+                reply = self._request_field_evidence(title, fields, request.text)
         except VolgatechError:
             extracted = validate_fields(fields, confirmation)
             extracted.notice = FIELD_EXTRACTION_FAILED
@@ -115,6 +147,9 @@ class DocumentRecognizer:
 
     def _request_field_evidence(self, title: str, fields: list[TemplateField], text: str) -> dict:
         """Запрашивает значения полей вместе с подтверждающими цитатами OCR."""
-        descriptions = [field.model_dump(exclude={"default"}) for field in fields]
+        descriptions = [
+            field.model_dump(exclude={"default", "profile_key"}, exclude_defaults=True, exclude_none=True)
+            for field in fields
+        ]
         context = [{"template_title": title, "fields": descriptions}, text]
         return self.model.request_json(FIELD_EXTRACTION_INSTRUCTION, context, ExtractionResponse.model_json_schema())

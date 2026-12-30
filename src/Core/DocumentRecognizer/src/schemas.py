@@ -48,7 +48,7 @@ class RecognitionResult(BaseModel):
 class FieldEvidence(BaseModel):
     key: str
     value: StrictStr | StrictInt
-    evidence: str
+    evidence: str = ""
 
 
 class ExtractionResponse(BaseModel):

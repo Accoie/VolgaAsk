@@ -2,7 +2,7 @@ from dataclasses import replace
 from functools import cache
 
 import numpy as np
-from pydantic import FilePath
+from pydantic import FilePath, PositiveInt
 from pydantic_settings import SettingsConfigDict
 from rapidocr import RapidOCR
 from volgaask_settings import EnvironmentOptions
@@ -18,15 +18,19 @@ class OcrOptions(EnvironmentOptions):
     model_config = SettingsConfigDict(env_prefix="OCR_", frozen=True)
 
     model_path: FilePath
+    threads: PositiveInt = 4
+    batch_size: PositiveInt = 2
 
 
 @cache
 def load_ocr_engine():
     """Подключает локальные веса для печатной и рукописной кириллицы."""
+    options = OcrOptions.from_environment()
     engine = DocumentOCR(params={
-        "Rec.model_path": str(OcrOptions.from_environment().model_path),
+        "Rec.model_path": str(options.model_path),
+        "Rec.rec_batch_num": options.batch_size,
         "Rec.rec_img_shape": [3, CYRILLIC_LINE_HEIGHT, CYRILLIC_LINE_HEIGHT],
-        "EngineConfig.onnxruntime.intra_op_num_threads": 2,
+        "EngineConfig.onnxruntime.intra_op_num_threads": options.threads,
     })
 
     recognizer = engine._load_rec_model()

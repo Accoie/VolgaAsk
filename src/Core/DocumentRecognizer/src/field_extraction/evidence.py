@@ -46,8 +46,25 @@ def iter_verified_proposals(
         except ValidationError:
             continue
         field = fields_by_key.get(proposal.key)
-        if field is not None and value_matches_evidence(proposal, field, source_text):
-            yield proposal
+        if field is None:
+            continue
+        candidate = resolve_evidence(proposal, field, source_text)
+        if candidate is not None and value_matches_evidence(candidate, field, source_text):
+            yield candidate
+
+
+def resolve_evidence(
+    proposal: FieldEvidence, field: TemplateField, source_text: str,
+) -> FieldEvidence | None:
+    """Восстанавливает цитату только для единственного дословного совпадения."""
+    if "evidence" in proposal.model_fields_set:
+        return proposal
+    if field.type == FieldType.CHOICE:
+        return None
+    quote = " ".join(str(proposal.value).split())
+    if not quote or source_text.count(quote) != 1:
+        return None
+    return proposal.model_copy(update={"evidence": quote})
 
 
 def index_recognized_lines(text: str) -> tuple[str, list[int], list[int]]:
