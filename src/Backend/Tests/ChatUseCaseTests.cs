@@ -94,6 +94,19 @@ public sealed class ChatUseCaseTests
     }
 
     [Fact]
+    public void SelectLatestTopic_WhenFollowingUpOnGeneralQuestion_KeepsOnlyThatConversation()
+    {
+        ConversationTurn general = new(8, "Напиши пример программы", "Пример на Python", QuestionKind.OutOfScope, null);
+        ConversationTurn previous = new(7, "Какие сроки?", "В июне", QuestionKind.NewQuestion, null);
+
+        ConversationContext topic = ConversationContext.SelectLatestTopic([general, previous], 500);
+
+        Assert.Equal(general, Assert.Single(topic.Turns));
+        Assert.Equal(general.Id, topic.SelectContextFor(QuestionKind.FollowUp).ParentTurnId);
+        Assert.Empty(topic.SelectContextFor(QuestionKind.NewQuestion).Turns);
+    }
+
+    [Fact]
     public void SelectLatestTopic_WhenReplyExceedsLimit_PreservesQuestionAndSurrogatePairs()
     {
         ConversationTurn last = new(7, "Вопрос", "Да🙂", QuestionKind.NewQuestion, null);

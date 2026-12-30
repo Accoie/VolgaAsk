@@ -4,6 +4,8 @@ from datetime import date
 from pathlib import Path
 from typing import Protocol
 
+from llm.conversation import HistoryEntry
+
 from .instructions import DIALOGUE_RULES, PLAIN_LANGUAGE
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
@@ -13,6 +15,14 @@ EMPTY_ANSWER = "Не удалось сформировать ответ. Пож�
 
 class StreamingProvider(Protocol):
     def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[str]: ...
+
+
+def _history_messages(history: list[HistoryEntry]) -> list[dict[str, str]]:
+    messages = []
+    for turn in history:
+        messages.append({"role": "user", "content": turn.question})
+        messages.append({"role": "assistant", "content": turn.answer})
+    return messages
 
 
 class AnswerGenerator:
@@ -26,22 +36,21 @@ class AnswerGenerator:
         self.system_prompt_template = prompt_path.read_text(encoding="utf-8")
 
     def _messages(
-        self, question: str, contexts: list[str], history: str = "", *, instruction: str = ""
+        self, question: str, contexts: list[str], history: list[HistoryEntry] | None = None, *, instruction: str = ""
     ) -> list[dict[str, str]]:
         """Передаёт правила модели отдельно от контекста и вопроса."""
         context = "\n\n---\n\n".join(f"[[{source_number}]] {text}" for source_number, text in enumerate(contexts, 1))
-        conversation = f"ПРЕДЫДУЩИЙ РАЗГОВОР (для понимания вопроса):\n{history}\n\n" if history else ""
-        instruction = f"{DIALOGUE_RULES}\n{instruction}" if instruction else self.system_prompt_template
-        return [
-            {"role": "system", "content": f"{instruction}\n{PLAIN_LANGUAGE}\nСегодня {date.today().isoformat()}."},
-            {
-                "role": "user",
-                "content": f"{conversation}КОНТЕКСТ ИЗ ДОКУМЕНТОВ:\n{context}\n\nТЕКУЩИЙ ВОПРОС:\n{question}",
-            },
-        ]
+        rules = f"{DIALOGUE_RULES}\n{instruction}" if instruction else self.system_prompt_template
+        system = f"{rules}\n{PLAIN_LANGUAGE}\nСегодня {date.today().isoformat()}."
+        messages = [{"role": "system", "content": system}]
+        messages.extend(_history_messages(history or []))
+
+        current = f"КОНТЕКСТ ИЗ ДОКУМЕНТОВ:\n{context}\n\nТЕКУЩИЙ ВОПРОС:\n{question}"
+        messages.append({"role": "user", "content": current})
+        return messages
 
     async def generate_stream(
-        self, question: str, contexts: list[str], history: str = "", *, instruction: str = ""
+        self, question: str, contexts: list[str], history: list[HistoryEntry] | None = None, *, instruction: str = ""
     ) -> AsyncGenerator[str, None]:
         """Генерирует ответ потоком."""
         stream = self.client.stream(self._messages(question, contexts, history, instruction=instruction))

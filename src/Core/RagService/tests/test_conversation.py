@@ -57,7 +57,8 @@ def test_search_uses_rewrite_but_answer_keeps_question_and_only_valid_references
 
 def test_explanation_uses_previous_answer_without_retrieval(search, provider):
     async def stream(messages):
-        assert "Оценка хорошо" in messages[-1]["content"]
+        assert messages[-2] == {"role": "assistant", "content": "Оценка хорошо"}
+        assert "Оценка хорошо" not in messages[-1]["content"]
         yield "Это четвёрка."
 
     provider.stream = stream
@@ -137,3 +138,23 @@ def test_missing_history_requests_clarification_without_retrieval(search, provid
 
     search.retrieve_document_fragments.assert_not_called()
     assert result[-1]["sources"] == []
+
+
+def test_followup_on_general_topic_keeps_roles_and_skips_university_search(search, provider):
+    async def stream(messages):
+        assert [message["role"] for message in messages] == ["system", "user", "assistant", "user"]
+        assert messages[1]["content"] == "Напиши программу Hello World"
+        assert messages[2]["content"] == "Пример на Python"
+        assert messages[3]["content"].endswith("а на C++?")
+        yield "Пример на C++"
+
+    provider.stream = stream
+    previous = HistoryEntry(
+        question="Напиши программу Hello World", answer="Пример на Python", kind=QuestionKind.OUT_OF_SCOPE
+    )
+    request = Question(question="а на C++?", history=[previous], kind=QuestionKind.FOLLOW_UP)
+
+    events = asyncio.run(read_events(request))
+
+    assert events[-1]["type"] == "done"
+    search.retrieve_document_fragments.assert_not_called()

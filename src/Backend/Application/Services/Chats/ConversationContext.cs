@@ -19,7 +19,7 @@ public record ConversationContext(ConversationTurn[] Turns, long? ParentTurnId)
     public static ConversationContext SelectLatestTopic(List<ConversationTurn> turnsNewestFirst, int characterLimit)
     {
         ConversationTurn? latestTurn = turnsNewestFirst.FirstOrDefault();
-        if (latestTurn == null || latestTurn.Kind == QuestionKind.OutOfScope)
+        if (latestTurn == null)
         {
             return new([], null);
         }

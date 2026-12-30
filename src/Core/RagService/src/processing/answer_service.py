@@ -1,10 +1,9 @@
 """Поиск и подготовка ответа по контексту диалога."""
 
 import asyncio
-import json
 from typing import Annotated
 
-from llm.conversation import HistoryEntry, QuestionKind, serialize_history
+from llm.conversation import HistoryEntry, QuestionKind
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from .citations import extract_citations, reference
@@ -49,7 +48,7 @@ class AnswerService:
             yield {"type": "done", "sources": []}
             return
 
-        instruction = conversation_instruction(request.kind, bool(request.history))
+        instruction = conversation_instruction(request.kind, request.history)
         document_fragments = []
         if not instruction:
             document_fragments = await self.find_document_fragments(request)
@@ -58,9 +57,8 @@ class AnswerService:
 
         cited: dict[int, DocumentFragment] = {}
         contexts = [document_fragment.text for document_fragment in document_fragments]
-        history = json.dumps(serialize_history(request.history), ensure_ascii=False) if request.history else ""
         async for word in self.answer_generator.generate_stream(
-            request.question, contexts, history, instruction=instruction
+            request.question, contexts, request.history, instruction=instruction
         ):
             token = extract_citations(word, document_fragments, cited)
             if token:
