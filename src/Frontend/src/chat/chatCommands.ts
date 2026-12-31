@@ -5,6 +5,7 @@ export type ComposerMode = 'auto' | 'question' | 'document'
 export const confirmLabel = 'Создать документ'
 export type ChatCommand =
   | { kind: 'message'; text: string; mode: ComposerMode; reviseFile?: string }
+  | { kind: 'template'; template: ChatOption & { templateId: string } }
   | { kind: 'confirm' }
   | { kind: 'select'; option: ChatOption }
   | { kind: 'intent'; choice: IntentChoice }
@@ -15,6 +16,8 @@ export function buildMessageInput(command: ChatCommand) {
   switch (command.kind) {
     case 'message':
       return { question: command.text.trim(), mode: command.mode, reviseFile: command.reviseFile }
+    case 'template':
+      return { question: command.template.label, mode: 'document' as const, selectedTemplateId: command.template.templateId }
     case 'confirm':
       return { question: confirmLabel, mode: 'confirm' as const }
     case 'select':

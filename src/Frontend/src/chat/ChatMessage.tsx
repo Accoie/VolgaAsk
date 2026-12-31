@@ -1,3 +1,4 @@
+import { TemplateCatalog } from './TemplateCatalog'
 import { intentActions } from './suggestions'
 import { type ChatOption, type ChatSource, type Turn } from './chatTypes'
 import { confirmLabel, type SendMessage } from './chatCommands'
@@ -53,6 +54,7 @@ function getOptionLabel(option: ChatOption, index: number, options: ChatOption[]
 }
 
 function AnswerActions({ turn, busy, revising, send }: Pick<ChatMessageProps, 'turn' | 'busy' | 'revising' | 'send'>) {
+  if (turn.showTemplateCatalog && !revising) return <TemplateCatalog send={send} busy={busy} />
   return (
     <>
       {turn.awaitingConfirmation && !revising && (

@@ -1,3 +1,4 @@
+import { TemplateCatalogButton } from './TemplateCatalog'
 import { ConversationSkeleton } from '../shared/Skeletons'
 import { useObservable } from '../shared/observable'
 
@@ -25,6 +26,7 @@ export function ChatPage({ session, name }: { session: ChatSession; name: string
     <main className={welcome ? 'chat start' : 'chat'}>
       {welcome ? <ChatGreeting name={name} /> : <ChatConversation session={session} onRevise={startDocumentRevision} />}
       <ChatComposer state={composer} busy={busy} error={error} send={send} />
+      {welcome && <TemplateCatalogButton send={send} busy={busy} />}
       {welcome && (
         <ChatSuggestions
           onChooseSuggestion={(suggestion) => {

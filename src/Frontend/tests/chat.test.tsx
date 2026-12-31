@@ -1,3 +1,4 @@
+import { TemplateCatalogButton } from '../src/chat/TemplateCatalog'
 import { render } from './render'
 import { ResourceProvider } from '../src/shared/ResourceProvider'
 import { historyLimit } from '../src/chat/chatApi'
@@ -234,4 +235,22 @@ test('очистка поиска возвращает список чатов �
   expect(result.current.rows.map((row) => row.id)).toEqual(['b'])
   expect(result.current.loading).toBe(false)
   expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+test('каталог открывается без отправки сообщения и передаёт конкретную редакцию бланка', async () => {
+  const template = { label: 'Справка', templateId: 'study__v2' }
+  const fetch = vi.fn().mockResolvedValue(jsonResponse([template, { label: 'Заявление', templateId: 'other' }]))
+  vi.stubGlobal('fetch', fetch)
+  const send = vi.fn()
+  render(<TemplateCatalogButton send={send} busy={false} />)
+  expect(fetch).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('Все шаблоны документов'))
+  const search = await screen.findByRole('searchbox')
+  fireEvent.change(search, { target: { value: 'справ' } })
+  expect(screen.queryByText('Заявление')).toBeNull()
+  expect(send).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('Справка'))
+  expect(buildMessageInput(send.mock.calls[0]![0])).toEqual({
+    question: template.label, mode: 'document', selectedTemplateId: template.templateId,
+  })
 })

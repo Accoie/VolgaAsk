@@ -193,3 +193,8 @@ textarea::placeholder, input::placeholder { color: var(--muted) }
 @media (max-width: 440px) {
   .guest-preview .primary { width: 100% }
 }
+
+.chat-catalog { margin-block: 12px; min-width: 0 }
+.chat-catalog input { width: 100% }
+.chat-catalog > div { max-height: 32dvh; overflow-y: auto; overscroll-behavior: contain }
+.chat-catalog button span { display: block; overflow: visible }
