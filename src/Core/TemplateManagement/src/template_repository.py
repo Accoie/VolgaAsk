@@ -186,14 +186,18 @@ def list_published_forms():
         return db.execute(query).mappings().all()
 
 
-def find_published_form(template_id: str, revision: int):
+@dataclass(frozen=True)
+class PublishedForm:
+    title: str
+    file_key: str
+    fields: list[dict]
+
+
+def find_published_form(template_id: str, revision: int) -> PublishedForm | None:
     """Проверяет актуальность редакции перед извлечением и сохранением."""
     with sessions().begin() as db:
-        title = db.scalar(
-            select(Form.title).where(
-                Form.id == template_id, Form.revision == revision, Form.deleted_at.is_(None), Form.revision > 0
-            )
-        )
-        if title is None:
+        form = find_form(db, template_id)
+        if not form or revision < 1 or form["revision"] != revision:
             return None
-        return {"title": title, "fields": [row["field"] for row in list_bindings(db, template_id, revision)]}
+        fields = [row["field"] for row in list_bindings(db, template_id, revision)]
+        return PublishedForm(form["title"], form["file_key"], fields)

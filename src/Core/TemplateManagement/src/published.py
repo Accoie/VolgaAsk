@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, HTTPException
 from template_contracts.errors import DocumentError
 
 from . import template_repository
+from .recognition_layout import load_field_layout
 from .template_repository import TemplateRepository
 from .template_search import TemplateSearch
 
@@ -45,8 +46,11 @@ def published_templates():
 
 
 @router.get("/published/{template_id}/{revision}")
-def load_template(template_id: str, revision: int):
+def load_template(template_id: str, revision: int, include_layout: bool = False):
     form = template_repository.find_published_form(template_id, revision)
     if form is None:
         raise HTTPException(404, "Шаблон изменился или снят с публикации.")
-    return form
+    result = {"title": form.title, "fields": form.fields}
+    if include_layout:
+        result["layout"] = load_field_layout(form.file_key)
+    return result

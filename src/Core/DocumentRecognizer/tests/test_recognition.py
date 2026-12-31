@@ -2,6 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 from document_recognizer import document_recognizer
+from document_recognizer.catalog import RecognitionTemplate
 from document_recognizer.document_recognizer import DocumentRecognizer
 from document_recognizer.field_extraction.evidence import extract_verified_values
 from document_recognizer.field_extraction.validation import validate_fields
@@ -34,7 +35,8 @@ def fields(monkeypatch):
         TemplateField(key="year", type=FieldType.INTEGER, constraints=FieldConstraints(min=1, max=6)),
         TemplateField(key="comment", type=FieldType.STRING, required=False),
     ]
-    monkeypatch.setattr(document_recognizer, "load_template", lambda template_id, revision: ("Заявление", definitions))
+    template = RecognitionTemplate(title="Заявление", fields=definitions)
+    monkeypatch.setattr(document_recognizer, "load_template", Mock(return_value=template))
     return definitions
 
 
@@ -116,13 +118,16 @@ def test_employee_template_replaces_initial_choice_using_original_ocr(monkeypatc
     monkeypatch.setattr(document_recognizer, "list_published_templates", lambda: [initial, chosen])
     candidate = TemplateCandidate(**initial.model_dump(), description="", aliases=[])
     catalog_search.return_value = [candidate]
+    layout = ["Прошу оказать помощь в связи с {{reason}}"]
     definitions = {
-        (initial.id, initial.revision): (initial.title, [TemplateField(key="scholarship_type", type=FieldType.STRING)]),
-        (chosen.id, chosen.revision): (chosen.title, [TemplateField(key="reason", type=FieldType.STRING)]),
+        f"published/{initial.id}/{initial.revision}?include_layout=true": {
+            "title": initial.title, "fields": [{"key": "scholarship_type", "type": "string"}],
+        },
+        f"published/{chosen.id}/{chosen.revision}?include_layout=true": {
+            "title": chosen.title, "fields": [{"key": "reason", "type": "string"}], "layout": layout,
+        },
     }
-    monkeypatch.setattr(
-        document_recognizer, "load_template", lambda template_id, revision: definitions[template_id, revision]
-    )
+    monkeypatch.setattr(document_recognizer.TemplateCatalogClient, "request", Mock(side_effect=definitions.__getitem__))
     model = Mock()
     model.request_json.side_effect = [
         {"template_id": initial.id},
@@ -147,8 +152,26 @@ def test_employee_template_replaces_initial_choice_using_original_ocr(monkeypatc
     assert prompt == document_recognizer.FIELD_EXTRACTION_INSTRUCTION
     schema, ocr_text = context
     assert schema["template_title"] == chosen.title and ocr_text == text
+    assert schema["layout"] == layout
     assert model.request_json.call_count == 3
     ocr.assert_called_once_with(b"photo")
+
+
+def test_template_text_cannot_supply_a_missing_ocr_value(monkeypatch):
+    template = RecognitionTemplate(
+        title="Анкета",
+        fields=[TemplateField(key="group", type=FieldType.STRING)],
+        layout=["Группа {{group}} (например, Г-11)"],
+    )
+    monkeypatch.setattr(document_recognizer, "load_template", Mock(return_value=template))
+    model = Mock()
+    model.request_json.return_value = {"items": [{"key": "group", "value": "Г-11", "evidence": "Г-11"}]}
+
+    request = ExtractionRequest(template_id="sample", revision=1, text="Группа ______")
+    result = DocumentRecognizer(model).extract(request)
+
+    assert result.values == {"group": None}
+    assert result.source_lines == {}
 
 
 def test_manual_selection_still_opens_fields_when_model_is_unavailable(fields):

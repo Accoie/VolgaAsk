@@ -103,6 +103,10 @@ def test_stale_edit_cannot_overwrite_publication_or_change_autofill(catalog, dra
     current = catalog.get(f"/internal/published/{form}/2").json()
     assert current["title"] == "Анкета"
     assert current["fields"][0]["profile_key"] is None
+    assert "layout" not in current
+    recognition = catalog.get(f"/internal/published/{form}/2?include_layout=true").json()
+    assert recognition["layout"] == ["Заявитель: {{" + field + "}}"]
+    assert "file_key" not in recognition
     original = catalog.get(f"/internal/versions/{form}/metadata").json()
     assert original["fields"][0]["profile_key"] == "full_name"
     assert catalog.get(f"/internal/versions/{form}__v3").status_code == 404

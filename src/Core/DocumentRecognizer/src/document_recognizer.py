@@ -7,9 +7,8 @@ from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError
 from template_contracts.catalog import TemplateCatalogClient
 from template_contracts.errors import DocumentError
-from template_contracts.template_models import TemplateField
 
-from .catalog import list_published_templates, load_template
+from .catalog import RecognitionTemplate, list_published_templates, load_template
 from .document_text import read_document
 from .field_extraction.evidence import extract_verified_values
 from .field_extraction.validation import validate_fields
@@ -126,15 +125,17 @@ class DocumentRecognizer:
 
     def extract(self, request: ExtractionRequest) -> ExtractedFields:
         """Возвращает редактируемые поля даже при неудаче модели."""
+        has_text = bool(request.text.strip())
         with measure_stage("load_template"):
-            title, fields = load_template(request.template_id, request.revision)
+            template = load_template(request.template_id, request.revision, include_layout=has_text)
+        fields = template.fields
         confirmation = FieldValidationRequest(template_id=request.template_id, revision=request.revision, values={})
-        if not request.text.strip():
+        if not has_text:
             return validate_fields(fields, confirmation)
 
         try:
             with measure_stage("extract_fields"):
-                reply = self._request_field_evidence(title, fields, request.text)
+                reply = self._request_field_evidence(template, request.text)
         except VolgatechError:
             extracted = validate_fields(fields, confirmation)
             extracted.notice = FIELD_EXTRACTION_FAILED
@@ -145,11 +146,11 @@ class DocumentRecognizer:
         extracted.source_lines = source_lines
         return extracted
 
-    def _request_field_evidence(self, title: str, fields: list[TemplateField], text: str) -> dict:
+    def _request_field_evidence(self, template: RecognitionTemplate, text: str) -> dict:
         """Запрашивает значения полей вместе с подтверждающими цитатами OCR."""
         descriptions = [
             field.model_dump(exclude={"default", "profile_key"}, exclude_defaults=True, exclude_none=True)
-            for field in fields
+            for field in template.fields
         ]
-        context = [{"template_title": title, "fields": descriptions}, text]
+        context = [{"template_title": template.title, "fields": descriptions, "layout": template.layout}, text]
         return self.model.request_json(FIELD_EXTRACTION_INSTRUCTION, context, ExtractionResponse.model_json_schema())

@@ -35,8 +35,8 @@ def extract_document_fields(request: ExtractionRequest):
 @app.post("/validate")
 def validate_document_fields(request: FieldValidationRequest):
     """Повторно проверяет отредактированные поля перед сохранением."""
-    _, fields = load_template(request.template_id, request.revision)
-    return validate_fields(fields, request)
+    template = load_template(request.template_id, request.revision)
+    return validate_fields(template.fields, request)
 
 
 @app.exception_handler(TemplateUnavailableError)
