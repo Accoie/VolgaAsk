@@ -69,6 +69,7 @@ export function useChatSession(example: ChatSuggestion | undefined, showChat: ()
     setError('')
     try {
       await deleteChat(chat.id)
+      history.forget(chat.id)
       chatList.removeFromList(chat.id)
       if (selectedChatIdRef.current === chat.id) openChat('')
     } catch (error) {
@@ -154,6 +155,7 @@ function resetComposer(composer: SendMessageContext['composer']) {
 
 async function recoverMessage(context: SendMessageContext, chatId: string, command: ChatCommand, error: unknown) {
   const { composer, history, setError } = context
+  history.forget(chatId)
   if (history.selectedChatIdRef.current !== chatId) return
   if (command.kind === 'message' && !composer.draft.get()) composer.draft.set(command.text)
   if (composer.revision) resetComposer(composer)
@@ -171,6 +173,7 @@ async function receiveReply(
   const onProgress = replies.startReply(chatId, input)
   const expectedTurnId = history.turns.at(-1)?.id
   const updated = await streamChatReply(chatId, { ...input, expectedTurnId }, controller.signal, onProgress)
+  history.forget(chatId)
   chatList.moveChatToTop(updated)
   if (history.selectedChatIdRef.current !== chatId) return
   await history.refreshHistory(chatId)

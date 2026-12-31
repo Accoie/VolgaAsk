@@ -1,5 +1,5 @@
 import { PreviewSkeleton } from '../shared/Skeletons'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { downloadBlob } from '../shared/http/client'
 import { WorkspaceIcon } from '../shared/WorkspaceIcon'
 import { DocxViewer } from './DocxViewer'
@@ -21,28 +21,36 @@ function PreviewDialog({ file, path, title, onClose, format = 'docx' }: Document
     dialog.current?.showModal()
   }, [])
   const preview = usePreviewFile(path, format)
+  const [fitWidth, setFitWidth] = useState(true)
+  const content: Preview = file ? { kind: 'docx', file } : preview
   return (
     <dialog className="preview-dialog" ref={dialog} aria-label={title} onCancel={onClose}>
-      <PreviewHeading title={title} pdfPath={format === 'pdf' ? path : undefined} onClose={onClose} />
-      {file ? <DocxViewer file={file} title={title} /> : <PreviewContent preview={preview} title={title} />}
+      <PreviewHeading title={title} pdfPath={format === 'pdf' ? path : undefined} onClose={onClose}>
+        {format === 'docx' && (
+          <button type="button" className="preview-scale" onClick={() => setFitWidth((fit) => !fit)}>
+            {fitWidth ? '100%' : 'По ширине'}
+          </button>
+        )}
+      </PreviewHeading>
+      <PreviewContent preview={content} title={title} fitWidth={fitWidth} />
     </dialog>
   )
 }
 
 type Preview =
   | { kind: 'loading' | 'failed' }
-  | { kind: 'docx'; file: Blob }
+  | { kind: 'docx'; file: Blob | ArrayBuffer }
   | { kind: 'text'; text: string }
   | { kind: 'image' | 'pdf'; url: string }
 
-function PreviewContent({ preview, title }: { preview: Preview; title: string }) {
+function PreviewContent({ preview, title, fitWidth }: { preview: Preview; title: string; fitWidth: boolean }) {
   switch (preview.kind) {
     case 'loading':
       return <PreviewSkeleton />
     case 'failed':
       return <p role="alert">{DOCUMENT_PREVIEW_LOAD_FAILED}</p>
     case 'docx':
-      return <DocxViewer file={preview.file} title={title} />
+      return <DocxViewer file={preview.file} title={title} fitWidth={fitWidth} />
     case 'text':
       return <pre className="original-text">{preview.text}</pre>
     case 'image':
@@ -101,7 +109,8 @@ function detectTextEncoding(first?: number, second?: number) {
   return 'utf-8'
 }
 
-function PreviewHeading({ title, pdfPath, onClose }: {
+function PreviewHeading({ title, pdfPath, onClose, children }: {
+  children?: ReactNode
   title: string
   pdfPath?: string
   onClose: () => void
@@ -110,6 +119,7 @@ function PreviewHeading({ title, pdfPath, onClose }: {
     <div className="preview-heading">
       <strong>{title}</strong>
       <div className="actions">
+        {children}
         {pdfPath && (
           <a
             className="preview-download"

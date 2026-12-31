@@ -1,3 +1,4 @@
+import { useResources } from '../../shared/ResourceProvider'
 import { collectFieldKeys } from './documentEdits'
 import { useState, useMemo } from 'react'
 import { createComponent, updateLibraryComponent, deleteComponent } from '../templateApi'
@@ -35,7 +36,7 @@ export function useFieldLibrary(initial: TemplateEditorData, saved: LibraryDraft
       ),
     [query, shared],
   )
-  const actions = createFieldCommands({
+  const actions = useFieldCommands({
     target,
     setShared,
     setTemplateFieldOverrides,
@@ -81,7 +82,7 @@ type FieldCommandContext = {
   setPendingDeletion: (field?: TemplateField) => void
 }
 
-function createFieldCommands({
+function useFieldCommands({
   target,
   setShared,
   setTemplateFieldOverrides,
@@ -89,6 +90,7 @@ function createFieldCommands({
   setDeleting,
   setPendingDeletion,
 }: FieldCommandContext) {
+  const resources = useResources()
   async function saveField(options: FieldOptions) {
     if (!target) return
     if (target.scope === 'template') {
@@ -98,6 +100,7 @@ function createFieldCommands({
       const field =
         target.scope === 'new' ? await createComponent(options) : await updateLibraryComponent(target.key, options)
       setShared((current) => new Map(current).set(field.key, field))
+      resources.invalidate('templates')
     }
     selectFieldTarget()
   }
@@ -105,6 +108,7 @@ function createFieldCommands({
     setDeleting(true)
     try {
       await deleteComponent(field.key)
+      resources.invalidate('templates')
       setShared((current) => {
         const next = new Map(current)
         next.delete(field.key)

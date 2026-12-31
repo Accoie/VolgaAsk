@@ -18,13 +18,17 @@ export function clearApplicationArchive() {
   return requestJson('applications', { method: 'DELETE' })
 }
 
-export async function fetchApplicationArchive(search: string, offset: number, signal: AbortSignal) {
+export function buildArchivePath(search: string, offset: number) {
   const params = new URLSearchParams({ offset: String(offset), limit: String(archiveLimit) })
   if (search) {
     params.set('search', search)
     params.set('utcOffsetMinutes', String(-new Date().getTimezoneOffset()))
   }
-  const response = await requestApiResponse('applications?' + params, { signal })
+  return 'applications?' + params
+}
+
+export async function fetchApplicationArchive(path: string, signal: AbortSignal) {
+  const response = await requestApiResponse(path, { signal })
   const rows: ApplicationSummary[] = await response.json()
   const total = Number(response.headers.get('X-Total-Count') ?? rows.length)
   return { rows, total }

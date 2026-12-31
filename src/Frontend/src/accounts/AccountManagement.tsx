@@ -33,7 +33,7 @@ function useAccountDirectory() {
     error: loadError,
     loading,
     reload,
-  } = useResource<AccountDirectoryPage>(url, search.trim() ? searchDelayMs : 0)
+  } = useResource<AccountDirectoryPage>(url, 'accounts', search.trim() ? searchDelayMs : 0)
   const counts = {
     all: results?.total,
     Student: results?.students,

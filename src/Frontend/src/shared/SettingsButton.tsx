@@ -1,9 +1,22 @@
-import { useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { WorkspaceIcon as Icon } from './WorkspaceIcon'
 
 export function SettingsButton({ children }: { children: ReactNode }) {
   const popoverId = useId()
   const popover = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const menu = popover.current
+    function dismiss() {
+      if (menu?.matches(':popover-open')) menu.hidePopover()
+    }
+    window.addEventListener('scroll', dismiss, true)
+    window.addEventListener('resize', dismiss)
+    return () => {
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('resize', dismiss)
+    }
+  }, [])
 
   function positionMenu(button: HTMLButtonElement) {
     const menu = popover.current

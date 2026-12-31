@@ -1,4 +1,5 @@
 import { ListSkeleton } from '../shared/Skeletons'
+import { useResources } from '../shared/ResourceProvider'
 import { searchDelayMs } from '../shared/useResource'
 import { Pagination } from '../shared/Pagination'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -66,9 +67,10 @@ function hasPendingDocuments(page: KnowledgeCatalog) {
 function useKnowledgeBase(storageKey: string) {
   const [section, setSection] = useSessionState<KnowledgeSection>(storageKey + '.kb.tab', 'library')
   const [search, setSearch] = useSessionState(storageKey + '.kb.search', '')
-  const [offset, setOffset] = useState(0)
+  const [offset, setOffset] = useSessionState(storageKey + '.kb.offset', 0)
   const query = search.trim()
   const page = usePolling({
+    group: 'knowledge',
     path: buildCatalogPath(section, query, offset),
     load: fetchKnowledgeCatalog,
     pending: hasPendingDocuments,
@@ -215,7 +217,11 @@ function PortalDocument({ documentEntry, state }: { documentEntry: PortalDocumen
 export function KnowledgeBase({ storageKey }: { storageKey: string }) {
   const browser = useKnowledgeBase(storageKey)
   const { section, page, selectSection } = browser
-  const actions = useDocumentActions(() => selectSection('library'), page.reload)
+  const resources = useResources()
+  const actions = useDocumentActions(() => selectSection('library'), () => {
+    resources.invalidate('suggestions')
+    page.reload()
+  })
   const { preview, setPreview, uploadSource } = actions.dialog
   const tabs = buildDocumentTabs(page.value)
   function changeSection(next: KnowledgeSection) {
@@ -234,16 +240,38 @@ export function KnowledgeBase({ storageKey }: { storageKey: string }) {
         />
       )}
       <DocumentTools actions={actions} browser={browser} />
-      {page.value?.sync?.refreshed && (
-        <small className="catalog-time" role="status">
-          Список на портале проверен {new Date(page.value.sync.refreshed).toLocaleString('ru-RU')}
-        </small>
-      )}
+      <CatalogStatus loading={page.loading} sync={page.value?.sync} showError={section !== 'library'} />
       <FilterTabs label="Источник документов" items={tabs} selected={section} onChange={changeSection} />
       {actions.error && !uploadSource && <p role="alert">{actions.error}</p>}
       <DocumentUploadDialog state={actions} />
       <KnowledgeDocumentList browser={browser} actions={actions} />
     </section>
+  )
+}
+
+function CatalogStatus({ loading, sync, showError }: {
+  loading: boolean
+  sync?: KnowledgeCatalog['sync']
+  showError: boolean
+}) {
+  const checked = sync?.refreshed && new Date(sync.refreshed).toLocaleString('ru-RU', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
+  if (showError && sync?.error) {
+    return (
+      <details className="catalog-warning">
+        <summary>Не все документы удалось проверить</summary>
+        {checked && <small>Портал проверен {checked}</small>}
+        <p>{sync.error}</p>
+      </details>
+    )
+  }
+  return (
+    <small className="catalog-time" role="status">
+      {loading && <span className="skeleton" aria-hidden="true" />}
+      {checked && <>Портал проверен {checked}</>}
+    </small>
   )
 }
 
@@ -275,7 +303,6 @@ function KnowledgeDocumentList({
   const count = buildDocumentTabs(catalog).find((tab) => tab.key === section)?.count ?? 0
   return (
     <>
-      {section !== 'library' && catalog.sync?.error && <p role="status">{catalog.sync.error}</p>}
       {!catalog.items.length && <p className="document-empty">{getEmptySectionMessage(search.trim(), section)}</p>}
       <div className="knowledge-list">
         {catalog.items.map((documentEntry) => {

@@ -6,6 +6,7 @@ import { type Chat } from '../chat/chatTypes'
 import type { ChatList } from '../chat/useChatList'
 import { Brand } from '../shared/Brand'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
+import { useChatPress } from './useChatPress'
 
 export type WorkspacePage = 'chat' | 'kb' | 'applications' | 'accounts' | 'profile'
 
@@ -223,20 +224,22 @@ function ChatHistoryButton({ onShowHistory }: { onShowHistory: () => void }) {
 
 function ChatHistoryRow(props: WorkspaceNavigationProps & { chat: Chat }) {
   const { page, loading, busy, onOpenChat, chat } = props
+  const canDelete = !busy && !props.isStreaming(chat.id)
+  const press = useChatPress(() => onOpenChat(chat.id), canDelete ? () => props.onDeleteChat(chat) : undefined)
   return (
     <div className="history-item">
       <button
         disabled={loading}
         aria-current={page === 'chat' && chat.id === props.selectedId ? 'page' : undefined}
         title={chat.title}
-        onClick={() => onOpenChat(chat.id)}
+        {...press}
       >
         <Icon name="chat" />
         <span>{chat.title}</span>
       </button>
       <button
         className="delete-chat"
-        disabled={busy || props.isStreaming(chat.id)}
+        disabled={!canDelete}
         title="Удалить чат"
         aria-label={`Удалить чат «${chat.title}»`}
         onClick={() => props.onDeleteChat(chat)}

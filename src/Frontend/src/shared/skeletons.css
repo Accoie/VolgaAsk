@@ -62,4 +62,3 @@
 .docx-frame > iframe[inert] { visibility: hidden }
 .docx-frame > .skeleton-paper { z-index: 1; min-height: 0 }
 .preview-dialog .docx-frame iframe { height: 100% }
-.template-thumbnail .skeleton-paper { height: clamp(180px,31vh,320px) }

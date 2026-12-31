@@ -16,7 +16,12 @@
 @media (prefers-reduced-motion: no-preference) {
   .check-portal[aria-busy="true"] svg { animation: spin 1s linear infinite }
 }
-.catalog-time { margin-bottom: 10px }
+.kb .catalog-time, .kb .catalog-warning {
+  display: block; min-height: 20px; margin: 0 0 10px; font-size: 12px; line-height: 20px;
+}
+.catalog-time .skeleton { width: min(100%, 290px); height: 12px; position: relative; top: 4px }
+.kb .catalog-warning summary { padding: 0; color: var(--blue) }
+.catalog-warning p { margin: 4px 0; overflow-wrap: anywhere }
 .document-tools .history-search { flex: 1; min-width: 0 }
 .document-tools .primary { min-height: 44px; justify-content: center; font-weight: 500 }
 .document-workspace .library-tabs { margin-bottom: 16px }
@@ -123,9 +128,10 @@
 .template-details small { font-size: 13px; margin-top: 6px }
 .template-details .primary { flex: 1 }
 .template-details a, .editor-toolbar a { color: var(--blue) }
-.template-thumbnail { position: relative; border-radius: 12px; overflow: hidden; background: var(--blue-soft) }
+.template-thumbnail { position: relative; height: clamp(180px,31vh,320px); border-radius: 12px; overflow: hidden; background: var(--blue-soft) }
+.template-thumbnail > :is(.docx-frame, .skeleton-paper) { height: 100% }
 .template-thumbnail > [role=alert] { padding: 0 56px 0 12px }
-.template-thumbnail iframe { display: block; width: 100%; height: clamp(180px,31vh,320px); border: 0; pointer-events: none }
+.template-thumbnail iframe { display: block; width: 100%; height: 100%; border: 0; pointer-events: none }
 .template-thumbnail button { position: absolute; inset: 0; display: flex; justify-content: flex-end; align-items: start; border: none; padding: 8px; background: transparent }
 .template-thumbnail button:hover:enabled { background: var(--document-row-hover) }
 .template-thumbnail button:focus-visible { outline-offset: -3px }

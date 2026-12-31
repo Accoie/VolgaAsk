@@ -3,6 +3,7 @@ import { buildMessageInput } from '../src/chat/chatCommands'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { useChatList } from '../src/chat/useChatList'
+import { useChatHistory } from '../src/chat/useChatHistory'
 import { useChatSession } from '../src/chat/useChatSession'
 import { ChatPage } from '../src/chat/ChatPage'
 import { streamChatReply } from '../src/chat/chatStream'
@@ -50,6 +51,26 @@ test.each(['', 'Следующий вопрос'])('при обрыве пото
   response.reject(new Error('Связь прервана'))
   expect((await screen.findByRole('alert')).textContent).toContain('Связь прервана')
   expect((input as HTMLTextAreaElement).value).toBe(draft || 'Первое сообщение')
+})
+
+test('возврат в чат показывает его сообщения сразу, удаление сбрасывает сохранённую историю', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(jsonResponse([{ id: 1, answer: 'Первый ответ' }]))
+    .mockResolvedValueOnce(jsonResponse([{ id: 2, answer: 'Другой ответ' }]))
+    .mockResolvedValueOnce(jsonResponse([]))
+  vi.stubGlobal('fetch', fetch)
+  const { result } = renderHook(() => useChatHistory(vi.fn()))
+  await act(async () => result.current.openHistory('first'))
+  await act(async () => result.current.openHistory('second'))
+
+  await act(async () => result.current.openHistory('first'))
+
+  expect(result.current.turns[0]?.answer).toBe('Первый ответ')
+  expect(result.current.loading).toBe(false)
+  expect(fetch).toHaveBeenCalledTimes(2)
+  result.current.forget('first')
+  await act(async () => result.current.openHistory('first'))
+  expect(result.current.turns).toEqual([])
 })
 
 test('завершение старого запроса не заменяет открытый чат', async () => {

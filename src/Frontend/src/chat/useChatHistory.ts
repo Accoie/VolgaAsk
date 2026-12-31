@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useResources } from '../shared/ResourceProvider'
+import { freshnessMs } from '../shared/resourceStore'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchChatMessages, historyLimit } from './chatApi'
 import { errorMessage } from '../shared/http/errors'
 import { type Turn } from './chatTypes'
@@ -16,7 +18,7 @@ export function scrollConversation(view: HTMLElement, offset = 0) {
 export function useConversationScroll(turns: Turn[], pending: string | undefined) {
   const conversation = useRef<HTMLElement>(null)
   const scrollOffsetRef = useRef<number | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const view = conversation.current
     if (!view) return
     const previousScrollOffset = scrollOffsetRef.current
@@ -46,7 +48,35 @@ function applyHistoryPage(current: ChatHistoryPage, rows: Turn[], action: Histor
   return { turns: mergeChatTurns(current.turns, rows), hasEarlier }
 }
 
+function historyKey(chatId: string) {
+  return 'history:' + chatId
+}
+
 export function useChatHistory(onError: (message: string) => void) {
+  const { id, page, selectChat, loadHistoryPage, loading, resources, selectedChatIdRef } = useHistoryPages(onError)
+
+  function openHistory(chatId: string) {
+    selectChat(chatId)
+    if (resources.age(historyKey(chatId)) >= freshnessMs) return loadHistoryPage(chatId, 'open')
+  }
+  return {
+    id,
+    selectedChatIdRef,
+    forget: (chatId: string) => resources.remove(historyKey(chatId)),
+    selectChat,
+    openHistory,
+    ...page,
+    refreshHistory: (chatId: string) => loadHistoryPage(chatId, 'refresh'),
+    loadEarlierMessages: async (preserve: () => void) => {
+      if (page.turns[0]?.id) await loadHistoryPage(id, 'earlier', preserve)
+    },
+    loading: loading === 'open' || loading === 'refresh',
+    loadingEarlier: loading === 'earlier',
+  }
+}
+
+function useHistoryPages(onError: (message: string) => void) {
+  const resources = useResources()
   const [id, setId] = useState('')
   const [page, setPage] = useState(emptyHistory)
   const [loading, setLoading] = useState<HistoryLoadAction>()
@@ -57,7 +87,9 @@ export function useChatHistory(onError: (message: string) => void) {
     historyRequestRef.current?.abort()
     selectedChatIdRef.current = chatId
     setId(chatId)
-    setPage(emptyHistory)
+    const key = historyKey(chatId)
+    const saved = resources.store.getState().entries.get(key)?.value as ChatHistoryPage | undefined
+    setPage(saved ?? emptyHistory)
     setLoading(undefined)
   }
   async function loadHistoryPage(chatId: string, action: HistoryLoadAction, preserveScrollPosition?: () => void) {
@@ -71,28 +103,14 @@ export function useChatHistory(onError: (message: string) => void) {
       const rows = await fetchChatMessages(chatId, controller.signal, beforeTurnId)
       if (controller.signal.aborted) return
       if (rows.length) preserveScrollPosition?.()
-      setPage((current) => applyHistoryPage(current, rows, action))
+      const next = applyHistoryPage(page, rows, action)
+      resources.save(historyKey(chatId), { value: next, updatedAt: Date.now() })
+      setPage(next)
     } catch (error) {
       if (!controller.signal.aborted) onError(errorMessage(error))
     } finally {
       if (!controller.signal.aborted) setLoading(undefined)
     }
   }
-  function openHistory(chatId: string) {
-    selectChat(chatId)
-    return loadHistoryPage(chatId, 'open')
-  }
-  return {
-    id,
-    selectedChatIdRef,
-    selectChat,
-    openHistory,
-    ...page,
-    refreshHistory: (chatId: string) => loadHistoryPage(chatId, 'refresh'),
-    loadEarlierMessages: async (preserve: () => void) => {
-      if (page.turns[0]?.id) await loadHistoryPage(id, 'earlier', preserve)
-    },
-    loading: loading === 'open' || loading === 'refresh',
-    loadingEarlier: loading === 'earlier',
-  }
+  return { id, page, selectChat, loadHistoryPage, loading, resources, selectedChatIdRef }
 }

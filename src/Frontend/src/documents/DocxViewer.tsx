@@ -13,10 +13,14 @@ type DocxViewerProps = {
   title: string
   className?: string
   thumbnail?: boolean
+  fitWidth?: boolean
   onRender?: (body: HTMLElement) => void
 }
-export function DocxViewer({ file, title, className, onRender, thumbnail = false }: DocxViewerProps) {
+export function DocxViewer({ file, title, className, onRender, thumbnail = false, fitWidth }: DocxViewerProps) {
   const { frame, failed, rendered, setReady } = useDocxFrame({ file, onRender, thumbnail })
+  useLayoutEffect(() => {
+    if (rendered && frame.current && fitWidth !== undefined) return sizePreview(frame.current, fitWidth)
+  }, [rendered, frame, fitWidth, file])
 
   return (
     <>
@@ -38,6 +42,27 @@ export function DocxViewer({ file, title, className, onRender, thumbnail = false
   )
 }
 
+function sizePreview(frame: HTMLIFrameElement, fitWidth: boolean) {
+  const wrapper = frame.contentDocument?.querySelector<HTMLElement>('.docx-wrapper')
+  if (!wrapper) return
+  const sheets = Array.from(wrapper.querySelectorAll<HTMLElement>(':scope > section.docx'))
+  const width = Math.max(...sheets.map((sheet) => sheet.offsetWidth))
+  if (width <= 0) return
+
+  // Центрирование в контейнере уже листа делает его левый край недоступным при прокрутке.
+  wrapper.style.minWidth = 'max-content'
+  wrapper.style.padding = '0'
+  const resize = () => {
+    const available = frame.contentDocument?.documentElement.clientWidth
+    if (available) wrapper.style.zoom = String(fitWidth ? Math.min(1, available / width) : 1)
+  }
+  const observer = new ResizeObserver(resize)
+  observer.observe(frame)
+  observer.observe(wrapper.ownerDocument.documentElement)
+  resize()
+  return () => observer.disconnect()
+}
+
 function useDocxFrame({ file, onRender, thumbnail }: Omit<DocxViewerProps, 'title'>) {
   const frame = useRef<HTMLIFrameElement>(null)
   const afterRender = useRef(onRender)
@@ -54,6 +79,7 @@ function useDocxFrame({ file, onRender, thumbnail }: Omit<DocxViewerProps, 'titl
     const styleContainer = page.createElement('div')
     let observer: ResizeObserver | undefined
     let active = true
+    setRendered(false)
     setFailed(false)
     page.body.replaceChildren(styleContainer, body)
     void import('docx-preview')

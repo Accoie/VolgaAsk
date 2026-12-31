@@ -89,7 +89,7 @@ function useApplicationNavigation() {
 }
 
 function SavedApplicationPage({ id }: { id: string }) {
-  const { value, error, reload } = useResource<SavedApplicationDetails>(buildApplicationPath(id))
+  const { value, error, reload } = useResource<SavedApplicationDetails>(buildApplicationPath(id), 'applications')
   if (error)
     return (
       <p role="alert">
@@ -329,10 +329,10 @@ function useApplicationWorkflow(setPending: DocumentRecognitionProps['setPending
   function returnToApplicationList() {
     upload.resetUpload()
     deletion.setError('')
-    archive.refresh()
     openApplicationScreen('list')
   }
   function handleApplicationSaved() {
+    archive.refresh()
     setPending((rows) => rows.filter((row) => row.id !== selectedId))
     setFilter('all')
     setQuery('')

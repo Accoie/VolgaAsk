@@ -32,7 +32,7 @@ export function ChatGreeting({ name }: { name?: string }) {
 }
 
 export function ChatSuggestions({ onChooseSuggestion }: { onChooseSuggestion: (example: ChatSuggestion) => void }) {
-  const { value, loading } = useResource<SuggestionTopics>('chats/suggestions')
+  const { value, loading } = useResource<SuggestionTopics>('chats/suggestions', 'suggestions')
   if (loading) return <SuggestionsSkeleton />
   if (!value) return null
   return <SuggestionList items={buildSuggestions(value)} onChooseSuggestion={onChooseSuggestion} />

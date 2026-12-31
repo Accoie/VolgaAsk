@@ -27,7 +27,7 @@ async function makeDocument(text: string) {
   return zip.generateAsync({ type: 'nodebuffer' })
 }
 
-async function openEditor(page: Page) {
+async function openLibrary(page: Page) {
   await mockStaffWorkspace(page)
   await page.route('**/api/templates**', async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -53,8 +53,31 @@ async function openEditor(page: Page) {
   await page.getByRole('button', { name: 'История и меню' }).click()
   await page.getByRole('button', { name: 'Управление документами' }).click()
   await page.getByRole('button', { name: 'Шаблоны', exact: true }).click()
+}
+
+async function openEditor(page: Page) {
+  await openLibrary(page)
   await page.getByRole('button', { name: 'Редактировать', exact: true }).click()
 }
+
+test('на телефоне весь лист виден по ширине, при увеличении доступен левый край', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await openLibrary(page)
+  await page.getByRole('button', { name: 'Предпросмотр', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: documentTitle })
+  const sheet = dialog.frameLocator('iframe').locator('section.docx')
+  await expect(sheet).toBeVisible()
+  const fits = () => sheet.evaluate((node) => {
+    const root = node.ownerDocument.documentElement
+    return root.scrollWidth <= root.clientWidth + 1 && node.getBoundingClientRect().left >= -1
+  })
+  await expect.poll(fits).toBe(true)
+  await dialog.getByRole('button', { name: '100%' }).click()
+  await expect.poll(fits).toBe(false)
+  expect(await sheet.evaluate((node) => node.getBoundingClientRect().left)).toBeGreaterThanOrEqual(0)
+  await dialog.getByRole('button', { name: 'По ширине' }).click()
+  await expect.poll(fits).toBe(true)
+})
 
 test('сотрудник заменяет пропуск в DOCX полем и публикует только выбранную правку', async ({ page }) => {
   await openEditor(page)

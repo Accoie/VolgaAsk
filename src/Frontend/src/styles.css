@@ -297,6 +297,7 @@ input[type=checkbox]:disabled { cursor: default }
 .preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px }
 .preview-heading strong { min-width: 0; overflow-wrap: anywhere }
 .preview-heading .actions { flex: none; flex-wrap: nowrap }
+.preview-scale { min-width: 7em }
 .preview-download { display: grid; place-items: center; width: var(--action-height); height: var(--action-height); border-radius: 10px }
 .preview-download:hover { background: var(--blue-light) }
 .preview-dialog iframe { flex: 1; border: 0; width: 100% }
@@ -345,6 +346,7 @@ input, textarea, select { transition: border-color .16s ease, box-shadow .16s ea
   :root { --button-height: 44px }
 }
 @media (max-width: 480px) {
+  .preview-dialog { padding: 8px; width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0 }
   .preview-heading { flex-wrap: wrap; gap: var(--action-gap) }
   .preview-heading .actions { margin-left: auto }
   .intent-choices > button { flex: 1 1 100% }

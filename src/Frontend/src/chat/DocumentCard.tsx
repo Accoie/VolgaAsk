@@ -1,3 +1,4 @@
+import { useResources } from '../shared/ResourceProvider'
 import { useState } from 'react'
 import { usePolling } from '../shared/usePolling'
 import { fetchDocumentReview, requestDocumentReview, type DocumentReviewStatus } from './chatApi'
@@ -100,6 +101,7 @@ function isReviewPending(status: DocumentReviewStatus) {
 }
 
 function useDocumentReview(path: string, turn: Turn) {
+  const resources = useResources()
   const [result, setResult] = useState<DocumentReviewStatus>()
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
@@ -117,6 +119,7 @@ function useDocumentReview(path: string, turn: Turn) {
     setError('')
     try {
       const status = await requestDocumentReview(path)
+      resources.invalidate('history')
       poll.reload()
       if (status.state === 'NotRequested') throw new Error('Проверка этого файла недоступна.')
       setResult(status)

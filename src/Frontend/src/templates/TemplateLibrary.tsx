@@ -9,7 +9,9 @@ import {
   portalPath,
 } from './templateApi'
 import { useResource } from '../shared/useResource'
-import { useMemo, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react'
+import { usePolling } from '../shared/usePolling'
+import { useResources } from '../shared/ResourceProvider'
 
 import { useOperation } from '../shared/useOperation'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
@@ -23,7 +25,7 @@ type TemplateListItem = { kind: 'library'; item: TemplateSummary } | { kind: 'ca
 const titleCollator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true })
 
 function useTemplateList<T>(path: string, enabled = true) {
-  const { value, loading, error, reload } = useResource<T[]>(enabled ? path : null)
+  const { value, loading, error, reload } = useResource<T[]>(enabled ? path : null, 'templates')
   return { items: value ?? [], loading, error, retry: reload }
 }
 
@@ -46,9 +48,9 @@ function useTemplateLibrary({ onEditTemplate, storageKey }: TemplateLibraryProps
     if (next !== 'library') setPortalRequested(true)
   }
 
+  const resources = useResources()
   function refreshLists() {
-    library.retry()
-    if (portalRequested) portal.retry()
+    resources.invalidate('templates', 'suggestions')
   }
 
   const actions = useTemplateActions({
@@ -166,22 +168,13 @@ function TemplateStatus({ entry }: { entry: TemplateListItem }) {
 }
 
 function TemplateThumbnail({ template }: { template: TemplateSummary }) {
-  const [file, setFile] = useState<Blob>()
   const [expanded, setExpanded] = useState(false)
-  const [failed, setFailed] = useState(false)
   const { id, title, revision } = template
-
-  useEffect(() => {
-    const controller = new AbortController()
-    previewTemplate(id, { title, revision, edits: [], fields: [] }, controller.signal)
-      .then((blob) => {
-        if (!controller.signal.aborted) setFile(blob)
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true)
-      })
-    return () => controller.abort()
-  }, [id, title, revision])
+  const load = useCallback(
+    (_path: string, signal: AbortSignal) => previewTemplate(id, { title, revision, edits: [], fields: [] }, signal),
+    [id, title, revision]
+  )
+  const { value: file, error: failed } = usePolling({ group: 'templates', path: `preview/${id}/${revision}`, load })
 
   if (failed) return <p role="alert">Предпросмотр недоступен. Откройте редактор для проверки шаблона.</p>
   if (!file)

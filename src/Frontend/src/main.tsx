@@ -1,4 +1,5 @@
 import { WelcomeSkeleton } from './shared/Skeletons'
+import { ResourceProvider } from './shared/ResourceProvider'
 import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { login, fetchCurrentAccount } from './accounts/accountApi'
@@ -76,13 +77,14 @@ function App() {
   if (account)
     return (
       <Suspense fallback={<WelcomeSkeleton />}>
-        <Workspace
-          key={account.id}
-          account={account}
-          example={example}
-          onSignOut={handleSessionExpired}
-          themeToggle={themeToggle}
-        />
+        <ResourceProvider key={account.id}>
+          <Workspace
+            account={account}
+            example={example}
+            onSignOut={handleSessionExpired}
+            themeToggle={themeToggle}
+          />
+        </ResourceProvider>
       </Suspense>
     )
   if (loginOpen)
@@ -144,7 +146,10 @@ function useThemeToggle() {
       className="theme-toggle"
       aria-label={themeLabel}
       title={themeLabel}
-      onClick={() => setDark((value) => !value)}
+      onClick={(event) => {
+        event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover?.()
+        setDark((value) => !value)
+      }}
     >
       <WorkspaceIcon name={dark ? 'sun' : 'moon'} />
       {themeLabel}

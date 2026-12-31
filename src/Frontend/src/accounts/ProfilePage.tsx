@@ -28,7 +28,7 @@ type AccountProfile = {
 }
 
 export default function ProfilePage({ account, onBack }: { account: Account; onBack: () => void }) {
-  const { value: profile, error } = useResource<AccountProfile>(profilePath)
+  const { value: profile, error } = useResource<AccountProfile>(profilePath, 'profile')
 
   return (
     <main className="management people-page personal-profile">
