@@ -6,6 +6,7 @@ from document_review import DocumentReviewService
 from document_review.docx_input.text_extraction import extract_text
 from document_review.environment import load_review_environment
 from docx import Document
+from template_contracts.docx_parts import COMPONENT_LABEL
 
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_DOCUMENT_REVIEW_LIVE") != "1",
@@ -56,9 +57,12 @@ async def test_live_review_returns_gigachat_report(synthetic_application):
     service = DocumentReviewService()
 
     # Act
+    document = Document(synthetic_application)
+    document.add_paragraph().add_run("я нищий")._r[0].set(COMPONENT_LABEL, "Причина обращения")
+    document.save(synthetic_application)
     report = await service.review(synthetic_application, allow_external=True)
 
     # Assert
-    assert report.strip()
+    assert "Причина обращения" in report
     assert "Озерцов" not in report
     assert "123456789012" not in report

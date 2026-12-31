@@ -39,13 +39,13 @@ export function DocumentCard({ chatId, turn, busy, canRevise, onRevise }: Docume
             {review.available && (
               <button type="button" className="document-check" onClick={() => void review.submitReviewRequest()}>
                 <WorkspaceIcon name="auto" />
-                {review.failed ? 'Повторить проверку в GigaChat' : 'Проверить в GigaChat'}
+                {review.failed ? 'Повторить проверку' : 'Проверить формулировки'}
               </button>
             )}
           </div>
           {review.available && (
             <small className="document-privacy">
-              <WorkspaceIcon name="shield" />В GigaChat будет отправлена обезличенная копия документа
+              <WorkspaceIcon name="shield" />Волгатех проверит ответы в контексте бланка. GigaChat получит только названия полей и типы ошибок.
             </small>
           )}
         </div>

@@ -1,7 +1,9 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
+
+from .docx_input.text_extraction import ReviewText
 
 REPLACEMENT_ITEM_SCHEMA = {
     "type": "object",
@@ -56,3 +58,51 @@ class ReviewError(Exception):
 
 class AnonymizationError(ValueError):
     """Безопасное сообщение об ошибке обезличивания."""
+
+
+class FieldIssue(BaseModel):
+    label: str
+    kind: Literal["style", "grammar", "format"]
+    replacement: str
+
+    def format_correction(self) -> str:
+        heading = f"**«{self.label}»**"
+        if not self.replacement:
+            return heading
+        return f"{heading}\n\nВариант для вставки: «{self.replacement}»"
+
+    @classmethod
+    def parse_findings(cls, response: dict, selected: list[int], document: ReviewText) -> list["FieldIssue"]:
+        """Принимает только одно замечание на каждое переданное модели поле."""
+        issues = response.get("issues")
+        if not isinstance(issues, list):
+            raise ReviewError("Не удалось проверить формулировки полей.")
+        remaining = set(selected)
+        findings = []
+        for issue in issues:
+            index = issue.get("id") if isinstance(issue, dict) else None
+            if type(index) is not int or index not in remaining:
+                raise ReviewError("Некорректный номер поля в результате проверки.")
+            remaining.remove(index)
+            label, original = document.fields[index]
+            replacement = cls._extract_replacement(issue.get("corrected_line"), document.boundaries(index))
+            if replacement and normalize_wording(replacement) == normalize_wording(original):
+                continue
+            try:
+                findings.append(cls(label=label, kind=issue.get("kind"), replacement=replacement))
+            except ValidationError as error:
+                raise ReviewError("Не удалось прочитать исправление поля.") from error
+        return findings
+
+    @staticmethod
+    def _extract_replacement(line: object, boundaries: tuple[str, str]) -> str:
+        """Отбрасывает предложение, если модель изменила печатную часть бланка."""
+        before, after = boundaries
+        if not isinstance(line, str) or not line.startswith(before) or not line.endswith(after):
+            return ""
+        return line[len(before):len(line) - len(after)].strip()
+
+
+def normalize_wording(text: str) -> str:
+    """Не считает замену ё на е и пробелы самостоятельным замечанием."""
+    return " ".join(text.split()).replace("ё", "е").replace("Ё", "Е")
