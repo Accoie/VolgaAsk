@@ -10,4 +10,5 @@ public sealed record IntentRequest(
     DialogState? DocumentState,
     string DocumentMessage,
     bool Paused,
-    string RoutingQuestion);
+    string RoutingQuestion,
+    Role Role);

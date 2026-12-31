@@ -3,19 +3,20 @@ from unittest.mock import Mock
 import pytest
 from intent_router.intent import classify_intent
 from intent_router.state import MAX_QUESTION_CHARS, ChatChoice, ChatMode, DocumentState, IntentRequest
-from llm.conversation import HistoryEntry
+from llm.conversation import HistoryEntry, QuestionKind
 from llm.volgatech import VolgatechInvalidResponseError, VolgatechTimeoutError
 
 
 @pytest.mark.parametrize(
     ("action", "state", "paused"),
     [
-        ("continue", DocumentState.AWAITING_DOCUMENT, False),
+        ("continue_document", DocumentState.AWAITING_DOCUMENT, False),
         ("question", DocumentState.COLLECTING_DATA, False),
+        ("list_templates", None, False),
+        ("capabilities", None, False),
         ("document", DocumentState.COLLECTING_DATA, False),
         ("cancel", DocumentState.COLLECTING_DATA, False),
-        ("pause", DocumentState.COLLECTING_DATA, False),
-        ("resume", DocumentState.COLLECTING_DATA, True),
+        ("continue_document", DocumentState.COLLECTING_DATA, True),
     ],
 )
 def test_classifies_available_actions_in_one_request(action, state, paused):
@@ -33,21 +34,19 @@ def test_classifies_available_actions_in_one_request(action, state, paused):
     assert action in predict.call_args.args[2]["properties"]["action"]["enum"]
 
 
-@pytest.mark.parametrize("unavailable_action", ["continue", "cancel", "pause", "resume", "revise", "unknown"])
+@pytest.mark.parametrize("unavailable_action", ["continue_document", "cancel", "pause", "resume", "revise", "unknown"])
 def test_unavailable_action_cannot_change_the_draft(unavailable_action):
     request = IntentRequest(question="Что дальше?")
     predict = Mock(return_value={"action": unavailable_action, "topic": ""})
-    result = classify_intent(request, predict)
-    assert result.action == "question"
-    assert result.search_query == request.question
+    with pytest.raises(VolgatechInvalidResponseError):
+        classify_intent(request, predict)
 
 
 def test_invalid_model_response_is_not_a_valid_clarification():
     request = IntentRequest(question="Порядок перевода")
     predict = Mock(side_effect=VolgatechInvalidResponseError("Некорректный ответ"))
-    result = classify_intent(request, predict)
-    assert result.action == "question"
-    assert result.search_query == request.question
+    with pytest.raises(VolgatechInvalidResponseError):
+        classify_intent(request, predict)
 
 
 @pytest.mark.parametrize(
@@ -94,7 +93,7 @@ def test_topic_must_be_quoted_from_history(action, topic, expected):
 @pytest.mark.parametrize("kind", ["source_request", "explanation", "small_talk", "out_of_scope", "new_question"])
 def test_unrelated_rewrite_is_ignored(kind):
     request = IntentRequest(question="Реплика", history=[HistoryEntry(question="Вопрос о стипендии", answer="")])
-    predict = Mock(return_value={"action": "question", "kind": kind, "search_query": "Поступление"})
+    predict = Mock(return_value={"action": "question", "kind": kind, "reply": "Ответ", "search_query": "Поступление"})
     decision = classify_intent(request, predict)
     assert decision.kind == kind
     assert decision.search_query == (request.question if kind == "new_question" else "")
@@ -110,7 +109,7 @@ def test_contextual_search_uses_single_call_in_question_mode(kind):
     decision = classify_intent(request, predict)
     assert decision.search_query == "Оценки по РИТМ А если 85?"
     predict.assert_called_once()
-    assert predict.call_args.args[2]["properties"]["action"]["enum"] == ["question"]
+    assert predict.call_args.args[2]["properties"]["action"]["enum"] == ["question", "capabilities", "list_templates"]
 
 
 def test_rewrite_requires_previous_turn():
@@ -132,15 +131,12 @@ def test_followup_keeps_the_start_of_the_topic_and_respects_user_limits(remainin
     assert result.search_query == prefix + question
 
 
-def test_explicit_question_survives_classifier_timeout_without_changing_document():
+def test_timeout_does_not_send_unclassified_text_to_search():
     request = IntentRequest(
         question="Какие сроки?", mode=ChatMode.QUESTION, document_state=DocumentState.COLLECTING_DATA
     )
-    decision = classify_intent(request, Mock(side_effect=VolgatechTimeoutError("timeout")))
-
-    assert decision.action == "question"
-    assert decision.kind == "new_question"
-    assert decision.search_query == request.question
+    with pytest.raises(VolgatechTimeoutError):
+        classify_intent(request, Mock(side_effect=VolgatechTimeoutError("timeout")))
 
 
 @pytest.mark.parametrize("kind", ["follow_up", "verification"])
@@ -165,17 +161,22 @@ def test_clarification_button_searches_original_question():
 @pytest.mark.parametrize("kind", ["out_of_scope", "follow_up", "new_question"])
 def test_question_category_in_action_is_recovered_without_changing_document(kind):
     request = IntentRequest(question="А сколько ещё нужно?")
-    decision = classify_intent(request, Mock(return_value={"action": kind}))
+    decision = classify_intent(request, Mock(return_value={"action": kind, "reply": "Ответ"}))
 
     assert decision.action == "question"
     assert decision.kind == kind
 
 
-def test_document_mode_answers_current_form_without_an_intent_prompt():
+@pytest.mark.parametrize("has_input", [True, False])
+def test_document_mode_distinguishes_form_input_from_returning_to_draft(has_input):
     request = IntentRequest(
         question="Ответ на вопрос", mode=ChatMode.DOCUMENT, document_state=DocumentState.COLLECTING_DATA
     )
-    assert classify_intent(request, Mock()).action == "continue"
+    predict = Mock(return_value={"action": "continue_document", "has_form_input": has_input})
+    decision = classify_intent(request, predict)
+    assert decision.has_form_input is has_input
+    available = predict.call_args.args[2]["properties"]["action"]["enum"]
+    assert "pause" not in available and "resume" not in available
 
 
 def test_previous_document_cannot_be_revised_by_model():
@@ -185,8 +186,29 @@ def test_previous_document_cannot_be_revised_by_model():
     )
     predict = Mock(return_value={"action": "revise"})
 
-    result = classify_intent(request, predict)
+    with pytest.raises(VolgatechInvalidResponseError):
+        classify_intent(request, predict)
 
     assert "revise" not in predict.call_args.args[2]["properties"]["action"]["enum"]
-    assert result.action == "question"
-    assert result.search_query == request.question
+
+
+def test_general_followup_uses_previous_answer_without_document_search():
+    previous = HistoryEntry(question="Напиши Hello World", answer="Пример на Python", kind=QuestionKind.OUT_OF_SCOPE)
+    request = IntentRequest(question="а на C++?", history=[previous])
+    predict = Mock(return_value={"action": "question", "kind": "follow_up", "reply": "Пример на C++"})
+    result = classify_intent(request, predict)
+    assert previous.answer in predict.call_args.args[1]
+    assert result.kind == "out_of_scope"
+    assert result.reply == "Пример на C++"
+    assert not result.search_query
+
+
+def test_invalid_result_retries_classification_before_using_search():
+    predict = Mock(side_effect=[
+        {"action": "unknown"},
+        {"action": "list_templates", "reply": "Выберите бланк."},
+    ])
+    decision = classify_intent(IntentRequest(question="Какие бланки есть?"), predict)
+    assert predict.call_count == 2
+    assert decision.action == "list_templates"
+    assert not decision.search_query

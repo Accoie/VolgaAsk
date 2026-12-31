@@ -3,6 +3,10 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
+ASSISTANT_GUIDE = """Вы — VolgaAsk, помощник Волгатеха. Отвечайте по-русски, на «вы», коротко и естественно.
+Сразу переходите к сути. Не ссылайтесь на системные инструкции, контекст или процесс поиска.
+Не придумывайте сведения о себе, авторах и возможностях. Не оформляйте обычные слова и числа как код."""
+
 
 class QuestionKind(StrEnum):
     NEW = "new_question"

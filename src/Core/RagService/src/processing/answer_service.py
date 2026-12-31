@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from .citations import extract_citations, reference
 from .generator import AnswerGenerator
-from .instructions import NO_DOCUMENT_FRAGMENTS, conversation_instruction
+from .instructions import NO_DOCUMENT_FRAGMENTS, document_instruction
 from .retriever import DocumentFragment, DocumentFragmentRetriever
 
 
@@ -27,6 +27,8 @@ class Question(BaseModel):
     @model_validator(mode="after")
     def build_default_search_query(self):
         """Прямые клиенты /chat могут передать только вопрос."""
+        if self.kind in (QuestionKind.SMALL_TALK, QuestionKind.OUT_OF_SCOPE):
+            raise ValueError("Для реплик без обращения к документам используется IntentRouter.")
         if not self.search_query:
             self.search_query = self.question
         return self
@@ -48,7 +50,7 @@ class AnswerService:
             yield {"type": "done", "sources": []}
             return
 
-        instruction = conversation_instruction(request.kind, request.history)
+        instruction = document_instruction(request.kind, request.history)
         document_fragments = []
         if not instruction:
             document_fragments = await self.find_document_fragments(request)

@@ -21,6 +21,14 @@ public sealed class ChatsController(ILogger<ChatResponseStream> logger) : Contro
     private const string StaleChoice = "Этот вариант больше недоступен. Обновите чат и проверьте последний вопрос.";
     private const string RevisionRequired = "Укажите документ, который хотите исправить.";
 
+    [HttpGet("templates")]
+    public Task<List<ChatOption>> ListTemplatesAsync(
+        [FromServices] ListChatTemplatesUseCase catalog,
+        CancellationToken cancellationToken)
+    {
+        return catalog.ExecuteAsync(cancellationToken);
+    }
+
     [HttpGet("suggestions")]
     public Task<SuggestionTopics> GetChatSuggestionsAsync(
         [FromServices] GetChatSuggestionsUseCase suggestions,
@@ -75,7 +83,8 @@ public sealed class ChatsController(ILogger<ChatResponseStream> logger) : Contro
             request.ReviseFile,
             request.Choice,
             request.SelectedTemplateId,
-            request.ExpectedTurnId);
+            request.ExpectedTurnId,
+            User.GetAccountRole());
         ChatResponseStream responseStream = new(Response, id, logger);
         ChatOperationResult outcome = await sendMessage.ExecuteAsync(key, command, responseStream, cancellationToken);
         return CreateChatResponse(outcome, new EmptyResult());

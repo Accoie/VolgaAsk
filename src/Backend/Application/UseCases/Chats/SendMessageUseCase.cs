@@ -88,6 +88,11 @@ public sealed class SendMessageUseCase(
 
     private static bool IsActionAllowed(SendMessageCommand command, ChatDraft draft)
     {
+        if (command.Mode == ChatMode.Document && command.SelectedTemplateId != null)
+        {
+            return command.Choice is null && command.ReviseFile is null;
+        }
+
         if (command.SelectedTemplateId != null && command.Mode != ChatMode.Select)
         {
             return false;

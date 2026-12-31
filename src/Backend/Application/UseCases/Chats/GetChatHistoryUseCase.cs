@@ -48,6 +48,7 @@ public sealed class GetChatHistoryUseCase(IChatHistoryRepository chatHistoryRepo
             draft?.RoutingQuestion.Length > 0,
             draft?.Options ?? [],
             AnswerSourceGrouper.GroupByDocument(turn.Sources),
-            activeFileId);
+            activeFileId,
+            turn.ShowTemplateCatalog);
     }
 }

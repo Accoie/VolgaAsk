@@ -1,3 +1,5 @@
+using VolgaAsk.Domain.Enums;
+
 namespace VolgaAsk.Application.Contracts.Chat;
 
 public record SendMessageCommand(
@@ -6,7 +8,8 @@ public record SendMessageCommand(
     Guid? ReviseFile = null,
     ChatChoice? Choice = null,
     string? SelectedTemplateId = null,
-    long? ExpectedTurnId = null)
+    long? ExpectedTurnId = null,
+    Role Role = Role.Student)
 {
     public const int MaxQuestionLengthCharacters = 4000;
 }

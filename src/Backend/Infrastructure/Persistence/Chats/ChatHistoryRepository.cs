@@ -4,6 +4,7 @@ using VolgaAsk.Application.Contracts;
 using VolgaAsk.Application.Contracts.Chat;
 using VolgaAsk.Application.Ports.Chats;
 using VolgaAsk.Domain.Entities;
+using VolgaAsk.Domain.Enums;
 using VolgaAsk.Domain.ValueObjects.Chats;
 
 namespace VolgaAsk.Infrastructure.Persistence.Chats;
@@ -44,6 +45,7 @@ public sealed class ChatHistoryRepository(ApplicationDbContext db) : IChatHistor
                     turn.Report,
                     turn.ReviewState,
                     turn.AwaitingConfirmation,
-                    turn.Sources)).ToList())).SingleOrDefaultAsync(cancellationToken);
+                    turn.Sources,
+                    turn.Kind == QuestionKind.TemplateCatalog)).ToList())).SingleOrDefaultAsync(cancellationToken);
     }
 }

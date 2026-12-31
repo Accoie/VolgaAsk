@@ -41,6 +41,7 @@ async def test_information_request_returns_only_intent_and_context():
     assert response.status_code == 200
     assert response.json() == {
         "action": "question",
+        "has_form_input": False,
         "topic": "",
         "kind": "new_question",
         "search_query": "Как оформить материальную помощь?",
@@ -72,9 +73,8 @@ async def test_missing_reply_cannot_cancel_document():
 
     response = await request_intent(predict, {"question": "Отмена", "document_state": "COLLECTING_DATA"})
 
-    assert response.status_code == 200
-    assert response.json()["action"] == "question"
-    assert response.json()["search_query"] == "Отмена"
+    assert response.status_code == 502
+    assert predict.call_count == 2
 
 
 async def test_provider_failure_has_service_status():

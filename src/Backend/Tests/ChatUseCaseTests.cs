@@ -3,6 +3,7 @@ using Moq;
 using VolgaAsk.Application.Contracts.Chat;
 using VolgaAsk.Application.Ports.Chats;
 using VolgaAsk.Application.Ports.Documents;
+using VolgaAsk.Application.Ports.Templates;
 using VolgaAsk.Application.Services.Chats;
 using VolgaAsk.Application.Services.Documents;
 using VolgaAsk.Application.UseCases.Chats;
@@ -84,7 +85,7 @@ public sealed class ChatUseCaseTests
         generator.Setup(service => service.GenerateStepAsync(It.Is<DocumentGenerationRequest>(request => request.PrepareOnly), default))
             .ReturnsAsync(new DocumentGenerationStep("", selected, DialogState.AwaitingDocument, null, ["name"]));
         DocumentFormFiller formFiller = new(generator.Object, new Mock<IDocumentProfileRepository>(MockBehavior.Strict).Object);
-        StartDocumentUseCase startDocument = new(generator.Object, formFiller);
+        StartDocumentUseCase startDocument = new(generator.Object, formFiller, Mock.Of<IPublishedTemplateReader>());
 
         ChatRoute result = await startDocument.ExecuteAsync(context, context.Command.Question, default);
 
@@ -148,13 +149,109 @@ public sealed class ChatUseCaseTests
         DocumentFormFiller filler = new(generator.Object, Mock.Of<IDocumentProfileRepository>());
         RouteMessageUseCase route = new(
             classifier.Object,
-            new StartDocumentUseCase(generator.Object, filler),
+            new StartDocumentUseCase(generator.Object, filler, Mock.Of<IPublishedTemplateReader>()),
             new ContinueDocumentUseCase(filler),
             new ReviseDocumentUseCase(chats.Object, filler));
 
         await route.ExecuteAsync(context, default);
 
         generator.Verify(service => service.GenerateStepAsync(expected, default), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(IntentAction.ListTemplates, QuestionKind.NewQuestion, QuestionKind.TemplateCatalog)]
+    [InlineData(IntentAction.Capabilities, QuestionKind.NewQuestion, null)]
+    [InlineData(IntentAction.Question, QuestionKind.SmallTalk, QuestionKind.SmallTalk)]
+    [InlineData(IntentAction.Question, QuestionKind.OutOfScope, QuestionKind.OutOfScope)]
+    public async Task RouteMessage_DirectReply_PreservesDraftAndSkipsSearch(
+        IntentAction action, QuestionKind kind, QuestionKind? expectedKind)
+    {
+        ChatDraft draft = CreateDraft();
+        ChatKey key = new(_chat.OwnerId, _chat.Id);
+        MessageRoutingContext context = new(key, new SendMessageCommand("Вопрос"), draft, []);
+        Mock<IChatIntentClassifier> classifier = new();
+        classifier.Setup(service => service.ClassifyAsync(It.IsAny<IntentRequest>(), default))
+            .ReturnsAsync(new IntentDecision(action, "", kind, Reply: "Ответ"));
+        IDocumentGenerator generator = new Mock<IDocumentGenerator>(MockBehavior.Strict).Object;
+        DocumentFormFiller filler = new(generator, Mock.Of<IDocumentProfileRepository>());
+        RouteMessageUseCase route = new(
+            classifier.Object,
+            new StartDocumentUseCase(generator, filler, Mock.Of<IPublishedTemplateReader>()),
+            new ContinueDocumentUseCase(filler),
+            new ReviseDocumentUseCase(Mock.Of<IChatRepository>(), filler));
+
+        ChatRoute result = await route.ExecuteAsync(context, default);
+
+        Assert.Same(draft.Document, result.Draft.Document);
+        Assert.True(result.Draft.Paused);
+        Assert.Null(result.Question);
+        Assert.Equal(expectedKind, result.DirectReplyKind);
+        Assert.Equal("Ответ", result.Answer);
+    }
+
+    [Fact]
+    public async Task StartDocument_UnpublishedTemplate_RejectsStaleSelection()
+    {
+        Mock<IPublishedTemplateReader> catalog = new();
+        catalog.Setup(reader => reader.ListPublishedAsync(default)).ReturnsAsync([]);
+        IDocumentGenerator generator = new Mock<IDocumentGenerator>(MockBehavior.Strict).Object;
+        DocumentFormFiller filler = new(generator, Mock.Of<IDocumentProfileRepository>());
+        StartDocumentUseCase start = new(generator, filler, catalog.Object);
+        SendMessageCommand command = new("Справка", ChatMode.Document, SelectedTemplateId: "old");
+        MessageRoutingContext context = new(new ChatKey(_chat.OwnerId, _chat.Id), command, CreateDraft(), []);
+
+        await Assert.ThrowsAsync<ChatServiceException>(() => start.ExecuteAsync(context, command.Question, default));
+    }
+
+    [Fact]
+    public async Task RouteMessage_CatalogSelection_UsesPublishedRevisionWithoutClassification()
+    {
+        TemplateCandidate template = new("study__v2", "Справка", "", []);
+        Mock<IPublishedTemplateReader> catalog = new();
+        catalog.Setup(reader => reader.ListPublishedAsync(default)).ReturnsAsync([template]);
+        SendMessageCommand command = new(template.Title, ChatMode.Document, SelectedTemplateId: template.Id);
+        MessageRoutingContext context = new(new ChatKey(_chat.OwnerId, _chat.Id), command, new ChatDraft(), []);
+        Mock<IDocumentGenerator> generator = new(MockBehavior.Strict);
+        DocumentSession session = new() { TemplateId = template.Id, State = DialogState.CollectingData };
+        generator.Setup(service => service.GenerateStepAsync(
+            It.Is<DocumentGenerationRequest>(request => request.Mode == DocumentMode.Select &&
+                request.SelectedTemplateId == template.Id && request.Session!.Candidates.Single().Id == template.Id),
+            default))
+            .ReturnsAsync(new DocumentGenerationStep("Вопрос", session, session.State, null));
+        DocumentFormFiller filler = new(generator.Object, Mock.Of<IDocumentProfileRepository>());
+        RouteMessageUseCase route = new(
+            new Mock<IChatIntentClassifier>(MockBehavior.Strict).Object,
+            new StartDocumentUseCase(generator.Object, filler, catalog.Object),
+            new ContinueDocumentUseCase(filler),
+            new ReviseDocumentUseCase(Mock.Of<IChatRepository>(), filler));
+
+        ChatRoute result = await route.ExecuteAsync(context, default);
+
+        Assert.Equal(template.Id, result.Draft.TemplateId);
+    }
+
+    [Fact]
+    public async Task ContinueDocument_WithoutFieldInput_RepeatsDraftQuestionWithoutCallingGenerator()
+    {
+        ChatDraft draft = CreateDraft() with { Paused = true };
+        ChatKey key = new(_chat.OwnerId, _chat.Id);
+        MessageRoutingContext context = new(key, new SendMessageCommand("Продолжим"), draft, []);
+        Mock<IChatIntentClassifier> classifier = new();
+        classifier.Setup(service => service.ClassifyAsync(It.IsAny<IntentRequest>(), default))
+            .ReturnsAsync(new IntentDecision(IntentAction.ContinueDocument, ""));
+        IDocumentGenerator generator = new Mock<IDocumentGenerator>(MockBehavior.Strict).Object;
+        DocumentFormFiller filler = new(generator, Mock.Of<IDocumentProfileRepository>());
+        RouteMessageUseCase route = new(
+            classifier.Object,
+            new StartDocumentUseCase(generator, filler, Mock.Of<IPublishedTemplateReader>()),
+            new ContinueDocumentUseCase(filler),
+            new ReviseDocumentUseCase(Mock.Of<IChatRepository>(), filler));
+
+        ChatRoute result = await route.ExecuteAsync(context, default);
+
+        Assert.Same(draft.Document, result.Draft.Document);
+        Assert.False(result.Draft.Paused);
+        Assert.Equal(draft.Message, result.Answer);
     }
 
     private static ChatDraft CreateDraft()
@@ -186,7 +283,7 @@ public sealed class ChatUseCaseTests
         DocumentFormFiller formFiller = new(generator, Mock.Of<IDocumentProfileRepository>());
         RouteMessageUseCase routeMessage = new(
             Mock.Of<IChatIntentClassifier>(),
-            new StartDocumentUseCase(generator, formFiller),
+            new StartDocumentUseCase(generator, formFiller, Mock.Of<IPublishedTemplateReader>()),
             new ContinueDocumentUseCase(formFiller),
             new ReviseDocumentUseCase(Mock.Of<IChatRepository>(), formFiller));
         StreamAnswerUseCase streamAnswer = new(Mock.Of<IQuestionAnswerProvider>(), Mock.Of<IChatAttachmentRepository>());

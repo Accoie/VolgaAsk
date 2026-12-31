@@ -84,6 +84,7 @@ internal static class UseCaseBindings
         services.AddScoped<GenerateReplyUseCase>();
         services.AddScoped<SendMessageUseCase>();
         services.AddScoped<GetChatSuggestionsUseCase>();
+        services.AddScoped<ListChatTemplatesUseCase>();
         services.AddScoped<ListChatsUseCase>();
         services.AddScoped<CreateChatUseCase>();
         services.AddScoped<GetChatHistoryUseCase>();

@@ -4,7 +4,7 @@ from datetime import date
 from pathlib import Path
 from typing import Protocol
 
-from llm.conversation import HistoryEntry
+from llm.conversation import ASSISTANT_GUIDE, HistoryEntry
 
 from .instructions import DIALOGUE_RULES, PLAIN_LANGUAGE
 
@@ -41,7 +41,7 @@ class AnswerGenerator:
         """Передаёт правила модели отдельно от контекста и вопроса."""
         context = "\n\n---\n\n".join(f"[[{source_number}]] {text}" for source_number, text in enumerate(contexts, 1))
         rules = f"{DIALOGUE_RULES}\n{instruction}" if instruction else self.system_prompt_template
-        system = f"{rules}\n{PLAIN_LANGUAGE}\nСегодня {date.today().isoformat()}."
+        system = f"{ASSISTANT_GUIDE}\n{rules}\n{PLAIN_LANGUAGE}\nСегодня {date.today().isoformat()}."
         messages = [{"role": "system", "content": system}]
         messages.extend(_history_messages(history or []))
 

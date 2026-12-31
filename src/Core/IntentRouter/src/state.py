@@ -25,7 +25,14 @@ class ChatChoice(StrEnum):
     QUESTION = "question"
 
 
+class AccountRole(StrEnum):
+    STUDENT = "student"
+    EMPLOYEE = "employee"
+    ADMIN = "admin"
+
+
 class IntentRequest(BaseModel):
+    role: AccountRole = AccountRole.STUDENT
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
     mode: ChatMode = ChatMode.AUTO
     choice: ChatChoice | None = None

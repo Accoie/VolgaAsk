@@ -21,15 +21,27 @@ public sealed class RouteMessageUseCase(
             return await reviseDocument.ExecuteAsync(context, fileId, cancellationToken);
         }
 
+        if (context.Command is { Mode: ChatMode.Document, SelectedTemplateId: not null })
+        {
+            return await startDocument.ExecuteAsync(context, context.Command.Question, cancellationToken);
+        }
+
         IntentDecision decision = await ClassifyAsync(context, cancellationToken);
         switch (decision.Action)
         {
+            case IntentAction.Question when decision.Kind is QuestionKind.SmallTalk or QuestionKind.OutOfScope:
+                return new ChatRoute(SetAside(context.Draft), decision.Reply, DirectReplyKind: decision.Kind);
             case IntentAction.Question:
                 return PlanQuestion(context, decision);
             case IntentAction.Document:
                 string question = context.BuildQuestionWithTopic(decision.Topic);
                 return await startDocument.ExecuteAsync(context, question, cancellationToken);
-            case IntentAction.Continue when context.Draft.Document != null:
+            case IntentAction.ContinueDocument when context.Draft.Document != null:
+                if (!decision.HasFormInput)
+                {
+                    return DocumentRouteFactory.ResumeDocument(context.Draft, "");
+                }
+
                 return await continueDocument.ExecuteAsync(context, cancellationToken);
             default:
                 return ApplyDecision(context, decision);
@@ -41,7 +53,7 @@ public sealed class RouteMessageUseCase(
         SendMessageCommand command = context.Command;
         if (command.Mode is ChatMode.Select or ChatMode.Confirm)
         {
-            return Task.FromResult(new IntentDecision(IntentAction.Continue, ""));
+            return Task.FromResult(new IntentDecision(IntentAction.ContinueDocument, "", HasFormInput: true));
         }
 
         ChatDraft draft = context.Draft;
@@ -56,7 +68,8 @@ public sealed class RouteMessageUseCase(
             draft.State,
             prompt,
             draft.Paused,
-            draft.RoutingQuestion);
+            draft.RoutingQuestion,
+            command.Role);
         return intentClassifier.ClassifyAsync(request, cancellationToken);
     }
 
@@ -65,8 +78,12 @@ public sealed class RouteMessageUseCase(
         ChatDraft draft = context.Draft;
         string question = draft.RoutingQuestion.Length > 0 ? decision.SearchQuery : context.Command.Question;
         QuestionAnswerPlan plan = new(question, decision.Kind, decision.SearchQuery);
-        ChatDraft next = draft with { RoutingQuestion = "", Paused = draft.Document != null };
-        return new ChatRoute(next, Question: plan);
+        return new ChatRoute(SetAside(draft), Question: plan);
+    }
+
+    private static ChatDraft SetAside(ChatDraft draft)
+    {
+        return draft with { RoutingQuestion = "", Paused = draft.Document != null };
     }
 
     private static ChatRoute ApplyDecision(MessageRoutingContext context, IntentDecision decision)
@@ -79,13 +96,12 @@ public sealed class RouteMessageUseCase(
         ChatDraft draft = context.Draft;
         switch (decision.Action)
         {
+            case IntentAction.ListTemplates:
+                return new ChatRoute(SetAside(draft), decision.Reply, DirectReplyKind: QuestionKind.TemplateCatalog);
+            case IntentAction.Capabilities:
+                return new ChatRoute(SetAside(draft), decision.Reply);
             case IntentAction.Cancel:
                 return new ChatRoute(new ChatDraft(), decision.Reply);
-            case IntentAction.Pause when draft.Document != null:
-                ChatDraft paused = draft with { Paused = true, RoutingQuestion = "" };
-                return new ChatRoute(paused, decision.Reply);
-            case IntentAction.Resume when draft.Document != null:
-                return DocumentRouteFactory.ResumeDocument(draft, decision.Reply);
             case IntentAction.Clarify:
                 string topic = draft.RoutingQuestion.Length > 0 ? draft.RoutingQuestion : context.Command.Question;
                 ChatDraft pending = draft with { RoutingQuestion = topic };

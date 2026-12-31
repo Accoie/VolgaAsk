@@ -12,4 +12,5 @@ public sealed record ChatHistoryTurn(
     string? ReviewReport,
     ReviewState ReviewState,
     bool IsAwaitingConfirmation,
-    AnswerSource[]? Sources);
+    AnswerSource[]? Sources,
+    bool ShowTemplateCatalog = false);

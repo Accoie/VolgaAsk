@@ -52,7 +52,7 @@ public record ChatDraft(
 
     public bool IsEmpty => Document is null && RoutingQuestion.Length == 0;
 
-    private static ChatOption ToTemplateOption(TemplateCandidate candidate)
+    public static ChatOption ToTemplateOption(TemplateCandidate candidate)
     {
         return new ChatOption(candidate.Title, candidate.Id, candidate.Description);
     }

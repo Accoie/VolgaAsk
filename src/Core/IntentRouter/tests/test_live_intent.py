@@ -20,6 +20,10 @@ def live_predictor():
         ("А в каком порядке оформляют отпуск?", "question"),
         ("Оформите мне, пожалуйста, отпуск", "document"),
         ("Академический отпуск", "clarify"),
+        ("Какие документы ты можешь создать, перечисли все", "list_templates"),
+        ("Какие документы нужны для поступления?", "question"),
+        ("Как оформить справку?", "question"),
+        ("Кто ты и что умеешь?", "capabilities"),
     ],
 )
 def test_information_or_document(question, expected, live_predictor):
@@ -76,3 +80,14 @@ def test_unrelated_question_skips_university_search(live_predictor):
     result = classify_intent(IntentRequest(question="Сколько у осла ног?"), live_predictor)
     assert result.action == "question"
     assert result.kind == "out_of_scope"
+
+
+@pytest.mark.parametrize(("question", "has_input"), [("Вернёмся к оформлению", False), ("ПС-43", True)])
+def test_return_to_draft_or_supply_value(question, has_input, live_predictor):
+    request = IntentRequest(
+        question=question, paused=True, document_state=DocumentState.COLLECTING_DATA,
+        document_message="Укажите учебную группу.",
+    )
+    decision = classify_intent(request, live_predictor)
+    assert decision.action == "continue_document"
+    assert decision.has_form_input is has_input

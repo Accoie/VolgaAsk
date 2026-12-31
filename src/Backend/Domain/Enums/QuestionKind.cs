@@ -22,4 +22,7 @@ public enum QuestionKind
 
     /// <summary>Запрос вне тематики университета.</summary>
     OutOfScope = 6,
+
+    /// <summary>Открытие каталога бланков в чате.</summary>
+    TemplateCatalog = 7,
 }

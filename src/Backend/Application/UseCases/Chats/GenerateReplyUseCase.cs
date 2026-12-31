@@ -2,6 +2,7 @@ using VolgaAsk.Application.Contracts.Chat;
 using VolgaAsk.Application.Ports.Chats;
 using VolgaAsk.Application.Services.Chats;
 using VolgaAsk.Domain.Entities;
+using VolgaAsk.Domain.Enums;
 using VolgaAsk.Domain.ValueObjects.Chats;
 
 namespace VolgaAsk.Application.UseCases.Chats;
@@ -24,7 +25,8 @@ public sealed class GenerateReplyUseCase(
         ConversationContext relevantHistory = latestTopic.SelectContextFor(route.Question?.Kind);
         AnswerGenerationContext answerContext = new(routingContext.Chat, route, relevantHistory.ParentTurnId, relevantHistory.Turns);
         ChatReply reply = await streamAnswer.ExecuteAsync(answerContext, responseStream, cancellationToken);
-        TurnContent content = new(routingContext.Command.Question, reply.Text, reply.Sources, route.Question?.Kind, relevantHistory.ParentTurnId);
+        QuestionKind? kind = route.Question?.Kind ?? route.DirectReplyKind;
+        TurnContent content = new(routingContext.Command.Question, reply.Text, reply.Sources, kind, relevantHistory.ParentTurnId);
         await turnWriter.SaveTurnAsync(replyContext.Snapshot, route, content, cancellationToken);
         if (route.Question is null)
         {

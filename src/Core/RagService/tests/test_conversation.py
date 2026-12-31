@@ -85,18 +85,13 @@ def test_source_request_uses_saved_pages_without_search(search, provider):
     search.retrieve_document_fragments.assert_not_called()
 
 
-def test_greeting_uses_model_without_retrieval(search, provider):
-    async def stream(messages):
-        yield "Добрый день!"
-
-    provider.stream = stream
-    result = asyncio.run(read_events(Question(question="Привет", kind=QuestionKind.SMALL_TALK)))
-
-    assert "".join(event["text"] for event in result) == "Добрый день!"
-    search.retrieve_document_fragments.assert_not_called()
+@pytest.mark.parametrize("kind", [QuestionKind.SMALL_TALK, QuestionKind.OUT_OF_SCOPE])
+def test_non_document_dialogue_is_rejected_before_search(kind):
+    with pytest.raises(ValueError, match="IntentRouter"):
+        Question(question="Привет", kind=kind)
 
 
-@pytest.mark.parametrize("kind", ["source_request", "explanation", "verification", "follow_up", "out_of_scope"])
+@pytest.mark.parametrize("kind", ["source_request", "explanation", "verification", "follow_up"])
 def test_missing_context_cannot_create_unrelated_sources(search, provider, kind):
     async def stream(messages):
         yield "Уточните вопрос [[1]]"
@@ -138,23 +133,3 @@ def test_missing_history_requests_clarification_without_retrieval(search, provid
 
     search.retrieve_document_fragments.assert_not_called()
     assert result[-1]["sources"] == []
-
-
-def test_followup_on_general_topic_keeps_roles_and_skips_university_search(search, provider):
-    async def stream(messages):
-        assert [message["role"] for message in messages] == ["system", "user", "assistant", "user"]
-        assert messages[1]["content"] == "Напиши программу Hello World"
-        assert messages[2]["content"] == "Пример на Python"
-        assert messages[3]["content"].endswith("а на C++?")
-        yield "Пример на C++"
-
-    provider.stream = stream
-    previous = HistoryEntry(
-        question="Напиши программу Hello World", answer="Пример на Python", kind=QuestionKind.OUT_OF_SCOPE
-    )
-    request = Question(question="а на C++?", history=[previous], kind=QuestionKind.FOLLOW_UP)
-
-    events = asyncio.run(read_events(request))
-
-    assert events[-1]["type"] == "done"
-    search.retrieve_document_fragments.assert_not_called()

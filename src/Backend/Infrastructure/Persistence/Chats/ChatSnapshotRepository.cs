@@ -13,7 +13,8 @@ public sealed class ChatSnapshotRepository(ApplicationDbContext db, ChatSettings
         return db.QueryChatWithWriteLock(writeLock)
             .Select(chat => new ChatSnapshot(
                 chat,
-                chat.Turns.Where(turn => turn.Kind != QuestionKind.SmallTalk && turn.Kind != QuestionKind.SourceRequest)
+                chat.Turns.Where(turn => turn.Kind != QuestionKind.TemplateCatalog &&
+                    turn.Kind != QuestionKind.SmallTalk && turn.Kind != QuestionKind.SourceRequest)
                     .OrderByDescending(turn => turn.Id).Take(settings.HistoryLimit)
                     .Select(turn => new ConversationTurn(
                         turn.Id,

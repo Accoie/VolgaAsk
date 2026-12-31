@@ -16,4 +16,5 @@ public record ChatTurnResponse(
     bool AwaitingIntent,
     ChatOption[] Options,
     ChatSource[] Sources,
-    Guid? ActiveFileId);
+    Guid? ActiveFileId,
+    bool ShowTemplateCatalog = false);

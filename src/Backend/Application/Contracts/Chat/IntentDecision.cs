@@ -7,4 +7,5 @@ public record IntentDecision(
     string Topic,
     QuestionKind Kind = QuestionKind.NewQuestion,
     string SearchQuery = "",
-    string Reply = "");
+    string Reply = "",
+    bool HasFormInput = false);
