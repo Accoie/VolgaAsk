@@ -12,12 +12,12 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.109.0",
     "docx-preview": "0.3.7",
     "patch-package": "8.0.1",
     "react": "19.1.2",
     "react-dom": "19.1.2",
-    "react-markdown": "^10.1.0",
-    "zustand": "5.1.1"
+    "react-markdown": "^10.1.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

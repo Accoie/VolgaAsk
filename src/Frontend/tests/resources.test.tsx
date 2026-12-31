@@ -2,7 +2,7 @@ import { act, render, renderHook, screen } from '@testing-library/react'
 import { usePolling } from '../src/shared/usePolling'
 import { expect, test, vi } from 'vitest'
 import { ResourceProvider } from '../src/shared/ResourceProvider'
-import { freshnessMs } from '../src/shared/resourceStore'
+import { freshnessMs } from '../src/shared/queryClient'
 import { useResource } from '../src/shared/useResource'
 import { createDeferred, jsonResponse } from './support'
 
@@ -66,6 +66,7 @@ test('при обновлении устаревшего профиля оста
   expect(fetch).toHaveBeenCalledTimes(2)
   expect(screen.getByText('Анна')).toBeTruthy()
   await act(async () => update.resolve(jsonResponse({ name: 'Анна Иванова' })))
+  await runRequests()
   expect(screen.getByText('Анна Иванова')).toBeTruthy()
 })
 

@@ -1,4 +1,4 @@
-import { useResources } from '../../shared/ResourceProvider'
+import { useInvalidateResources } from '../../shared/queryClient'
 import { collectFieldKeys } from './documentEdits'
 import { useState, useMemo } from 'react'
 import { createComponent, updateLibraryComponent, deleteComponent } from '../templateApi'
@@ -90,7 +90,7 @@ function useFieldCommands({
   setDeleting,
   setPendingDeletion,
 }: FieldCommandContext) {
-  const resources = useResources()
+  const invalidate = useInvalidateResources()
   async function saveField(options: FieldOptions) {
     if (!target) return
     if (target.scope === 'template') {
@@ -100,7 +100,7 @@ function useFieldCommands({
       const field =
         target.scope === 'new' ? await createComponent(options) : await updateLibraryComponent(target.key, options)
       setShared((current) => new Map(current).set(field.key, field))
-      resources.invalidate('templates')
+      invalidate('templates')
     }
     selectFieldTarget()
   }
@@ -108,7 +108,7 @@ function useFieldCommands({
     setDeleting(true)
     try {
       await deleteComponent(field.key)
-      resources.invalidate('templates')
+      invalidate('templates')
       setShared((current) => {
         const next = new Map(current)
         next.delete(field.key)

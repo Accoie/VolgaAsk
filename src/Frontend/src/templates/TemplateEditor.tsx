@@ -1,4 +1,4 @@
-import { useResources } from '../shared/ResourceProvider'
+import { useInvalidateResources } from '../shared/queryClient'
 import { collectFieldKeys, applyParagraphEdits } from './editor/documentEdits'
 import { useLayoutEffect, useState } from 'react'
 import { errorMessage } from '../shared/http/errors'
@@ -90,7 +90,7 @@ function useTemplateEditor({ initial, storageKey, onClose }: TemplateEditorProps
 }
 
 function EditorHeading({ editor }: { editor: TemplateEditorState }) {
-  const resources = useResources()
+  const invalidate = useInvalidateResources()
   const { initial, changes, title, setTitle, busy, setBusy, error, setError, hasChanges, canSubmit, closeDraft } =
     editor
   const [preview, setPreview] = useState<Blob>()
@@ -106,7 +106,7 @@ function EditorHeading({ editor }: { editor: TemplateEditorState }) {
         return
       }
       await publishTemplate(initial.id, changes)
-      resources.invalidate('templates', 'suggestions')
+      invalidate('templates', 'suggestions')
       closeDraft()
     } catch (error) {
       setError(errorMessage(error))

@@ -11,7 +11,7 @@ import {
 import { useResource } from '../shared/useResource'
 import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react'
 import { usePolling } from '../shared/usePolling'
-import { useResources } from '../shared/ResourceProvider'
+import { useInvalidateResources } from '../shared/queryClient'
 
 import { useOperation } from '../shared/useOperation'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
@@ -48,9 +48,9 @@ function useTemplateLibrary({ onEditTemplate, storageKey }: TemplateLibraryProps
     if (next !== 'library') setPortalRequested(true)
   }
 
-  const resources = useResources()
+  const invalidate = useInvalidateResources()
   function refreshLists() {
-    resources.invalidate('templates', 'suggestions')
+    invalidate('templates', 'suggestions')
   }
 
   const actions = useTemplateActions({
@@ -174,7 +174,7 @@ function TemplateThumbnail({ template }: { template: TemplateSummary }) {
     (_path: string, signal: AbortSignal) => previewTemplate(id, { title, revision, edits: [], fields: [] }, signal),
     [id, title, revision]
   )
-  const { value: file, error: failed } = usePolling({ group: 'templates', path: `preview/${id}/${revision}`, load })
+  const { value: file, error: failed } = usePolling({ group: 'templates', preview: true, path: `preview/${id}/${revision}`, load })
 
   if (failed) return <p role="alert">Предпросмотр недоступен. Откройте редактор для проверки шаблона.</p>
   if (!file)

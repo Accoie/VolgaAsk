@@ -1,4 +1,6 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { render } from './render'
+import { ResourceProvider } from '../src/shared/ResourceProvider'
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
 import { test, expect, vi } from 'vitest'
 import { FieldPanel } from '../src/templates/FieldPanel'
 import TemplateEditor from '../src/templates/TemplateEditor'
@@ -120,7 +122,7 @@ test('после удаления поля из документа локаль�
     const edits = useDocumentEdits(initial, null, showError)
     const library = useFieldLibrary(initial, null)
     return { ...library, edits }
-  })
+  }, { wrapper: ResourceProvider })
   act(() => result.current.selectFieldTarget({ scope: 'template', key: 'name' }))
   await act(() => result.current.saveField({ ...shared, description: 'Только в шаблоне' }))
   act(() =>

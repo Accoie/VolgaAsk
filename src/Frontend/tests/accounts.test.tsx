@@ -1,4 +1,5 @@
-import { act, render, fireEvent, screen, waitFor } from '@testing-library/react'
+import { render } from './render'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { test, vi, expect } from 'vitest'
 import AccountManagement from '../src/accounts/AccountManagement'
 import type { Account } from '../src/accounts/accountTypes'

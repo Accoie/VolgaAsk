@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { render } from './render'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { DocumentPreview } from '../src/documents/DocumentPreview'
 import { KnowledgeBase } from '../src/documents/KnowledgeBase'
@@ -43,6 +44,7 @@ test('при ошибке новой вкладки документы стар�
   })
   expect(screen.queryByText('Старый документ')).toBeNull()
   await act(async () => pending.resolve(new Response('Недостаточно прав', { status: 403 })))
+  await act(() => vi.advanceTimersByTimeAsync(1))
   expect(screen.queryByText('Старый документ')).toBeNull()
   expect(fetch).toHaveBeenCalledTimes(2)
   fetch.mockResolvedValueOnce(jsonResponse({ ...page, items: [] }))

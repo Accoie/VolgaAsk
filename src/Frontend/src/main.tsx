@@ -99,13 +99,15 @@ function App() {
       />
     )
   return (
-    <GuestChat
-      themeToggle={themeToggle}
-      onSignIn={(selected) => {
-        setExample(selected)
-        setLoginOpen(true)
-      }}
-    />
+    <ResourceProvider>
+      <GuestChat
+        themeToggle={themeToggle}
+        onSignIn={(selected) => {
+          setExample(selected)
+          setLoginOpen(true)
+        }}
+      />
+    </ResourceProvider>
   )
 }
 

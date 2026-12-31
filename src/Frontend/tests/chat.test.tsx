@@ -1,6 +1,8 @@
+import { render } from './render'
+import { ResourceProvider } from '../src/shared/ResourceProvider'
 import { historyLimit } from '../src/chat/chatApi'
 import { buildMessageInput } from '../src/chat/chatCommands'
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { useChatList } from '../src/chat/useChatList'
 import { useChatHistory } from '../src/chat/useChatHistory'
@@ -8,6 +10,7 @@ import { useChatSession } from '../src/chat/useChatSession'
 import { ChatPage } from '../src/chat/ChatPage'
 import { streamChatReply } from '../src/chat/chatStream'
 import { DocumentCard } from '../src/chat/DocumentCard'
+import { searchDelayMs } from '../src/shared/useResource'
 import { maxPollingFailures } from '../src/shared/usePolling'
 import { createDeferred, jsonResponse } from './support'
 
@@ -59,7 +62,7 @@ test('возврат в чат показывает его сообщения с
     .mockResolvedValueOnce(jsonResponse([{ id: 2, answer: 'Другой ответ' }]))
     .mockResolvedValueOnce(jsonResponse([]))
   vi.stubGlobal('fetch', fetch)
-  const { result } = renderHook(() => useChatHistory(vi.fn()))
+  const { result } = renderHook(() => useChatHistory(vi.fn()), { wrapper: ResourceProvider })
   await act(async () => result.current.openHistory('first'))
   await act(async () => result.current.openHistory('second'))
 
@@ -198,7 +201,7 @@ test('смена поиска отменяет предыдущую загруз
     .mockReturnValueOnce(previous.promise)
     .mockResolvedValueOnce(jsonResponse([{ id: 'new' }]))
   vi.stubGlobal('fetch', fetch)
-  const { result } = renderHook(useChatList)
+  const { result } = renderHook(useChatList, { wrapper: ResourceProvider })
   await act(async () => {
     await vi.runAllTimersAsync()
   })
@@ -209,5 +212,26 @@ test('смена поиска отменяет предыдущую загруз
   })
   await act(async () => previous.resolve(jsonResponse([{ id: 'old' }])))
   expect(result.current.rows.map((row) => row.id)).toEqual(['new'])
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+test('очистка поиска возвращает список чатов без нового запроса и без удалённого чата', async () => {
+  vi.useFakeTimers()
+  const chat = { id: 'a', title: 'Документ' }
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(jsonResponse([chat, { id: 'b', title: 'Вопрос' }]))
+    .mockResolvedValueOnce(jsonResponse([chat]))
+  vi.stubGlobal('fetch', fetch)
+  const { result } = renderHook(useChatList, { wrapper: ResourceProvider })
+  await act(() => vi.advanceTimersByTimeAsync(1))
+  act(() => result.current.setQuery('Документ'))
+  await act(() => vi.advanceTimersByTimeAsync(searchDelayMs + 1))
+  expect(result.current.rows).toEqual([chat])
+
+  act(() => result.current.removeFromList(chat.id))
+  act(() => result.current.setQuery(''))
+
+  expect(result.current.rows.map((row) => row.id)).toEqual(['b'])
+  expect(result.current.loading).toBe(false)
   expect(fetch).toHaveBeenCalledTimes(2)
 })

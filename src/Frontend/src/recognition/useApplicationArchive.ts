@@ -1,41 +1,33 @@
-import { useState } from 'react'
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { errorMessage } from '../shared/http/errors'
+import { useInvalidateResources } from '../shared/queryClient'
 import { searchDelayMs } from '../shared/useResource'
-import { usePolling } from '../shared/usePolling'
+import { waitForInput } from '../shared/usePolling'
 import { buildArchivePath, fetchApplicationArchive } from './recognitionApi'
-import type { ApplicationSummary } from './recognitionTypes'
-
-type PreviousPages = { query: string; rows: ApplicationSummary[]; total: number }
 
 export function useApplicationArchive(query: string, enabled: boolean) {
-  const [previous, setPrevious] = useState<PreviousPages>()
-  const prefix = previous?.query === query ? previous : undefined
-  const offset = prefix?.rows.length ?? 0
-  const page = usePolling({
-    group: 'applications',
-    path: enabled ? buildArchivePath(query, offset) : null,
-    load: fetchApplicationArchive,
-    delayMs: query && !offset ? searchDelayMs : 0,
+  const invalidate = useInvalidateResources()
+  const archive = useInfiniteQuery({
+    queryKey: ['applications', 'archive', query],
+    enabled,
+    initialPageParam: 0,
+    queryFn: async ({ pageParam, signal }) => {
+      if (query && pageParam === 0) await waitForInput(searchDelayMs, signal)
+      return fetchApplicationArchive(buildArchivePath(query, pageParam), signal)
+    },
+    getNextPageParam: ({ rows, total }, _pages, offset) => {
+      const next = offset + rows.length
+      if (rows.length && next < total) return next
+    },
   })
-  const { records, total } = combinePages(prefix, page.value)
-
-  function refresh() {
-    setPrevious(undefined)
-    page.reload()
-  }
 
   return {
-    records,
-    total,
-    hasNextPage: records.length < total,
-    loading: page.loading,
-    error: page.error ?? '',
-    refresh,
-    loadMore: () => setPrevious({ query, rows: records, total }),
+    records: archive.data?.pages.flatMap((page) => page.rows) ?? [],
+    total: archive.data?.pages[0]?.total ?? 0,
+    hasNextPage: archive.hasNextPage,
+    loading: archive.isLoading || archive.isFetchingNextPage,
+    error: archive.error ? errorMessage(archive.error) : '',
+    refresh: () => invalidate('applications'),
+    loadMore: () => void archive.fetchNextPage(),
   }
-}
-
-function combinePages(previous?: PreviousPages, current?: Awaited<ReturnType<typeof fetchApplicationArchive>>) {
-  const records = [...(previous?.rows ?? []), ...(current?.rows ?? [])]
-  const total = current?.total ?? previous?.total ?? 0
-  return { records, total }
 }

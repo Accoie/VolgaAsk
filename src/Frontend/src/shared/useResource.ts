@@ -1,4 +1,4 @@
-import type { ResourceGroup } from './resourceStore'
+import type { ResourceGroup } from './queryClient'
 import { requestJson } from './http/client'
 import { usePolling } from './usePolling'
 

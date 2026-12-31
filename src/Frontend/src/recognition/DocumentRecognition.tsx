@@ -1,5 +1,5 @@
 import { DetailSkeleton, ListSkeleton } from '../shared/Skeletons'
-import { useState, useRef, useEffect, type Dispatch, type SetStateAction } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import type {
   ApplicationEntry,
   PendingApplication,
@@ -17,18 +17,17 @@ import { useApplicationArchive } from './useApplicationArchive'
 import { FilterTabs } from '../shared/FilterTabs'
 import { errorMessage } from '../shared/http/errors'
 import { useResource } from '../shared/useResource'
+import { useApplicationDrafts } from './ApplicationDrafts'
 import '../recognition.css'
 
-type DocumentRecognitionProps = {
-  pending: PendingApplication[]
-  setPending: Dispatch<SetStateAction<PendingApplication[]>>
-}
 type ApplicationDeletion = ReturnType<typeof useApplicationDeletion>
 type ApplicationNavigation = ReturnType<typeof useApplicationNavigation>
 
-export default function DocumentRecognition({ pending, setPending }: DocumentRecognitionProps) {
+export default function DocumentRecognition() {
+  const drafts = useApplicationDrafts()
+  const pending = drafts.rows
   const { navigation, archive, deletion, upload, drop, filters, returnToApplicationList, handleApplicationSaved } =
-    useApplicationWorkflow(setPending)
+    useApplicationWorkflow()
   const { screen, selectedId, openApplicationScreen } = navigation
   const active = pending.find((row) => row.id === selectedId)
 
@@ -64,9 +63,7 @@ export default function DocumentRecognition({ pending, setPending }: DocumentRec
           <ApplicationReview
             key={active.id}
             application={active}
-            onUpdateFields={(extracted) =>
-              setPending((rows) => rows.map((row) => (row.id === active.id ? { ...row, extracted } : row)))
-            }
+            onUpdateFields={(extracted) => drafts.updateFields(active.id, extracted)}
             onSaved={handleApplicationSaved}
           />
         )}
@@ -102,7 +99,8 @@ function SavedApplicationPage({ id }: { id: string }) {
 }
 
 type ApplicationDeleteTarget = ApplicationEntry | 'history'
-function useApplicationDeletion(setPending: DocumentRecognitionProps['setPending'], refresh: () => void) {
+function useApplicationDeletion(refresh: () => void) {
+  const drafts = useApplicationDrafts()
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<ApplicationDeleteTarget | null>(null)
@@ -113,10 +111,10 @@ function useApplicationDeletion(setPending: DocumentRecognitionProps['setPending
     try {
       if (target === 'history') {
         await clearApplicationArchive()
-        setPending([])
+        drafts.clear()
       } else {
         if (!target.pending) await deleteApplication(target.id)
-        setPending((rows) => rows.filter((row) => row.id !== target.id))
+        drafts.remove(target.id)
       }
       refresh()
     } catch (error) {
@@ -307,16 +305,17 @@ function DeleteApplicationsDialog({ deletion, loading }: { deletion: Application
   )
 }
 
-function useApplicationWorkflow(setPending: DocumentRecognitionProps['setPending']) {
+function useApplicationWorkflow() {
+  const drafts = useApplicationDrafts()
   const navigation = useApplicationNavigation()
   const { screen, selectedId, openApplicationScreen } = navigation
   const [filter, setFilter] = useState<ArchiveFilter>('all')
   const [query, setQuery] = useState('')
   const archive = useApplicationArchive(query.trim(), screen === 'list' && filter !== 'pending')
-  const deletion = useApplicationDeletion(setPending, archive.refresh)
+  const deletion = useApplicationDeletion(archive.refresh)
   function reviewDocument(file: File, result: RecognitionResult) {
     const entry = { ...result, file, id: crypto.randomUUID(), createdAt: new Date().toISOString() }
-    setPending((rows) => [entry, ...rows])
+    drafts.add(entry)
     openApplicationScreen('review', entry.id)
   }
   const upload = useRecognitionUpload({
@@ -333,7 +332,7 @@ function useApplicationWorkflow(setPending: DocumentRecognitionProps['setPending
   }
   function handleApplicationSaved() {
     archive.refresh()
-    setPending((rows) => rows.filter((row) => row.id !== selectedId))
+    drafts.remove(selectedId)
     setFilter('all')
     setQuery('')
     openApplicationScreen('saved', selectedId)

@@ -1,5 +1,8 @@
+import { ApplicationDraftProvider, useApplicationDrafts } from '../src/recognition/ApplicationDrafts'
+import { render } from './render'
+import { ResourceProvider } from '../src/shared/ResourceProvider'
 import { useState } from 'react'
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
 import { expect, vi, test } from 'vitest'
 import { useApplicationArchive } from '../src/recognition/useApplicationArchive'
 import { ApplicationReview } from '../src/recognition/ApplicationReview'
@@ -16,7 +19,7 @@ test('поиск загружает одну страницу и запраши�
   vi.useFakeTimers()
   const fetch = vi.fn<(path: string) => Promise<Response>>(async () => archivePage('first'))
   vi.stubGlobal('fetch', fetch)
-  const { result, rerender } = renderHook((query) => useApplicationArchive(query, true), { initialProps: 'Ив' })
+  const { result, rerender } = renderHook((query) => useApplicationArchive(query, true), { wrapper: ResourceProvider, initialProps: 'Ив' })
   rerender('Иван')
   await act(async () => {
     await vi.runAllTimersAsync()
@@ -37,7 +40,7 @@ test('поздний ответ по старому поиску не замен
   const slow = createDeferred<Response>()
   const fetch = vi.fn().mockReturnValueOnce(slow.promise).mockResolvedValueOnce(archivePage('new'))
   vi.stubGlobal('fetch', fetch)
-  const { result, rerender } = renderHook((query) => useApplicationArchive(query, true), { initialProps: '' })
+  const { result, rerender } = renderHook((query) => useApplicationArchive(query, true), { wrapper: ResourceProvider, initialProps: '' })
   await act(async () => {
     await vi.runAllTimersAsync()
   })
@@ -69,6 +72,25 @@ const initial: PendingApplication = {
   ],
   blocks: [{ text: 'Анна', corners: [] }],
 }
+
+function DraftList() {
+  const drafts = useApplicationDrafts()
+  return <>
+    <button onClick={() => drafts.add(initial)}>Добавить</button>
+    {drafts.rows.map((draft) => <p key={draft.id}>{draft.file?.name}</p>)}
+  </>
+}
+
+test('черновик сохраняется между разделами только в текущем сеансе', () => {
+  const view = render(<ApplicationDraftProvider><DraftList /></ApplicationDraftProvider>)
+  fireEvent.click(screen.getByText('Добавить'))
+  view.rerender(<ApplicationDraftProvider>{null}</ApplicationDraftProvider>)
+  view.rerender(<ApplicationDraftProvider><DraftList /></ApplicationDraftProvider>)
+  expect(screen.queryByText('form.txt')).not.toBeNull()
+  view.rerender(<ApplicationDraftProvider key="next"><DraftList /></ApplicationDraftProvider>)
+  expect(screen.queryByText('form.txt')).toBeNull()
+})
+
 function Review() {
   const [application, setApplication] = useState(initial)
   return (

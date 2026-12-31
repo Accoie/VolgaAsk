@@ -1,94 +1,80 @@
-import { useCallback, type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react'
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
+import { useState } from 'react'
 import { searchDelayMs } from '../shared/useResource'
+import { waitForInput } from '../shared/usePolling'
 import { fetchChats, chatPageSize } from './chatApi'
 import { errorMessage } from '../shared/http/errors'
-import { type Chat } from './chatTypes'
+import type { Chat } from './chatTypes'
 
 export type ChatList = ReturnType<typeof useChatList>
+type ChatPage = { rows: Chat[]; hasMore: boolean }
+const chatListKey = ['chats'] as const
 
-export function useChatList() {
-  const [rows, setRows] = useState<Chat[]>([])
-  const [query, setSearchText] = useState('')
-  const currentQueryRef = useRef('')
-  const search = query.trim()
-
-  const { chatListRequestRef, loading, setLoading, hasNextPage, setHasNextPage, error, loadChatPage } = useChatPages(
-    search,
-    setRows
-  )
-
-  useEffect(() => {
-    currentQueryRef.current = search
-    const timer = window.setTimeout(() => void loadChatPage(0), search ? searchDelayMs : 0)
-    return () => {
-      window.clearTimeout(timer)
-      chatListRequestRef.current?.abort()
-      chatListRequestRef.current = null
+function collectChats(pages: ChatPage[]) {
+  const chats = new Map<string, Chat>()
+  for (const page of pages) {
+    for (const chat of page.rows) {
+      if (!chats.has(chat.id)) chats.set(chat.id, chat)
     }
-  }, [search, chatListRequestRef, loadChatPage])
-
-  function moveChatToTop(chat: Chat) {
-    setRows((previous) => {
-      const rest = previous.filter((item) => item.id !== chat.id)
-      if (!chat.title.toLocaleLowerCase().includes(currentQueryRef.current.toLocaleLowerCase())) return rest
-      return [chat, ...rest]
-    })
   }
+  return Array.from(chats.values())
+}
 
-  function removeFromList(id: string) {
-    setRows((previous) => previous.filter((chat) => chat.id !== id))
+function selectChatRows(data: InfiniteData<ChatPage>) {
+  return collectChats(data.pages)
+}
+
+function useChatListUpdates() {
+  const client = useQueryClient()
+
+  function updateLists(id: string, updated?: Chat) {
+    const lists = client.getQueriesData<InfiniteData<ChatPage>>({ queryKey: chatListKey })
+    for (const [key, data] of lists) {
+      const search = key[1]
+      if (!data || typeof search !== 'string') continue
+      const pages = data.pages.map((page) => ({
+        ...page,
+        rows: page.rows.filter((chat) => chat.id !== id),
+      }))
+      if (updated && updated.title.toLocaleLowerCase().includes(search.toLocaleLowerCase())) {
+        pages[0]?.rows.unshift(updated)
+      }
+      client.setQueryData(key, { ...data, pages }, { updatedAt: client.getQueryState(key)?.dataUpdatedAt })
+    }
   }
 
   return {
-    rows,
-    query,
-    setQuery(value: string) {
-      if (value.trim() !== search) {
-        chatListRequestRef.current?.abort()
-        setRows([])
-        setHasNextPage(false)
-        setLoading(true)
-      }
-      setSearchText(value)
-    },
-    loading,
-    error,
-    hasNextPage,
-    moveChatToTop,
-    removeFromList,
-    next: () => loadChatPage(rows.length),
+    moveChatToTop: (chat: Chat) => updateLists(chat.id, chat),
+    removeFromList: (id: string) => updateLists(id),
   }
 }
 
-function useChatPages(search: string, setRows: Dispatch<SetStateAction<Chat[]>>) {
-  const [hasNextPage, setHasNextPage] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const chatListRequestRef = useRef<AbortController | null>(null)
-  const loadChatPage = useCallback(async (offset: number) => {
-    if (chatListRequestRef.current) return
-    const controller = new AbortController()
-    chatListRequestRef.current = controller
+export function useChatList() {
+  const [query, setQuery] = useState('')
+  const search = query.trim()
+  const updates = useChatListUpdates()
+  const list = useInfiniteQuery({
+    queryKey: [...chatListKey, search],
+    initialPageParam: 0,
+    select: selectChatRows,
+    queryFn: async ({ pageParam, signal }) => {
+      if (search && pageParam === 0) await waitForInput(searchDelayMs, signal)
+      const rows = await fetchChats(search, pageParam, signal)
+      return { rows, hasMore: rows.length === chatPageSize }
+    },
+    getNextPageParam: (last, pages) => {
+      if (last.hasMore) return collectChats(pages).length
+    },
+  })
 
-    setLoading(true)
-    setError('')
-    try {
-      const page = await fetchChats(search, offset, controller.signal)
-      if (controller.signal.aborted) return
-      setRows((previous) => {
-        const known = new Set(previous.map((chat) => chat.id))
-        return [...previous, ...page.filter((chat) => !known.has(chat.id))]
-      })
-      setHasNextPage(page.length === chatPageSize)
-    } catch (error) {
-      if (!controller.signal.aborted) setError(errorMessage(error))
-    } finally {
-      if (chatListRequestRef.current === controller) {
-        chatListRequestRef.current = null
-        setLoading(false)
-      }
-    }
-  }, [search, setRows])
-
-  return { chatListRequestRef, loading, setLoading, hasNextPage, setHasNextPage, error, loadChatPage }
+  return {
+    ...updates,
+    rows: list.data ?? [],
+    query,
+    setQuery,
+    loading: list.isLoading || list.isFetchingNextPage,
+    error: list.error ? errorMessage(list.error) : '',
+    hasNextPage: list.hasNextPage,
+    next: () => list.fetchNextPage({ cancelRefetch: false }),
+  }
 }

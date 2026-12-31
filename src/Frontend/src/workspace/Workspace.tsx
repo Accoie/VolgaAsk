@@ -8,7 +8,7 @@ import { useSessionState } from '../shared/sessionState'
 import { ChatPage } from '../chat/ChatPage'
 import { useChatSession } from '../chat/useChatSession'
 import type { ChatSuggestion } from '../chat/ChatWelcome'
-import type { PendingApplication } from '../recognition/recognitionTypes'
+import { ApplicationDraftProvider } from '../recognition/ApplicationDrafts'
 
 const ProfilePage = lazy(() => import('../accounts/ProfilePage'))
 const AccountManagement = lazy(() => import('../accounts/AccountManagement'))
@@ -32,7 +32,6 @@ function resolveAllowedPage(page: WorkspacePage, account: Account): WorkspacePag
 export default function Workspace({ account, onSignOut, themeToggle, example }: WorkspaceProps) {
   const navigation = useWorkspaceNavigation(account)
   const { page, navigate } = navigation
-  const [applications, setApplications] = useState<PendingApplication[]>([])
   const [deleteTarget, setDeleteTarget] = useState<Chat | null>(null)
   const [logoutError, setLogoutError] = useState('')
   const session = useChatSession(example, () => navigate('chat'))
@@ -59,9 +58,11 @@ export default function Workspace({ account, onSignOut, themeToggle, example }: 
       />
       <div className="layout">
         {logoutError && <p role="alert">{logoutError}</p>}
-        <Suspense fallback={<PageSkeleton page={page} student={account.role === 'Student'} />}>
-          <WorkspaceContent {...{ navigation, account, session, applications, setApplications }} />
-        </Suspense>
+        <ApplicationDraftProvider>
+          <Suspense fallback={<PageSkeleton page={page} student={account.role === 'Student'} />}>
+            <WorkspaceContent {...{ navigation, account, session }} />
+          </Suspense>
+        </ApplicationDraftProvider>
       </div>
       {deleteTarget && (
         <DeleteChatDialog
@@ -128,10 +129,8 @@ type WorkspaceContentProps = {
   navigation: ReturnType<typeof useWorkspaceNavigation>
   account: Account
   session: ReturnType<typeof useChatSession>
-  applications: PendingApplication[]
-  setApplications: React.Dispatch<React.SetStateAction<PendingApplication[]>>
 }
-function WorkspaceContent({ navigation, account, session, applications, setApplications }: WorkspaceContentProps) {
+function WorkspaceContent({ navigation, account, session }: WorkspaceContentProps) {
   const { page, storageKey, back } = navigation
   switch (page) {
     case 'profile':
@@ -139,7 +138,7 @@ function WorkspaceContent({ navigation, account, session, applications, setAppli
     case 'kb':
       return <DocumentManagement storageKey={storageKey} />
     case 'applications':
-      return <DocumentRecognition pending={applications} setPending={setApplications} />
+      return <DocumentRecognition />
     case 'accounts':
       return <AccountManagement account={account} />
     default:

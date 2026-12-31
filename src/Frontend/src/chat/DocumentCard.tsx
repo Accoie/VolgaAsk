@@ -1,4 +1,5 @@
-import { useResources } from '../shared/ResourceProvider'
+import { useQueryClient } from '@tanstack/react-query'
+import { historyKey } from './useChatHistory'
 import { useState } from 'react'
 import { usePolling } from '../shared/usePolling'
 import { fetchDocumentReview, requestDocumentReview, type DocumentReviewStatus } from './chatApi'
@@ -16,7 +17,7 @@ type Review = ReturnType<typeof useDocumentReview>
 export function DocumentCard({ chatId, turn, busy, canRevise, onRevise }: DocumentCardProps) {
   const [preview, setPreview] = useState(false)
   const path = `chats/${chatId}/files/${turn.fileId}`
-  const review = useDocumentReview(path + '/review', turn)
+  const review = useDocumentReview(chatId, path + '/review', turn)
   const title = turn.documentTitle || 'Документ'
   return (
     <section className="document-card">
@@ -100,8 +101,8 @@ function isReviewPending(status: DocumentReviewStatus) {
   return status.state === 'Pending'
 }
 
-function useDocumentReview(path: string, turn: Turn) {
-  const resources = useResources()
+function useDocumentReview(chatId: string, path: string, turn: Turn) {
+  const client = useQueryClient()
   const [result, setResult] = useState<DocumentReviewStatus>()
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
@@ -119,7 +120,7 @@ function useDocumentReview(path: string, turn: Turn) {
     setError('')
     try {
       const status = await requestDocumentReview(path)
-      resources.invalidate('history')
+      void client.invalidateQueries({ queryKey: historyKey(chatId) })
       poll.reload()
       if (status.state === 'NotRequested') throw new Error('Проверка этого файла недоступна.')
       setResult(status)

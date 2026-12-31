@@ -1,5 +1,5 @@
 import { ListSkeleton } from '../shared/Skeletons'
-import { useResources } from '../shared/ResourceProvider'
+import { useInvalidateResources } from '../shared/queryClient'
 import { searchDelayMs } from '../shared/useResource'
 import { Pagination } from '../shared/Pagination'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -217,9 +217,9 @@ function PortalDocument({ documentEntry, state }: { documentEntry: PortalDocumen
 export function KnowledgeBase({ storageKey }: { storageKey: string }) {
   const browser = useKnowledgeBase(storageKey)
   const { section, page, selectSection } = browser
-  const resources = useResources()
+  const invalidate = useInvalidateResources()
   const actions = useDocumentActions(() => selectSection('library'), () => {
-    resources.invalidate('suggestions')
+    invalidate('suggestions')
     page.reload()
   })
   const { preview, setPreview, uploadSource } = actions.dialog
