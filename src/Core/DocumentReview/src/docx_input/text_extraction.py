@@ -7,7 +7,12 @@ from docx.document import Document as WordDocument
 from docx.oxml.ns import qn
 from docx.oxml.xmlchemy import BaseOxmlElement
 from docx.parts.hdrftr import FooterPart, HeaderPart
-from template_contracts.docx_parts import COMPONENT_LABEL, HIDDEN_REVISIONS, iter_paragraph_tokens, iter_visible_paragraphs
+from template_contracts.docx_parts import (
+    COMPONENT_LABEL,
+    HIDDEN_REVISIONS,
+    iter_paragraph_tokens,
+    iter_visible_paragraphs,
+)
 
 
 @dataclass(frozen=True)

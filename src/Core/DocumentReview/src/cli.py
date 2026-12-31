@@ -10,7 +10,11 @@ def main() -> None:
     """Запускает обезличивание или разрешённый внешний анализ."""
     parser = argparse.ArgumentParser(description="Проверка DOCX")
     parser.add_argument("source", help="Путь или ссылка на DOCX")
-    parser.add_argument("--allow-external", action="store_true", help="Разрешить рекомендации GigaChat по названиям полей с замечаниями")
+    parser.add_argument(
+        "--allow-external",
+        action="store_true",
+        help="Разрешить рекомендации GigaChat по названиям полей с замечаниями",
+    )
     args = parser.parse_args()
     load_review_environment()
     service = DocumentReviewService()

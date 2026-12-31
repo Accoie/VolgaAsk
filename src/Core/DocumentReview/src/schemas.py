@@ -89,9 +89,10 @@ class FieldIssue(BaseModel):
             if replacement and normalize_wording(replacement) == normalize_wording(original):
                 continue
             try:
-                findings.append(cls(label=label, kind=issue.get("kind"), replacement=replacement))
+                finding = cls.model_validate({"label": label, "kind": issue.get("kind"), "replacement": replacement})
             except ValidationError as error:
                 raise ReviewError("Не удалось прочитать исправление поля.") from error
+            findings.append(finding)
         return findings
 
     @staticmethod

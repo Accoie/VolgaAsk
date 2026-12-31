@@ -29,10 +29,31 @@ def informal_application(applicant_docx):
     return applicant_docx
 
 
+@pytest.fixture
+def style_issue():
+    return {
+        "id": 1,
+        "kind": "style",
+        "corrected_line": "Прошу оказать помощь в связи с тяжёлым материальным положением.",
+    }
+
+
 @pytest.mark.asyncio
-async def test_review_uses_context_but_only_sends_label_and_issue_kind_to_gigachat(service, informal_application):
-    issue = {"id": 1, "kind": "style", "corrected_line": "Прошу оказать помощь в связи с тяжёлым материальным положением."}
+async def test_missing_issue_kind_stops_external_review(service, informal_application, style_issue):
+    issue = {key: value for key, value in style_issue.items() if key != "kind"}
     service.model.request_json_async.side_effect = [{"labels": ["Причина обращения"]}, {"issues": [issue]}]
+
+    with pytest.raises(ReviewError, match="прочитать исправление поля"):
+        await service.review(informal_application, allow_external=True)
+
+    service.gateway.generate_async.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_review_uses_context_but_only_sends_label_and_issue_kind_to_gigachat(
+    service, informal_application, style_issue,
+):
+    service.model.request_json_async.side_effect = [{"labels": ["Причина обращения"]}, {"issues": [style_issue]}]
     service.gateway.generate_async.return_value = "Опишите ситуацию нейтрально."
 
     report = await service.review(informal_application, allow_external=True)
@@ -56,9 +77,8 @@ async def test_review_uses_context_but_only_sends_label_and_issue_kind_to_gigach
 
 
 @pytest.mark.asyncio
-async def test_external_failure_keeps_wording_feedback_and_allows_retry(service, informal_application):
-    issue = {"id": 1, "kind": "style", "corrected_line": "Прошу оказать помощь в связи с тяжёлым материальным положением."}
-    service.model.request_json_async.side_effect = [{"labels": ["Причина обращения"]}, {"issues": [issue]}]
+async def test_external_failure_keeps_wording_feedback_and_allows_retry(service, informal_application, style_issue):
+    service.model.request_json_async.side_effect = [{"labels": ["Причина обращения"]}, {"issues": [style_issue]}]
     service.gateway.generate_async.side_effect = GigaChatError("Истекло время ожидания GigaChat.")
 
     with pytest.raises(ReviewError, match="Причина обращения") as failure:
@@ -115,7 +135,11 @@ async def test_equivalent_spelling_does_not_trigger_a_correction(service, applic
     paragraph = document.add_paragraph("Прошу оказать помощь в связи ")
     paragraph.add_run("с тяжёлым материальным положением")._r[0].set(COMPONENT_LABEL, "Обоснование")
     document.save(applicant_docx)
-    issue = {"id": 0, "kind": "grammar", "corrected_line": "Прошу оказать помощь в связи с тяжелым материальным положением"}
+    issue = {
+        "id": 0,
+        "kind": "grammar",
+        "corrected_line": "Прошу оказать помощь в связи с тяжелым материальным положением",
+    }
     service.model.request_json_async.side_effect = [{"labels": ["Обоснование"]}, {"issues": [issue]}]
 
     report = await service.review(applicant_docx, allow_external=True)
