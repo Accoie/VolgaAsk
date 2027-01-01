@@ -5,7 +5,9 @@ from database.search import PostgresKnowledgeSearchRepository
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from knowledge_database import create_db_engine
-from llm.volgatech import VolgatechError, VolgatechProvider
+from llm.exception_handlers import describe_model_failure
+from llm.exceptions import VolgatechError
+from llm.volgatech import VolgatechProvider
 from processing.answer_service import AnswerService, Question
 from processing.generator import AnswerGenerator
 from processing.retriever import DocumentFragmentRetriever
@@ -45,7 +47,7 @@ async def answer(request: Question):
             yield encode_sse_event(**message)
     except VolgatechError as error:
         logger.warning("%s", error)
-        yield encode_sse_event("error", str(error))
+        yield encode_sse_event("error", describe_model_failure(error).message)
     except Exception:
         logger.exception("Ошибка генерации ответа")
         yield encode_sse_event("error", RAG_ANSWER_FAILED)

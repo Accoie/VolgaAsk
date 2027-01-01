@@ -1,5 +1,6 @@
 from llm.base import BaseLLMProvider
-from llm.volgatech import VolgatechError, VolgatechProvider
+from llm.exceptions import VolgatechError
+from llm.volgatech import VolgatechProvider
 from template_contracts.catalog import TemplateCatalogClient
 from template_contracts.template_models import DocumentTemplate
 

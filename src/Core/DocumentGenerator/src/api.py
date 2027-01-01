@@ -3,7 +3,7 @@ from dataclasses import asdict
 
 from fastapi import FastAPI, HTTPException, Response
 from llm import load_local_environment
-from llm.volgatech import VolgatechError
+from llm.exceptions import VolgatechError
 from volgaask_logging import configure_logging
 
 from . import DocumentGenerator

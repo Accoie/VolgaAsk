@@ -2,7 +2,7 @@ import json
 import re
 
 from llm.base import BaseLLMProvider
-from llm.volgatech import VolgatechError
+from llm.exceptions import VolgatechError
 from pydantic import BaseModel, ConfigDict, ValidationError
 from template_contracts.template_models import DocumentTemplate, TemplateField
 

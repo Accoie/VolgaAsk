@@ -6,7 +6,8 @@ from time import perf_counter
 
 from corpus_snapshot import EvaluationCase, read_dataset
 from database.models import Chunk
-from llm.volgatech import VolgatechError, VolgatechProvider
+from llm.exceptions import VolgatechError
+from llm.volgatech import VolgatechProvider
 from processing.generator import AnswerGenerator
 from processing.retriever import DocumentFragmentRetriever
 from pydantic import BaseModel, StrictBool

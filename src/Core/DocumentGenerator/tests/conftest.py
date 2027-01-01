@@ -4,7 +4,7 @@ import pytest
 from document_generator import DocumentGenerator
 from document_generator.form_filling.models import DialogSession, DialogState
 from document_generator.instructions.form_replies import FIELD_FEEDBACK
-from llm.volgatech import VolgatechError
+from llm.exceptions import VolgatechError
 from template_contracts.template_models import DocumentTemplate
 
 

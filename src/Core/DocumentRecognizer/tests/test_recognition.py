@@ -7,7 +7,7 @@ from document_recognizer.document_recognizer import DocumentRecognizer
 from document_recognizer.field_extraction.evidence import extract_verified_values
 from document_recognizer.field_extraction.validation import validate_fields
 from document_recognizer.schemas import ExtractionRequest, FieldValidationRequest, PublishedTemplate, TextBlock
-from llm.volgatech import VolgatechError
+from llm.exceptions import VolgatechError
 from template_contracts.catalog import TemplateCandidate
 from template_contracts.template_models import FieldConstraints, FieldType, TemplateField
 

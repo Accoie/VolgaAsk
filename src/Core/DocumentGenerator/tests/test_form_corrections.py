@@ -6,7 +6,7 @@ from document_generator.form_filling import messages
 from document_generator.form_filling.action_handlers import FieldRestoreHandler, FieldUpdateHandler, cancel_document
 from document_generator.form_filling.models import DialogDecision, DialogSession, DialogState
 from form_decisions import decision
-from llm.volgatech import VolgatechError
+from llm.exceptions import VolgatechError
 
 
 @pytest.mark.parametrize("state", [DialogState.GENERATED, DialogState.CANCELLED])

@@ -8,6 +8,8 @@ from pydantic import SecretStr
 from pydantic_settings import SettingsConfigDict
 from volgaask_settings import EnvironmentOptions
 
+from .exceptions import GigaChatError
+
 GIGACHAT_STOP_REASONS = {
     "blacklist": "Сработали тематические ограничения сервиса.",
     "function_call": "Модель запросила вызов функции.",
@@ -27,10 +29,6 @@ class GigaChatOptions(EnvironmentOptions):
     ca_bundle: str | None = None
     model: str = "GigaChat"
     scope: str = "GIGACHAT_API_PERS"
-
-
-class GigaChatError(Exception):
-    """Ошибка API GigaChat."""
 
 
 class GigaChatProvider:

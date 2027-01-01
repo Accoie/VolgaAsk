@@ -9,6 +9,7 @@ from pydantic_settings import SettingsConfigDict
 from volgaask_settings import EnvironmentOptions
 
 from .base import BaseLLMProvider
+from .exceptions import VolgatechError, VolgatechInvalidResponseError, VolgatechTimeoutError
 
 DOCUMENT_TIMEOUT_SECONDS = 360
 VOLGATECH_UNAVAILABLE = "API Волгатеха недоступен."
@@ -23,18 +24,6 @@ class VolgatechOptions(EnvironmentOptions):
     model: str = ""
     recognition_model: str | None = None
     document_model: str | None = None
-
-
-class VolgatechError(ValueError):
-    """Ошибка обращения к модели Волгатеха."""
-
-
-class VolgatechTimeoutError(VolgatechError):
-    """Истекло время ожидания модели Волгатеха."""
-
-
-class VolgatechInvalidResponseError(VolgatechError):
-    """Модель вернула ответ в неожиданном формате."""
 
 
 class VolgatechProvider(BaseLLMProvider):

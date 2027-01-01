@@ -13,7 +13,8 @@ packages = ["llm"]
 package-dir = { llm = "src" }
 
 [project.optional-dependencies]
-test = ["pytest>=8,<10", "pytest-asyncio>=1,<2"]
+api = ["fastapi>=0.115,<1"]
+test = ["pytest>=8,<10", "pytest-asyncio>=1,<2", "volgaask-llm[api]"]
 
 [tool.pytest.ini_options]
 asyncio_default_fixture_loop_scope = "function"

@@ -3,7 +3,8 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
-from llm.gigachat import GigaChatError, GigaChatProvider
+from llm.exceptions import GigaChatError
+from llm.gigachat import GigaChatProvider
 
 
 @pytest.fixture

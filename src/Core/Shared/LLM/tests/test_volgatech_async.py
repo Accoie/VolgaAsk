@@ -2,7 +2,8 @@ import json
 
 import httpx
 import pytest
-from llm.volgatech import VolgatechInvalidResponseError, VolgatechProvider, VolgatechTimeoutError
+from llm.exceptions import VolgatechInvalidResponseError, VolgatechTimeoutError
+from llm.volgatech import VolgatechProvider
 
 
 @pytest.mark.asyncio

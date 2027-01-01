@@ -5,8 +5,9 @@ from time import perf_counter
 from uuid import UUID
 
 from llm.base import AsyncLLMGateway
-from llm.gigachat import GigaChatError, GigaChatProvider
-from llm.volgatech import VolgatechError, VolgatechProvider, VolgatechTimeoutError
+from llm.exceptions import GigaChatError, VolgatechError, VolgatechTimeoutError
+from llm.gigachat import GigaChatProvider
+from llm.volgatech import VolgatechProvider
 from volgaask_logging import get_logger
 
 from .anonymization.anonymizer import MAX_DOCUMENT_CHARS, DocumentAnonymizer

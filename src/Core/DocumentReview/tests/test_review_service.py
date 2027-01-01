@@ -6,8 +6,7 @@ import pytest
 from document_review import DocumentReviewService, document_review_service
 from document_review.schemas import AnonymizationError, ReviewError
 from docx import Document
-from llm.gigachat import GigaChatError
-from llm.volgatech import VolgatechError, VolgatechTimeoutError
+from llm.exceptions import GigaChatError, VolgatechError, VolgatechTimeoutError
 from template_contracts.docx_parts import COMPONENT_LABEL
 
 

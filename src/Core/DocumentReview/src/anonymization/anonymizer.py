@@ -1,7 +1,8 @@
 import re
 from collections.abc import Iterator
 
-from llm.volgatech import VolgatechInvalidResponseError, VolgatechProvider
+from llm.exceptions import VolgatechInvalidResponseError
+from llm.volgatech import VolgatechProvider
 
 from ..docx_input.text_extraction import ReviewText
 from ..instructions.personal_data import PERSONAL_DATA_INSTRUCTION, REPLACEMENT_RETRY_INSTRUCTION

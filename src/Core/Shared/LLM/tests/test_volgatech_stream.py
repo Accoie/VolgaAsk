@@ -2,7 +2,8 @@ import json
 
 import httpx
 import pytest
-from llm.volgatech import VolgatechError, VolgatechInvalidResponseError, VolgatechProvider
+from llm.exceptions import VolgatechError, VolgatechInvalidResponseError
+from llm.volgatech import VolgatechProvider
 
 
 @pytest.mark.parametrize("completion", ["data: [DONE]\n\n", ""])

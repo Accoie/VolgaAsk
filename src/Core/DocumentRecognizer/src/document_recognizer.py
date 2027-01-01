@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from time import perf_counter
 
 from llm.base import BaseLLMProvider
-from llm.volgatech import VolgatechError
+from llm.exceptions import VolgatechError
 from template_contracts.catalog import TemplateCatalogClient
 from template_contracts.errors import DocumentError
 from volgaask_logging import get_logger

@@ -6,7 +6,7 @@ from chunk_types import DocumentChunk
 from converter import PdfConverter
 from docling.datamodel.base_models import DoclingComponentType, ErrorItem, FailureCategory
 from docling.exceptions import ConversionError
-from llm.volgatech import VolgatechError, VolgatechTimeoutError
+from llm.exceptions import VolgatechError, VolgatechTimeoutError
 from pipeline import DocumentError, DocumentProcessingError, process_pdf, sample_document_text
 
 PDF = b"%PDF-1.7\nSynthetic integration fixture"

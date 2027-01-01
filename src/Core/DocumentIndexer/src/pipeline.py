@@ -6,7 +6,8 @@ import pypdfium2 as pdfium
 from chunk_types import DocumentChunk, EmbeddedDocumentChunk
 from instructions import PDF_READABILITY_INSTRUCTION
 from llm.embeddings import Embedder
-from llm.volgatech import VolgatechProvider, VolgatechTimeoutError
+from llm.exceptions import VolgatechTimeoutError
+from llm.volgatech import VolgatechProvider
 from schemas import PDF_READABILITY_RESPONSE_SCHEMA, READABILITY_GARBLED, READABILITY_VERDICTS
 from settings import ModelsConfig
 
