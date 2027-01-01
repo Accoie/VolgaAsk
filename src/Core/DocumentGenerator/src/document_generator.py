@@ -7,7 +7,7 @@ from template_contracts.template_models import DocumentTemplate
 from .document_rendering.docx_renderer import DocxRenderer
 from .errors import DocumentError
 from .form_filling.form_message_interpreter import FormMessageInterpreter
-from .form_filling.form_replies import get_state_reply, inline_code
+from .form_filling.form_replies import document_heading, get_state_reply
 from .form_filling.form_state_dispatcher import FormStateDispatcher
 from .form_filling.models import DialogDecision, DialogSession, DialogState
 from .form_filling.template_selector import TemplateSelector
@@ -86,7 +86,7 @@ class DocumentGenerator:
     ) -> None:
         session.candidates.clear()
         self._form_state_dispatcher.start_form(session, template, profile)
-        session.message = f"{inline_code(template.title)}\n\n{session.message}"
+        session.message = f"{document_heading(template.title)}\n\n{session.message}"
 
     def _process_selected_form(self, session: DialogSession, message: str, confirm: bool) -> tuple[str, bytes] | None:
         """Применяет решение для выбранной формы и проверяет разрешение на генерацию."""
@@ -119,7 +119,7 @@ class DocumentGenerator:
         docx_content = self._renderer.render(template, session.values)
         session.state = DialogState.GENERATED
         reply = get_state_reply(generation_decision, session.state) if generation_decision else ""
-        session.message = reply or inline_code(template.title)
+        session.message = reply or document_heading(template.title)
         return template.title, docx_content
 
     @staticmethod

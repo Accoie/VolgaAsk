@@ -4,6 +4,7 @@ import pytest
 from document_generator.form_filling.form_replies import FormReplyWriter, build_summary_reply, get_state_reply
 from document_generator.form_filling.models import DialogDecision, DialogState
 from form_decisions import decision
+from template_contracts.template_models import TemplateField
 
 
 def test_description_guides_the_model_without_becoming_the_reply(template, model, feedback):
@@ -58,12 +59,43 @@ def test_generated_reply_excludes_summary_marker(reply, expected):
     assert result == expected
 
 
-@pytest.mark.parametrize("reply", ["", "   ", "{{fields}}"])
-def test_invalid_feedback_falls_back_to_caption_without_synthetic_question(template, session, model, feedback, reply):
+@pytest.mark.parametrize("reply", ["", "   ", "{{fields}}", "`ФИО`", "**ФИО**"])
+def test_invalid_feedback_explains_what_to_enter(template, session, model, feedback, reply):
     field = template.fields[0].model_copy(update={"description": None})
     feedback.side_effect = None
     feedback.return_value = {"reply": reply}
 
     result = FormReplyWriter(model).compose(session, template, None, [], field)
 
-    assert result == "`ФИО`"
+    assert result == "Заполните поле «ФИО» в следующем сообщении."
+
+
+@pytest.mark.parametrize(
+    ("field_type", "expected"),
+    [("date", "ДД.ММ.ГГГГ"), ("choice", "кнопок"), ("integer", "целое число")],
+)
+def test_unavailable_model_keeps_field_instructions(model, field_type, expected):
+    field = TemplateField.model_validate({
+        "key": "value", "label": "Параметр", "type": field_type,
+        "options": ["А", "Б"] if field_type == "choice" else [],
+        "description": "Сведения из справки",
+    })
+
+    reply = FormReplyWriter(model).request_feedback(field, [])
+
+    assert expected in reply
+    assert "Сведения из справки" in reply
+
+
+def test_field_feedback_receives_template_context_without_answers(template, session, model, feedback):
+    session.values = {"person": "Тестов Иван"}
+    field = template.fields[1].model_copy(update={"validation_hint": "Три цифры"})
+
+    reply = FormReplyWriter(model).compose(session, template, None, [], field)
+
+    payload = feedback.call_args.args[1]
+    context = json.loads(payload)
+    assert context["document"] == template.title
+    assert context["field"]["validation_hint"] == "Три цифры"
+    assert "Тестов Иван" not in payload
+    assert "Три цифры" in reply

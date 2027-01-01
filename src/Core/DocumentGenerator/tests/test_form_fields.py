@@ -31,8 +31,8 @@ def test_selected_template_immediately_asks_for_missing_fields(generator, templa
     assert document is None
     assert session.state == DialogState.COLLECTING_DATA
     assert session.template_id == "form"
-    assert session.message.startswith("`Анкета`")
-    assert session.message.endswith("`ФИО`")
+    assert session.message.startswith("### Анкета")
+    assert session.message.endswith("**ФИО**\nУкажи ФИО\\.")
     assert session.recent_messages == ["Хочу заполнить анкету", session.message]
     request_json.assert_not_called()
 
@@ -46,7 +46,7 @@ def test_start_uses_only_valid_profile_values_for_this_template(generator, templ
     )
 
     assert session.values == {"person": "Пётр"}
-    assert "`Код`" in session.message
+    assert "**Код**" in session.message
     request_json.assert_not_called()
 
 
@@ -154,7 +154,7 @@ def test_bulk_update_cannot_fill_multiple_fields(generator, request_json, sessio
     # Assert
     assert session.state == DialogState.COLLECTING_DATA
     assert session.values == {}
-    assert "`ФИО`" in session.message
+    assert "**ФИО**" in session.message
     assert "Все поля готовы" not in session.message
     request_json.assert_called_once()
 
@@ -191,7 +191,7 @@ def test_profile_values_cannot_be_overwritten_by_model(generator, template_selec
     generator.process_message(session, "Иван")
 
     assert session.values == {"person": "Пётр"}
-    assert "`Код`" in session.message
+    assert "**Код**" in session.message
     assert "Пётр" not in request_json.call_args.args[1]
 
 

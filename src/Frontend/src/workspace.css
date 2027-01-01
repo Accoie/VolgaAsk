@@ -194,7 +194,53 @@ textarea::placeholder, input::placeholder { color: var(--muted) }
   .guest-preview .primary { width: 100% }
 }
 
-.chat-catalog { margin-block: 12px; min-width: 0 }
-.chat-catalog input { width: 100% }
-.chat-catalog > div { max-height: 32dvh; overflow-y: auto; overscroll-behavior: contain }
-.chat-catalog button span { display: block; overflow: visible }
+.catalog-toggle {
+  display: inline-flex; gap: 10px; align-items: center; padding-inline: 0; min-height: var(--action-height);
+  border: 0; background: transparent; color: var(--blue);
+}
+.catalog-toggle:hover:enabled { color: var(--blue-hover); background: transparent; box-shadow: none }
+.chat-catalog {
+  width: min(100%, 720px); margin-block: 14px; min-width: 0;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+  color: inherit; overflow: hidden; box-shadow: 0 3px 14px #16123a07;
+}
+.catalog-search {
+  display: flex; align-items: center; gap: 10px; margin: 12px 12px 6px; padding-inline: 14px;
+  background: var(--page-background); border: 1px solid var(--line); border-radius: 11px;
+}
+.catalog-search > svg { color: var(--muted) }
+.catalog-search:focus-within { border-color: var(--blue) }
+.catalog-search input {
+  flex: 1; min-width: 0; width: 100%; height: 44px; padding: 0; font-size: 16px;
+  background: transparent; border: 0; color: inherit; outline: none;
+}
+.catalog-search input::placeholder { color: var(--muted); opacity: 1 }
+.catalog-count { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted) }
+.catalog-results {
+  max-height: clamp(156px, 36dvh, 336px); overflow-y: auto; margin: 0 5px 6px 8px; padding-right: 3px;
+  scrollbar-color: var(--chat-scroll-thumb) transparent; scrollbar-width: thin;
+}
+.catalog-results p { margin: 0; padding: 22px 12px; text-align: center; color: var(--muted) }
+.catalog-item {
+  display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px;
+  align-items: center; padding: 11px 12px; text-align: left; border: 0; background: transparent;
+  font-size: 16px; line-height: 1.4; font-weight: 500;
+}
+.catalog-title { white-space: normal; overflow-wrap: anywhere }
+.catalog-icon {
+  display: grid; place-items: center; width: 34px; height: 38px; border-radius: 9px;
+  background: var(--blue-soft); color: var(--blue);
+}
+.catalog-item > svg { color: var(--muted); width: 18px; height: 18px }
+.catalog-item:hover:enabled, .catalog-item:focus-visible { background: var(--hover); box-shadow: none }
+.catalog-item:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px }
+.catalog-item:is(:hover, :focus-visible) > svg { color: var(--blue) }
+.cancellation-choices .cancel-document { color: var(--document-delete); border-color: currentColor }
+.cancellation-choices .cancel-document:hover:enabled { background: color-mix(in srgb, currentColor 9%, var(--surface)) }
+@media (max-width: 540px) {
+  .catalog-search { margin: 9px 9px 5px; gap: 8px; padding-inline: 10px }
+  .catalog-results { margin-left: 5px; margin-right: 2px }
+  .catalog-item { gap: 10px; padding: 10px 8px; font-size: 15px }
+  .catalog-icon { width: 30px; height: 35px }
+  .cancellation-choices > button { flex-basis: 100%; justify-content: center }
+}

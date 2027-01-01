@@ -10,8 +10,8 @@ type CatalogProps = { send: SendMessage; busy: boolean }
 export function TemplateCatalogButton(props: CatalogProps) {
   const [open, setOpen] = useState(false)
   return (
-    <section className="suggestions">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <section className="catalog-disclosure">
+      <button className="catalog-toggle" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="doc" />
         {open ? 'Скрыть шаблоны' : 'Все шаблоны документов'}
       </button>
@@ -30,16 +30,32 @@ export function TemplateCatalog({ send, busy }: CatalogProps) {
   const term = search.trim().toLocaleLowerCase()
   const matches = value.filter(({ label }) => label.toLocaleLowerCase().includes(term))
   return (
-    <section className="suggestions chat-catalog" aria-label="Доступные шаблоны">
-      <input type="search" aria-label="Найти шаблон" placeholder="Найти шаблон" value={search}
-        onChange={(event) => setSearch(event.target.value)} />
-      <div>
-        {!matches.length && <p>Нет подходящих шаблонов.</p>}
+    <section className="chat-catalog" aria-label="Доступные шаблоны">
+      <div className="catalog-search">
+        <Icon name="search" />
+        <input
+          type="search"
+          aria-label="Найти шаблон"
+          placeholder="Найти шаблон"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <span className="catalog-count" role="status" aria-label="Найдено шаблонов">
+          {matches.length} из {value.length}
+        </span>
+      </div>
+      <div className="catalog-results">
+        {!matches.length && <p>По вашему запросу ничего не найдено</p>}
         {matches.map((template) => (
-          <button type="button" key={template.templateId} disabled={busy}
-            onClick={() => void send({ kind: 'template', template })}>
-            <Icon name="doc" />
-            <span>{template.label}</span>
+          <button
+            className="catalog-item"
+            type="button"
+            key={template.templateId}
+            disabled={busy}
+            onClick={() => void send({ kind: 'template', template })}
+          >
+            <span className="catalog-icon"><Icon name="doc" /></span>
+            <span className="catalog-title">{template.label}</span>
             <Icon name="arrow" />
           </button>
         ))}

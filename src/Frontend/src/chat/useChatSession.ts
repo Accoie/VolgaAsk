@@ -35,13 +35,11 @@ function useReplyStreams() {
     })
   }
 
-  function startReply(id: string, input: MessageInput) {
-    const { question, mode, choice } = input
-    const progress = createObservable<ReplyProgressState>({ answer: '', status: '' })
-    setStreams((current) => ({ ...current, [id]: { question, mode: choice ?? mode, progress } }))
-    return progress.set
+  function trackReply(id: string, reply: PendingChatReply, controller: AbortController) {
+    active.current.set(id, controller)
+    setStreams((current) => ({ ...current, [id]: reply }))
   }
-  return { active, streams, startReply, finishReply }
+  return { active, streams, trackReply, finishReply }
 }
 
 export function useChatSession(example: ChatSuggestion | undefined, showChat: () => void) {
@@ -106,19 +104,28 @@ type SendMessageContext = {
   busy: boolean
 }
 
+function createPendingReply({ question, mode, choice }: MessageInput): PendingChatReply {
+  return {
+    question,
+    mode: choice ?? mode,
+    progress: createObservable<ReplyProgressState>({ answer: '', status: '' }),
+  }
+}
+
 async function createChatForMessage(
   { history, replies, chatList, setChanging }: SendMessageContext,
+  reply: PendingChatReply,
   controller: AbortController
 ) {
   setChanging(true)
-  replies.active.current.set('', controller)
   try {
     const chat = await createChat(controller.signal)
+    replies.finishReply(history.id)
+    replies.trackReply(chat.id, reply, controller)
     chatList.moveChatToTop(chat)
     history.selectChat(chat.id)
     return chat.id
   } finally {
-    replies.active.current.delete('')
     setChanging(false)
   }
 }
@@ -131,12 +138,16 @@ function createMessageSender(context: SendMessageContext): SendMessage {
     let chatId = history.id
     if (!question || busy || replies.active.current.has(chatId)) return
     const controller = new AbortController()
+    const reply = createPendingReply(input)
+    replies.trackReply(chatId, reply, controller)
     setError('')
     if (command.kind === 'message') composer.draft.set('')
     try {
-      if (!chatId) chatId = await createChatForMessage(context, controller)
+      if (!chatId) chatId = await createChatForMessage(context, reply, controller)
       if (controller.signal.aborted) return
-      await receiveReply(context, chatId, input, controller)
+      const expectedTurnId = history.turns.at(-1)?.id
+      const updated = await streamChatReply(chatId, { ...input, expectedTurnId }, controller.signal, reply.progress.set)
+      await refreshChatAfterReply(context, updated)
     } catch (error) {
       if (controller.signal.aborted) return
       await recoverMessage(context, chatId, command, error)
@@ -163,16 +174,8 @@ async function recoverMessage(context: SendMessageContext, chatId: string, comma
   if (history.selectedChatIdRef.current === chatId) setError(errorMessage(error))
 }
 
-async function receiveReply(
-  { history, replies, chatList, composer }: SendMessageContext,
-  chatId: string,
-  input: MessageInput,
-  controller: AbortController
-) {
-  replies.active.current.set(chatId, controller)
-  const onProgress = replies.startReply(chatId, input)
-  const expectedTurnId = history.turns.at(-1)?.id
-  const updated = await streamChatReply(chatId, { ...input, expectedTurnId }, controller.signal, onProgress)
+async function refreshChatAfterReply({ history, chatList, composer }: SendMessageContext, updated: Chat) {
+  const chatId = updated.id
   history.forget(chatId)
   chatList.moveChatToTop(updated)
   if (history.selectedChatIdRef.current !== chatId) return

@@ -254,3 +254,26 @@ test('каталог открывается без отправки сообще
     question: template.label, mode: 'document', selectedTemplateId: template.templateId,
   })
 })
+
+test.each(['Заявление', 'О чём говорится в документе «Устав»?'])(
+  'показывает подсказку «%s» и индикатор до завершения создания чата',
+  async (text) => {
+    const creation = createDeferred<Response>()
+    vi.stubGlobal('fetch', async (path: string) => {
+      if (path.endsWith('/suggestions')) return jsonResponse({ templates: ['Заявление'], documents: ['Устав'] })
+      if (path === '/api/chats') return creation.promise
+      return jsonResponse([])
+    })
+    render(<Chat onRender={vi.fn()} />)
+    fireEvent.click(await screen.findByText(text))
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить сообщение' }))
+
+    expect(screen.getByText(text)).toBeTruthy()
+    expect(screen.getByRole('status', { name: 'Подготовка ответа' })).toBeTruthy()
+
+    creation.reject(new Error('Не удалось создать чат'))
+    await screen.findByRole('alert')
+    expect(screen.queryByRole('status', { name: 'Подготовка ответа' })).toBeNull()
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(text)
+  }
+)
