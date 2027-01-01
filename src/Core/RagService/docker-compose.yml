@@ -27,6 +27,7 @@ services:
         llm: ../Shared/LLM
         knowledge_database: ../Shared/KnowledgeDatabase
     env_file:
+      - ../../env/logging.env
       - ../../env/volgatech.env
       - ../../env/search.env
     environment:

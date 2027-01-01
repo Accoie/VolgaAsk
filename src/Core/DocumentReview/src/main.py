@@ -1,17 +1,17 @@
 import asyncio
-import logging
 import signal
 import sys
 from contextlib import suppress
 
 from rabbitmq import RabbitMQOptions, connect_to_broker
+from volgaask_logging import configure_logging
 
 from .consumer import ReviewCommandConsumer
 from .document_review_service import DocumentReviewService
 
 
 async def main() -> None:
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     loop = asyncio.get_running_loop()
     worker = asyncio.current_task()
     if sys.platform != "win32" and worker is not None:

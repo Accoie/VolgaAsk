@@ -1,12 +1,12 @@
-import logging
 from typing import TYPE_CHECKING
 
 from configs.config import ModelOptions
+from volgaask_logging import get_logger
 
 if TYPE_CHECKING:
     from sentence_transformers import CrossEncoder
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 def load_cross_encoder(model_name: str) -> "CrossEncoder":

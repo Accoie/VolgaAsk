@@ -1,14 +1,14 @@
 import argparse
 import json
-import logging
 
 from database.search import PostgresKnowledgeSearchRepository
 from knowledge_database import create_db_engine
 from processing.retriever import DocumentFragmentRetriever
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
+from volgaask_logging import configure_logging, get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 def _parse_args() -> argparse.Namespace:
@@ -35,7 +35,7 @@ def _search(engine: Engine, query: str, top_k: int) -> list[dict[str, object]]:
 
 def main() -> int:
     args = _parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    configure_logging()
 
     engine = create_db_engine()
 

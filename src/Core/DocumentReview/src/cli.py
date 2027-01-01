@@ -1,6 +1,8 @@
 import argparse
 import asyncio
 
+from volgaask_logging import configure_logging
+
 from .document_review_service import DocumentReviewService
 from .environment import load_review_environment
 from .schemas import ReviewError
@@ -17,6 +19,7 @@ def main() -> None:
     )
     args = parser.parse_args()
     load_review_environment()
+    configure_logging()
     service = DocumentReviewService()
     try:
         if args.allow_external:

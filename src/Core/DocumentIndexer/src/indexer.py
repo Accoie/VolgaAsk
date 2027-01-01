@@ -1,4 +1,3 @@
-import logging
 from uuid import UUID, uuid4
 
 from chunk_types import EmbeddedDocumentChunk
@@ -7,9 +6,10 @@ from pipeline import DocumentError, DocumentProcessingError, process_pdf
 from sqlalchemy import delete, exists, insert, select, update
 from sqlalchemy.orm import Session, sessionmaker
 from storage import original_pdf_path, resolve_pdf_path, uploaded_pdf_path
+from volgaask_logging import get_logger
 
 INDEXABLE_STATUSES = {"queued", "indexing"}
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class DocumentIndexer:

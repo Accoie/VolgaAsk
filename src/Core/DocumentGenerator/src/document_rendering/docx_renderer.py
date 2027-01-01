@@ -1,12 +1,11 @@
-import logging
-
 from template_contracts.docx_editor import DocxEditor
 from template_contracts.field_validation import FieldValidator
 from template_contracts.template_models import DocumentTemplate, FieldValue
+from volgaask_logging import get_logger
 
 from ..errors import DocumentError
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class DocxRenderer:

@@ -1,6 +1,5 @@
 import asyncio
 import json
-import logging
 from pathlib import Path
 from time import perf_counter
 from uuid import UUID
@@ -8,6 +7,7 @@ from uuid import UUID
 from llm.base import AsyncLLMGateway
 from llm.gigachat import GigaChatError, GigaChatProvider
 from llm.volgatech import VolgatechError, VolgatechProvider, VolgatechTimeoutError
+from volgaask_logging import get_logger
 
 from .anonymization.anonymizer import MAX_DOCUMENT_CHARS, DocumentAnonymizer
 from .docx_input.loading import load_document
@@ -24,7 +24,7 @@ from .schemas import AnonymizationError, FieldIssue, ReviewError, ReviewStatus
 STORAGE_ROOT = Path("/storage")
 MAX_REVIEW_ATTEMPTS = 3
 RETRY_DELAY_SECONDS = 5
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class DocumentReviewService:

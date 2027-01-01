@@ -1,6 +1,5 @@
 import argparse
 import asyncio
-import logging
 import sys
 
 from database.search import PostgresKnowledgeSearchRepository
@@ -8,12 +7,13 @@ from knowledge_database import create_db_engine
 from llm.volgatech import VolgatechProvider
 from processing.generator import AnswerGenerator
 from processing.retriever import DocumentFragmentRetriever
+from volgaask_logging import configure_logging, get_logger
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 async def main(top_k: int):
+    configure_logging()
     engine = create_db_engine()
     retriever = DocumentFragmentRetriever(PostgresKnowledgeSearchRepository(engine))
     generator = AnswerGenerator(VolgatechProvider())

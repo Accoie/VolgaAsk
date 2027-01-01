@@ -1,5 +1,4 @@
 import asyncio
-import logging
 from uuid import uuid5
 
 from aio_pika import DeliveryMode, Message
@@ -7,6 +6,7 @@ from aio_pika.abc import AbstractExchange, AbstractIncomingMessage, AbstractRobu
 from aio_pika.exceptions import AMQPError, ChannelInvalidStateError
 from pamqp.commands import Basic
 from pydantic import ValidationError
+from volgaask_logging import get_logger
 
 from .document_review_service import DocumentReviewService
 from .schemas import ReviewCommand, ReviewResult
@@ -16,7 +16,7 @@ RESULT_QUEUE = "document_review_results"
 DELIVERY_TIMEOUT_MS = 30 * 60 * 1000
 PUBLISH_TIMEOUT_SECONDS = 30
 RETRY_DELAY_SECONDS = 5
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class ReviewCommandConsumer:

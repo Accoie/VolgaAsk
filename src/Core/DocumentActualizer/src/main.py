@@ -1,4 +1,3 @@
-import logging
 from threading import Event, Lock, Thread
 from time import monotonic
 
@@ -8,6 +7,9 @@ from catalog_update import list_imported_documents, record_version, update_catal
 from portal import PAGE, fetch_portal_pdf, parse_document_listing
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
+from volgaask_logging import get_logger
+
+logger = get_logger(__name__)
 
 LISTING_INTERVAL_SECONDS = 300
 PDF_INTERVAL_SECONDS = 3600
@@ -33,7 +35,7 @@ class CatalogMonitor:
             try:
                 sync_portal_catalog(self.sessions)
             except (ValueError, requests.RequestException):
-                logging.exception("Ошибка обновления каталога")
+                logger.exception("Ошибка обновления каталога")
                 self._listing_ok = False
             else:
                 self._listing_ok = True
@@ -53,7 +55,7 @@ class CatalogMonitor:
                 if self.refresh_listing() and worker.ident is None:
                     worker.start()
             except SQLAlchemyError:
-                logging.exception("Не удалось обновить каталог в базе")
+                logger.exception("Не удалось обновить каталог в базе")
             self.stop.wait(LISTING_INTERVAL_SECONDS)
 
     def _monitor_versions(self) -> None:
@@ -64,7 +66,7 @@ class CatalogMonitor:
                     self._pdf_warning = warning
                     self._save_status(refreshed=False)
             except SQLAlchemyError:
-                logging.exception("Не удалось сверить версии PDF")
+                logger.exception("Не удалось сверить версии PDF")
             self.stop.wait(PDF_INTERVAL_SECONDS)
 
 
@@ -95,7 +97,7 @@ def check_version(sessions: sessionmaker[Session], entry: CatalogDocument) -> bo
     try:
         version = fetch_with_timeout_retry(entry.url, previous)
     except (requests.RequestException, ValueError, OSError):
-        logging.exception("Не удалось проверить PDF: %s", entry.url)
+        logger.exception("Не удалось проверить PDF: %s", entry.url)
         return False
 
     if version != previous:
@@ -111,5 +113,5 @@ def fetch_with_timeout_retry(
     try:
         return fetch_portal_pdf(url, previous=previous)
     except requests.Timeout:
-        logging.info("Повторная проверка PDF после тайм-аута: %s", url)
+        logger.info("Повторная проверка PDF после тайм-аута: %s", url)
         return fetch_portal_pdf(url, previous=previous)

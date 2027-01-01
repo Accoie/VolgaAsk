@@ -1,16 +1,16 @@
 """Подписи и расположение полей опубликованного бланка для распознавания."""
 
-import logging
 from collections.abc import Iterator
 
 from template_contracts.docx_editor import MARKER
 from template_contracts.docx_parts import iter_visible_paragraphs, read_docx_parts
+from volgaask_logging import get_logger
 
 from .template_file_storage import read_file
 
 CONTEXT_CHARS = 100
 MAX_LAYOUT_CHARS = 6000
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 def load_field_layout(file_key: str) -> list[str]:

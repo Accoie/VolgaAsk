@@ -1,4 +1,3 @@
-import logging
 from math import isfinite
 from pathlib import Path
 
@@ -8,10 +7,11 @@ from docling.datamodel.pipeline_options import PdfPipelineOptions, TesseractOcrO
 from docling.document_converter import DocumentConverter, PdfFormatOption
 from docling.exceptions import ConversionError
 from docling_core.types.doc.document import DoclingDocument
+from volgaask_logging import get_logger
 
 PDF_CONVERSION_TIMEOUT_SECONDS = 1_800
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class PdfConverter:

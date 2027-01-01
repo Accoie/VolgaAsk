@@ -1,5 +1,4 @@
 import json
-import logging
 from contextlib import asynccontextmanager
 
 from database.search import PostgresKnowledgeSearchRepository
@@ -10,8 +9,10 @@ from llm.volgatech import VolgatechError, VolgatechProvider
 from processing.answer_service import AnswerService, Question
 from processing.generator import AnswerGenerator
 from processing.retriever import DocumentFragmentRetriever
+from volgaask_logging import configure_logging, get_logger
 
-logger = logging.getLogger(__name__)
+configure_logging()
+logger = get_logger(__name__)
 
 RAG_ANSWER_FAILED = "Не удалось получить ответ RAG. Проверьте доступность модели."
 

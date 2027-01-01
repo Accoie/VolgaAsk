@@ -5,6 +5,7 @@ from pathlib import PurePosixPath
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
+from volgaask_logging import configure_logging
 
 from . import source_repository, source_service
 from .catalog_errors import EditConflictError, InvalidEditError, MissingRecordError, PortalUnavailableError
@@ -16,6 +17,7 @@ from .template_repository import TemplateRepository
 from .template_routes import DOCX
 from .template_routes import router as management_router
 
+configure_logging()
 router = APIRouter(prefix="/templates")
 
 

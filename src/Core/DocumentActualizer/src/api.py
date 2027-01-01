@@ -1,4 +1,3 @@
-import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Thread
@@ -12,7 +11,11 @@ from main import CatalogMonitor
 from portal_storage import PortalVersionChangedError, import_pdf, preview_pdf
 from pydantic_settings import SettingsConfigDict
 from sqlalchemy import select
+from volgaask_logging import configure_logging, get_logger
 from volgaask_settings import EnvironmentOptions
+
+configure_logging()
+logger = get_logger(__name__)
 
 
 class KnowledgeStorageOptions(EnvironmentOptions):
@@ -58,7 +61,7 @@ def preview(catalog_document_id: UUID) -> Response:
     try:
         return Response(preview_pdf(document.url), media_type="application/pdf")
     except (requests.RequestException, ValueError) as error:
-        logging.exception("Ошибка просмотра PDF %s", catalog_document_id)
+        logger.exception("Ошибка просмотра PDF %s", catalog_document_id)
         raise HTTPException(502) from error
 
 
@@ -77,7 +80,7 @@ def save_document(catalog_document_id: UUID, document_id: UUID, checksum: str | 
     except FileExistsError as error:
         raise HTTPException(409) from error
     except (OSError, ValueError) as error:
-        logging.exception("Ошибка импорта PDF %s", catalog_document_id)
+        logger.exception("Ошибка импорта PDF %s", catalog_document_id)
         raise HTTPException(502) from error
     try:
         with app.state.sessions.begin() as db:

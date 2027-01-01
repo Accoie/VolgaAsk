@@ -3,6 +3,7 @@ from fastapi.responses import PlainTextResponse
 from llm.volgatech import VolgatechProvider
 from starlette.concurrency import run_in_threadpool
 from template_contracts.catalog import TemplateUnavailableError
+from volgaask_logging import configure_logging
 
 from .catalog import load_template
 from .document_recognizer import DocumentRecognizer
@@ -10,6 +11,9 @@ from .field_extraction.validation import validate_fields
 from .schemas import ExtractionRequest, FieldValidationRequest
 
 MAX_FILE_BYTES = 12 * 1024 * 1024
+
+configure_logging()
+
 app = FastAPI(title="DocumentRecognizer")
 recognizer = DocumentRecognizer(VolgatechProvider.for_recognition())
 

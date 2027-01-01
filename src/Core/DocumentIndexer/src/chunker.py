@@ -1,5 +1,3 @@
-import logging
-
 from chunk_types import DocumentChunk
 from docling_core.transforms.chunker.doc_chunk import DocChunk
 from docling_core.transforms.chunker.hybrid_chunker import HybridChunker
@@ -7,8 +5,9 @@ from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTok
 from docling_core.types.doc.document import DoclingDocument
 from settings import ModelOptions
 from transformers import AutoTokenizer
+from volgaask_logging import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class DocumentChunker:

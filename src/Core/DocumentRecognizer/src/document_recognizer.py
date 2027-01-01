@@ -1,4 +1,3 @@
-import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from time import perf_counter
@@ -7,6 +6,7 @@ from llm.base import BaseLLMProvider
 from llm.volgatech import VolgatechError
 from template_contracts.catalog import TemplateCatalogClient
 from template_contracts.errors import DocumentError
+from volgaask_logging import get_logger
 
 from .catalog import RecognitionTemplate, list_published_templates, load_template
 from .document_text import read_document
@@ -32,7 +32,7 @@ TEMPLATE_SELECTION_REQUIRED = "Выберите подходящий шабло�
 MODEL_UNAVAILABLE = "Модель недоступна. Выберите шаблон для проверки полей."
 FIELD_EXTRACTION_FAILED = "Не удалось извлечь значения моделью. Поля можно заполнить вручную."
 
-logger = logging.getLogger("uvicorn.error.recognition")
+logger = get_logger(__name__)
 
 
 @contextmanager

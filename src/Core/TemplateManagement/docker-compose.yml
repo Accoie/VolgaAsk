@@ -6,6 +6,8 @@ services:
         settings: ../Shared/Settings
         template_contracts: ../Shared/TemplateContracts
         llm: ../Shared/LLM
+    env_file:
+      - ../../env/logging.env
     environment:
       EMBEDDINGS_URL: http://embeddings:8000
       TEMPLATE_DSN: postgresql://rag_service@pgvector/rag_service

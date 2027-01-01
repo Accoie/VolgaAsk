@@ -7,6 +7,7 @@ services:
         template_contracts: ../Shared/TemplateContracts
         llm: ../Shared/LLM
     env_file:
+      - ../../env/logging.env
       - ../../env/volgatech.env
     environment:
       TEMPLATE_URL: http://template-management:8000

@@ -1,5 +1,4 @@
 import asyncio
-import logging
 from typing import Literal, Self
 from uuid import UUID
 
@@ -13,6 +12,7 @@ from pipeline import DocumentError, DocumentProcessingError
 from pydantic import BaseModel, Field, ValidationError, model_validator
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as DatabaseTimeout
+from volgaask_logging import get_logger
 
 QUEUE = "document_processing"
 FAILED_QUEUE = f"{QUEUE}_failed"
@@ -20,7 +20,7 @@ MAX_ATTEMPTS = 3
 PUBLISH_TIMEOUT_SECONDS = 30
 DELIVERY_TIMEOUT_MS = 2 * 60 * 60 * 1000
 RETRY_DELAY_SECONDS = 5
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class IndexingCommand(BaseModel):

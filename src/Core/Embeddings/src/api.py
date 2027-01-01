@@ -9,10 +9,12 @@ from fastapi import FastAPI
 from llm.embeddings import MAX_BATCH_SIZE
 from llm.hf_inference import SearchOptions
 from pydantic import BaseModel, Field
+from volgaask_logging import configure_logging
 
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
 
+configure_logging()
 MODEL_NAME = "deepvk/USER2-base"
 MODEL_PATH = Path("/models") / MODEL_NAME.replace("/", "--")
 inference_lock = Lock()

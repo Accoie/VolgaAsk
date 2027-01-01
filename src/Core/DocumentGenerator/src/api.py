@@ -4,6 +4,7 @@ from dataclasses import asdict
 from fastapi import FastAPI, HTTPException, Response
 from llm import load_local_environment
 from llm.volgatech import VolgatechError
+from volgaask_logging import configure_logging
 
 from . import DocumentGenerator
 from .dto import Message, MessageMode
@@ -11,6 +12,7 @@ from .errors import DocumentError
 from .form_filling.models import DialogSession, DialogState
 
 load_local_environment()
+configure_logging()
 generator = DocumentGenerator()
 
 

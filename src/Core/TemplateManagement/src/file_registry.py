@@ -1,12 +1,12 @@
 """Согласует сохранение файлов бланков с удалением бесхозных копий."""
 import asyncio
-import logging
 from datetime import timedelta
 from itertools import islice
 from time import time
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from volgaask_logging import get_logger
 
 from . import template_file_storage
 from .models import Form, FormVersion, sessions
@@ -15,7 +15,7 @@ STORAGE_LOCK_ID = 384712983
 CLEANUP_INTERVAL = timedelta(hours=1)
 ORPHAN_RETENTION = timedelta(days=1)
 BATCH_SIZE = 200
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 def save_template_file(db: Session, content: bytes) -> str:

@@ -25,6 +25,7 @@ services:
     image: volgaask-document-indexer
     pull_policy: never
     env_file:
+      - ../../env/logging.env
       - ../../env/rabbitmq.env
       - ../../env/volgatech.env
     environment:

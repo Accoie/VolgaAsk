@@ -8,6 +8,8 @@ services:
     user: "1654:1654"
     volumes:
       - ../../../storage/kb:/storage/kb
+    env_file:
+      - ../../env/logging.env
     environment:
       KB_ROOT: /storage/kb
       DATABASE_URL: postgresql+psycopg://rag_service@pgvector/rag_service

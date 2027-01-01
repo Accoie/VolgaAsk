@@ -1,5 +1,4 @@
 import asyncio
-import logging
 import signal
 import sys
 from contextlib import suppress
@@ -10,10 +9,11 @@ from indexer import DocumentIndexer
 from knowledge_database import create_db_engine
 from rabbitmq import RabbitMQOptions, connect_to_broker
 from sqlalchemy.orm import sessionmaker
+from volgaask_logging import configure_logging
 
 
 async def main() -> None:
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
 
     engine = create_db_engine()
     try:

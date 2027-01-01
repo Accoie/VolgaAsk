@@ -8,6 +8,7 @@ services:
         llm: ../Shared/LLM
         template_contracts: ../Shared/TemplateContracts
     env_file:
+      - ../../env/logging.env
       - path: ./.env
         required: false
       - ../../env/rabbitmq.env
