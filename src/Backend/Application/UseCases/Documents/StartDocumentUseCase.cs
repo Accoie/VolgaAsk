@@ -20,12 +20,12 @@ public sealed class StartDocumentUseCase(
         DocumentGenerationStep step = await documentGenerator.GenerateStepAsync(request, cancellationToken);
         if (RequestsCurrentTemplateFields(draft, step))
         {
-            return DocumentRouteFactory.ResumeDocument(draft, "");
+            return DocumentRouteFactory.ResumeDocument(draft);
         }
 
         if (HasNoTemplateCandidates(step))
         {
-            return new ChatRoute(draft, step.Answer);
+            return new DirectReplyRoute(draft, step.Answer);
         }
 
         DocumentGenerationStep result = await formFiller.FillRequestedFieldsAsync(context.Chat.OwnerId, request, step, cancellationToken);

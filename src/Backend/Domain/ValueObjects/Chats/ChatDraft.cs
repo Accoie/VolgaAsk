@@ -6,13 +6,14 @@ namespace VolgaAsk.Domain.ValueObjects.Chats;
 public record ChatDraft(
     DocumentSession? Document = null,
     string RoutingQuestion = "",
-    bool Paused = false)
+    bool Paused = false,
+    bool AwaitingCancellation = false)
 {
     public bool CanAnswerForm
     {
         get
         {
-            if (Paused || Document is null)
+            if (AwaitingCancellation || Paused || Document is null)
             {
                 return false;
             }

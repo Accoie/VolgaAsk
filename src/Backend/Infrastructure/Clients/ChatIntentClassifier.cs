@@ -20,7 +20,6 @@ public sealed class ChatIntentClassifier(IHttpClientFactory clients) : IChatInte
         using HttpClient client = clients.CreateClient(CoreHttpClientNames.IntentRouter);
         var payload = new
         {
-            request.Role,
             request.Question,
             request.Mode,
             request.History,

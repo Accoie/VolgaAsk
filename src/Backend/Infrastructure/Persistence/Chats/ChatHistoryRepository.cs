@@ -36,7 +36,7 @@ public sealed class ChatHistoryRepository(ApplicationDbContext db) : IChatHistor
             page.Before == null && chat.Draft == null ? chat.ActiveFileId : null,
             chat.Turns.Where(turn => page.Before == null || turn.Id < page.Before)
                 .OrderByDescending(turn => turn.Id).Take(page.Limit)
-                .Select(turn => new ChatHistoryTurn(
+                .Select(turn => new ChatHistoryEntry(
                     turn.Id,
                     turn.Question,
                     turn.Answer,

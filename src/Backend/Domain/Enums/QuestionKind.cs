@@ -20,8 +20,8 @@ public enum QuestionKind
     /// <summary>Неформальное общение.</summary>
     SmallTalk = 5,
 
-    /// <summary>Запрос вне тематики университета.</summary>
-    OutOfScope = 6,
+    /// <summary>Обычный разговор с помощником.</summary>
+    Conversation = 6,
 
     /// <summary>Открытие каталога бланков в чате.</summary>
     TemplateCatalog = 7,

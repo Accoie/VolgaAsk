@@ -17,4 +17,5 @@ public record ChatTurnResponse(
     ChatOption[] Options,
     ChatSource[] Sources,
     Guid? ActiveFileId,
-    bool ShowTemplateCatalog = false);
+    bool ShowTemplateCatalog = false,
+    bool AwaitingCancellation = false);

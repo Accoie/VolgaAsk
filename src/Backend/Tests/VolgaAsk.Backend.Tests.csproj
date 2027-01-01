@@ -11,4 +11,8 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../Core/ChatService/tests/chat-request.json" Link="chat-request.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Core/IntentRouter/tests/intent-decision.json" Link="intent-decision.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

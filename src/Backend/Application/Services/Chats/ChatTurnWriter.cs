@@ -20,17 +20,18 @@ public sealed class ChatTurnWriter(
         CancellationToken cancellationToken)
     {
         Chat chat = snapshot.Chat;
+        DocumentGenerationStep? step = (route as DocumentRoute)?.Step;
         ChatFileKey? savedFile = null;
         try
         {
-            if (route.Document?.File is { } file)
+            if (step?.File is { } file)
             {
                 savedFile = new ChatFileKey(chat.Id, Guid.NewGuid());
                 await documentStorage.SaveDocumentAsync(savedFile, file.Content, cancellationToken);
             }
 
             ChatDraft? draft = route.Draft.IsEmpty ? null : route.Draft;
-            RecordedDocument? document = CreateDocumentRecord(route.Document, savedFile?.FileId);
+            RecordedDocument? document = CreateDocumentRecord(step, savedFile?.FileId);
             chat.CompleteTurn(content, draft, document, snapshot.LastTurnId == null);
             await chatRepository.SaveChatChangesAsync(cancellationToken);
         }

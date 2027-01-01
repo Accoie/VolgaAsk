@@ -8,24 +8,16 @@ using VolgaAsk.Domain.ValueObjects.Chats;
 
 namespace VolgaAsk.Application.UseCases.Chats;
 
-public sealed class StreamAnswerUseCase(IQuestionAnswerProvider answerProvider, IChatAttachmentRepository chatAttachmentRepository)
+public sealed class StreamKnowledgeAnswerUseCase(
+    IQuestionAnswerProvider answerProvider,
+    IChatAttachmentRepository chatAttachmentRepository)
 {
     public async Task<ChatReply> ExecuteAsync(
-        AnswerGenerationContext context,
+        KnowledgeAnswerContext context,
         IChatResponseStream responseStream,
         CancellationToken cancellationToken)
     {
-        ChatRoute route = context.Route;
-        if (route.Question is not { } plan)
-        {
-            if (string.IsNullOrWhiteSpace(route.Answer))
-            {
-                throw new InvalidOperationException("Отсутствует ответ на действие чата.");
-            }
-
-            return new ChatReply(route.Answer);
-        }
-
+        QuestionAnswerPlan plan = context.Plan;
         bool shouldReuseSources = plan.Kind is QuestionKind.Explanation or QuestionKind.SourceRequest;
         AnswerSource[]? sources = null;
         if (shouldReuseSources && context.ParentTurnId is long parentTurnId)

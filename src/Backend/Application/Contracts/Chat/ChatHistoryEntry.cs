@@ -3,7 +3,7 @@ using VolgaAsk.Domain.ValueObjects.Chats;
 
 namespace VolgaAsk.Application.Contracts.Chat;
 
-public sealed record ChatHistoryTurn(
+public sealed record ChatHistoryEntry(
     long Id,
     string Question,
     string Answer,

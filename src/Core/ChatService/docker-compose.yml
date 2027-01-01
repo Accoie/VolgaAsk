@@ -1,0 +1,13 @@
+services:
+  chat-service:
+    build:
+      context: .
+      additional_contexts:
+        settings: ../Shared/Settings
+        llm: ../Shared/LLM
+    env_file:
+      - ../../env/logging.env
+      - ../../env/volgatech.env
+    environment:
+      VOLGATECH_MODEL: ${VOLGATECH_MODEL:?}
+    restart: unless-stopped

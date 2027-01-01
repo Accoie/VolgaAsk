@@ -88,9 +88,15 @@ public sealed class SendMessageUseCase(
 
     private static bool IsActionAllowed(SendMessageCommand command, ChatDraft draft)
     {
+        bool isDirectAnswer = command.Choice is null && command.ReviseFile is null;
+        if (command.Mode is ChatMode.KeepDraft or ChatMode.ConfirmCancellation)
+        {
+            return draft.AwaitingCancellation && draft.Document != null && isDirectAnswer && command.SelectedTemplateId is null;
+        }
+
         if (command.Mode == ChatMode.Document && command.SelectedTemplateId != null)
         {
-            return command.Choice is null && command.ReviseFile is null;
+            return isDirectAnswer;
         }
 
         if (command.SelectedTemplateId != null && command.Mode != ChatMode.Select)
@@ -105,7 +111,6 @@ public sealed class SendMessageUseCase(
             return command.Choice is null || isAwaitingChoice;
         }
 
-        bool isDirectAnswer = command.Choice is null && command.ReviseFile is null;
         if (!draft.CanAnswerForm || !isDirectAnswer)
         {
             return false;

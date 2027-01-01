@@ -27,8 +27,8 @@ class Question(BaseModel):
     @model_validator(mode="after")
     def build_default_search_query(self):
         """Прямые клиенты /chat могут передать только вопрос."""
-        if self.kind in (QuestionKind.SMALL_TALK, QuestionKind.OUT_OF_SCOPE):
-            raise ValueError("Для реплик без обращения к документам используется IntentRouter.")
+        if self.kind == QuestionKind.SMALL_TALK:
+            raise ValueError("Для реплик без обращения к документам используется ChatService.")
         if not self.search_query:
             self.search_query = self.question
         return self

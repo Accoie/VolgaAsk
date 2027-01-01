@@ -15,7 +15,12 @@ class QuestionKind(StrEnum):
     EXPLANATION = "explanation"
     VERIFICATION = "verification"
     SMALL_TALK = "small_talk"
-    OUT_OF_SCOPE = "out_of_scope"
+
+
+class ConversationTopic(StrEnum):
+    """Тема сохранённого ответа ChatService."""
+
+    CONVERSATION = "conversation"
 
 
 class HistoryEntry(BaseModel):
@@ -25,7 +30,7 @@ class HistoryEntry(BaseModel):
 
     question: str
     answer: str
-    kind: QuestionKind = QuestionKind.NEW
+    kind: QuestionKind | ConversationTopic = QuestionKind.NEW
     id: int | None = None
     parent_turn_id: int | None = Field(default=None, alias="parentTurnId")
 

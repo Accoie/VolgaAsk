@@ -1,0 +1,12 @@
+{
+  "question": "А ещё?",
+  "history": [
+    {
+      "id": 2,
+      "question": "Что ты умеешь?",
+      "answer": "Поиск",
+      "kind": "conversation",
+      "parentTurnId": 1
+    }
+  ]
+}

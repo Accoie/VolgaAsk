@@ -3,7 +3,12 @@ import { getIntentLabel } from './suggestions'
 
 export type ComposerMode = 'auto' | 'question' | 'document'
 export const confirmLabel = 'Создать документ'
+export const cancellationLabels = {
+  keepDraft: 'Продолжить оформление',
+  confirmCancellation: 'Отменить оформление',
+}
 export type ChatCommand =
+  | { kind: 'cancellation'; mode: keyof typeof cancellationLabels }
   | { kind: 'message'; text: string; mode: ComposerMode; reviseFile?: string }
   | { kind: 'template'; template: ChatOption & { templateId: string } }
   | { kind: 'confirm' }
@@ -18,6 +23,8 @@ export function buildMessageInput(command: ChatCommand) {
       return { question: command.text.trim(), mode: command.mode, reviseFile: command.reviseFile }
     case 'template':
       return { question: command.template.label, mode: 'document' as const, selectedTemplateId: command.template.templateId }
+    case 'cancellation':
+      return { question: cancellationLabels[command.mode], mode: command.mode }
     case 'confirm':
       return { question: confirmLabel, mode: 'confirm' as const }
     case 'select':

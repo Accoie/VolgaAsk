@@ -21,6 +21,7 @@ class Module:
 
 
 MODULES = {
+    "ChatService": Module(shared=("LLM",)),
     "DocumentActualizer": Module(
         shared=("KnowledgeDatabase",),
         test_packages=("requests", "beautifulsoup4", "fastapi"),

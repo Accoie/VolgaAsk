@@ -22,7 +22,7 @@ public sealed class GetChatHistoryUseCase(IChatHistoryRepository chatHistoryRepo
         List<ChatTurnResponse> messages = new(chat.Turns.Count);
         ChatDraft? draft = chat.Draft;
         Guid? activeFileId = chat.ActiveFileId;
-        foreach (ChatHistoryTurn turn in chat.Turns)
+        foreach (ChatHistoryEntry turn in chat.Turns)
         {
             messages.Add(CreateTurnResponse(key, turn, draft, activeFileId));
             draft = null;
@@ -33,7 +33,7 @@ public sealed class GetChatHistoryUseCase(IChatHistoryRepository chatHistoryRepo
         return messages;
     }
 
-    private static ChatTurnResponse CreateTurnResponse(ChatKey key, ChatHistoryTurn turn, ChatDraft? draft, Guid? activeFileId)
+    private static ChatTurnResponse CreateTurnResponse(ChatKey key, ChatHistoryEntry turn, ChatDraft? draft, Guid? activeFileId)
     {
         return new ChatTurnResponse(
             turn.Id,
@@ -49,6 +49,7 @@ public sealed class GetChatHistoryUseCase(IChatHistoryRepository chatHistoryRepo
             draft?.Options ?? [],
             AnswerSourceGrouper.GroupByDocument(turn.Sources),
             activeFileId,
-            turn.ShowTemplateCatalog);
+            turn.ShowTemplateCatalog,
+            draft?.AwaitingCancellation == true);
     }
 }

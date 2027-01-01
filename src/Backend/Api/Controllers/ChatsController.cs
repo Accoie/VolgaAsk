@@ -83,8 +83,7 @@ public sealed class ChatsController(ILogger<ChatResponseStream> logger) : Contro
             request.ReviseFile,
             request.Choice,
             request.SelectedTemplateId,
-            request.ExpectedTurnId,
-            User.GetAccountRole());
+            request.ExpectedTurnId);
         ChatResponseStream responseStream = new(Response, id, logger);
         ChatOperationResult outcome = await sendMessage.ExecuteAsync(key, command, responseStream, cancellationToken);
         return CreateChatResponse(outcome, new EmptyResult());

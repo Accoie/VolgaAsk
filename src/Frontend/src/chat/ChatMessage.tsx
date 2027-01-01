@@ -1,7 +1,7 @@
 import { TemplateCatalog } from './TemplateCatalog'
 import { intentActions } from './suggestions'
 import { type ChatOption, type ChatSource, type Turn } from './chatTypes'
-import { confirmLabel, type SendMessage } from './chatCommands'
+import { cancellationLabels, confirmLabel, type SendMessage } from './chatCommands'
 import { DocumentCard } from './DocumentCard'
 import { MarkdownText } from './MarkdownText'
 import { WorkspaceIcon as Icon } from '../shared/WorkspaceIcon'
@@ -53,18 +53,43 @@ function getOptionLabel(option: ChatOption, index: number, options: ChatOption[]
   return option.label + ' · Вариант ' + (index + 1)
 }
 
+function CancellationChoices({ busy, send }: Pick<ChatMessageProps, 'busy' | 'send'>) {
+  return (
+    <div className="actions intent-choices cancellation-choices" role="group" aria-label="Подтверждение отмены">
+      <button
+        type="button"
+        className="primary"
+        disabled={busy}
+        onClick={() => void send({ kind: 'cancellation', mode: 'keepDraft' })}
+      >
+        {cancellationLabels.keepDraft}
+      </button>
+      <button
+        type="button"
+        className="cancel-document"
+        disabled={busy}
+        onClick={() => void send({ kind: 'cancellation', mode: 'confirmCancellation' })}
+      >
+        {cancellationLabels.confirmCancellation}
+      </button>
+    </div>
+  )
+}
+
 function AnswerActions({ turn, busy, revising, send }: Pick<ChatMessageProps, 'turn' | 'busy' | 'revising' | 'send'>) {
-  if (turn.showTemplateCatalog && !revising) return <TemplateCatalog send={send} busy={busy} />
+  if (revising) return null
+  if (turn.awaitingCancellation) return <CancellationChoices busy={busy} send={send} />
+  if (turn.showTemplateCatalog) return <TemplateCatalog send={send} busy={busy} />
   return (
     <>
-      {turn.awaitingConfirmation && !revising && (
+      {turn.awaitingConfirmation && (
         <div className="actions intent-choices">
           <button type="button" disabled={busy} onClick={() => void send({ kind: 'confirm' })}>
             {confirmLabel}
           </button>
         </div>
       )}
-      {!!turn.options?.length && !revising && (
+      {!!turn.options?.length && (
         <div className="actions intent-choices" role="group" aria-label="Варианты ответа">
           {turn.options.map((option, index, options) => (
             <button

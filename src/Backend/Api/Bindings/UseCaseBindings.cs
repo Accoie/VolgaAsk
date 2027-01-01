@@ -78,8 +78,9 @@ internal static class UseCaseBindings
 
     private static void AddChat(IServiceCollection services)
     {
+        services.AddScoped<IChatReplyGenerator, ChatReplyGenerator>();
         services.AddScoped<IChatIntentClassifier, ChatIntentClassifier>();
-        services.AddScoped<StreamAnswerUseCase>();
+        services.AddScoped<StreamKnowledgeAnswerUseCase>();
         services.AddScoped<RouteMessageUseCase>();
         services.AddScoped<GenerateReplyUseCase>();
         services.AddScoped<SendMessageUseCase>();
@@ -98,6 +99,7 @@ internal static class UseCaseBindings
         services.AddScoped<IOrphanedDocumentCleanup, OrphanedDocumentCleanup>();
         services.AddScoped<IDocumentGenerator, DocumentGenerator>();
         services.AddScoped<DocumentFormFiller>();
+        services.AddScoped<RequestDocumentCancellationUseCase>();
         services.AddScoped<StartDocumentUseCase>();
         services.AddScoped<ContinueDocumentUseCase>();
         services.AddScoped<ReviseDocumentUseCase>();

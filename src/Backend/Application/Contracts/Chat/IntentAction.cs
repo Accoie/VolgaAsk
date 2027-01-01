@@ -2,11 +2,11 @@ namespace VolgaAsk.Application.Contracts.Chat;
 
 public enum IntentAction
 {
-    /// <summary>Ответить на вопрос.</summary>
-    Question,
+    /// <summary>Поддержать обычный разговор.</summary>
+    Chat,
 
-    /// <summary>Рассказать о VolgaAsk и доступных функциях.</summary>
-    Capabilities,
+    /// <summary>Найти ответ по документам университета.</summary>
+    KnowledgeQuestion,
 
     /// <summary>Показать опубликованные шаблоны для оформления.</summary>
     ListTemplates,

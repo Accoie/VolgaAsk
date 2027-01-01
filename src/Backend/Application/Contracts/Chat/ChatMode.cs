@@ -19,4 +19,10 @@ public enum ChatMode
 
     /// <summary>Подтвердить введённые данные.</summary>
     Confirm,
+
+    /// <summary>Продолжить оформление после запроса отмены.</summary>
+    KeepDraft,
+
+    /// <summary>Подтвердить отмену оформления.</summary>
+    ConfirmCancellation,
 }

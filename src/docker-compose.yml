@@ -8,6 +8,7 @@ include:
   - Core/TemplateManagement/docker-compose.yml
   - Core/DocumentGenerator/docker-compose.yml
   - Core/DocumentRecognizer/docker-compose.yml
+  - Core/ChatService/docker-compose.yml
   - Core/IntentRouter/docker-compose.yml
   - Core/DocumentReview/docker-compose.yml
   - Backend/docker-compose.yml

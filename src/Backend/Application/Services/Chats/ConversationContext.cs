@@ -5,15 +5,13 @@ namespace VolgaAsk.Application.Services.Chats;
 
 public record ConversationContext(ConversationTurn[] Turns, long? ParentTurnId)
 {
-    public ConversationContext SelectContextFor(QuestionKind? kind)
+    public ConversationContext SelectContextFor(QuestionKind questionKind)
     {
-        bool startsTopic = kind is null or QuestionKind.NewQuestion or QuestionKind.SmallTalk or QuestionKind.OutOfScope;
-        if (startsTopic)
+        return questionKind switch
         {
-            return new ConversationContext([], null);
-        }
-
-        return this;
+            QuestionKind.FollowUp or QuestionKind.Explanation or QuestionKind.SourceRequest or QuestionKind.Verification => this,
+            _ => new ConversationContext([], null),
+        };
     }
 
     public static ConversationContext SelectLatestTopic(List<ConversationTurn> turnsNewestFirst, int characterLimit)
@@ -40,7 +38,9 @@ public record ConversationContext(ConversationTurn[] Turns, long? ParentTurnId)
             }
 
             ConversationTurn turn = TrimToCharacterLimit(entry, characterLimit);
-            topicTurns.Add(turn);
+
+            // Старые чаты могут содержать тип реплики, удалённый из контракта Core.
+            topicTurns.Add(Enum.IsDefined(entry.Kind.Value) ? turn : turn with { Kind = QuestionKind.Conversation });
             characterLimit -= turn.Question.Length + turn.Answer.Length;
             expectedTurnId = entry.ParentTurnId;
             if (expectedTurnId == null)

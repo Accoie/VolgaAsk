@@ -4,7 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 from api import Question, answer, app
-from llm.conversation import HistoryEntry, QuestionKind
+from llm.conversation import ConversationTopic, HistoryEntry, QuestionKind
+from llm.exceptions import VolgatechError
 from processing.answer_service import AnswerService, Source
 from processing.generator import AnswerGenerator
 from processing.retriever import DocumentFragment
@@ -85,9 +86,9 @@ def test_source_request_uses_saved_pages_without_search(search, provider):
     search.retrieve_document_fragments.assert_not_called()
 
 
-@pytest.mark.parametrize("kind", [QuestionKind.SMALL_TALK, QuestionKind.OUT_OF_SCOPE])
+@pytest.mark.parametrize("kind", [QuestionKind.SMALL_TALK, *ConversationTopic])
 def test_non_document_dialogue_is_rejected_before_search(kind):
-    with pytest.raises(ValueError, match="IntentRouter"):
+    with pytest.raises(ValueError):
         Question(question="Привет", kind=kind)
 
 
@@ -105,10 +106,11 @@ def test_missing_context_cannot_create_unrelated_sources(search, provider, kind)
     search.retrieve_document_fragments.assert_not_called()
 
 
-def test_interrupted_generation_ends_with_error_without_confirming_sources(search, provider):
+@pytest.mark.parametrize("error_type", [RuntimeError, VolgatechError])
+def test_interrupted_generation_ends_with_error_without_confirming_sources(search, provider, error_type):
     async def stream(messages):
         yield "Частичный ответ [[1]] "
-        raise RuntimeError("internal provider details")
+        raise error_type("internal provider details")
 
     search.retrieve_document_fragments.return_value = [DocumentFragment("Правила", "first", 1, [5], "Устав", "v1")]
     provider.stream = stream

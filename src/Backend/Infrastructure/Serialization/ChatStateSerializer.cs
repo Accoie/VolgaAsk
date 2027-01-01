@@ -17,18 +17,18 @@ internal static class ChatStateSerializer
         Snapshot snapshot = root.Deserialize<Snapshot>(CoreServiceJson.Options) ?? throw new JsonException();
         if (root.TryGetProperty("document", out _))
         {
-            return new(snapshot.Document, snapshot.RoutingQuestion, snapshot.Paused);
+            return new(snapshot.Document, snapshot.RoutingQuestion, snapshot.Paused, snapshot.AwaitingCancellation);
         }
 
         DocumentSession? session = root.Deserialize<DocumentSession>(CoreServiceJson.Options);
         bool isClarificationOnly = snapshot.RoutingQuestion.Length > 0 &&
             session is { State: DialogState.AwaitingDocument, TemplateId: null };
-        return new(isClarificationOnly ? null : session, snapshot.RoutingQuestion, snapshot.Paused);
+        return new(isClarificationOnly ? null : session, snapshot.RoutingQuestion, snapshot.Paused, snapshot.AwaitingCancellation);
     }
 
     internal static string SerializeDraft(ChatDraft draft)
     {
-        return JsonSerializer.Serialize(new Snapshot(draft.Document, draft.RoutingQuestion, draft.Paused), CoreServiceJson.Options);
+        return JsonSerializer.Serialize(new Snapshot(draft.Document, draft.RoutingQuestion, draft.Paused, draft.AwaitingCancellation), CoreServiceJson.Options);
     }
 
     internal static DocumentSession DeserializeRevision(string saved)
@@ -63,5 +63,6 @@ internal static class ChatStateSerializer
     private sealed record Snapshot(
         DocumentSession? Document,
         [property: JsonPropertyName("routing_question")] string RoutingQuestion = "",
-        bool Paused = false);
+        bool Paused = false,
+        bool AwaitingCancellation = false);
 }

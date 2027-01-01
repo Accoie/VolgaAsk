@@ -19,6 +19,12 @@ public sealed class BackendOptionsTests
 {
     [Theory]
     [InlineData("Access:KeysDirectory", " ")]
+    [InlineData("Assistant:Messages:TemplateSelection", " ")]
+    [InlineData("Assistant:Messages:Clarification", "")]
+    [InlineData("Assistant:Messages:Cancellation", "")]
+    [InlineData("Assistant:Messages:CancellationPrompt", "")]
+    [InlineData("Assistant:Messages:NamedCancellationPrompt", "")]
+    [InlineData("Services:Clients:chat-service", "relative")]
     [InlineData("Admin:Login", "")]
     [InlineData("Databases:AppPassword", "")]
     [InlineData("Databases:Knowledge", "invalid")]

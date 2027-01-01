@@ -17,13 +17,13 @@ def live_predictor():
 @pytest.mark.parametrize(
     ("question", "expected"),
     [
-        ("А в каком порядке оформляют отпуск?", "question"),
+        ("А в каком порядке оформляют отпуск?", "knowledge_question"),
         ("Оформите мне, пожалуйста, отпуск", "document"),
         ("Академический отпуск", "clarify"),
         ("Какие документы ты можешь создать, перечисли все", "list_templates"),
-        ("Какие документы нужны для поступления?", "question"),
-        ("Как оформить справку?", "question"),
-        ("Кто ты и что умеешь?", "capabilities"),
+        ("Какие документы нужны для поступления?", "knowledge_question"),
+        ("Как оформить справку?", "knowledge_question"),
+        ("Кто ты и что умеешь?", "chat"),
     ],
 )
 def test_information_or_document(question, expected, live_predictor):
@@ -33,7 +33,7 @@ def test_information_or_document(question, expected, live_predictor):
 def test_followup_on_university_answer(live_predictor):
     history = "Пользователь: Кто ректор университета?\nАссистент: В этих правилах имя ректора не указано."
     request = IntentRequest(question="Дак Петухов же, нет разве?", history=[HistoryEntry(question=history, answer="")])
-    assert classify_intent(request, live_predictor).action == "question"
+    assert classify_intent(request, live_predictor).action == "knowledge_question"
 
 
 def test_refusing_an_offer(live_predictor):
@@ -53,7 +53,7 @@ def test_refusing_an_offer(live_predictor):
         ("Хочу сменить ФИО", "document"),
         ("фио сменить надо", "document"),
         ("Я хотел ФИО сменить, а не помощь материальную оформить", "document"),
-        ("Как мне на 4 сдать, как можно баллов добрать?", "question"),
+        ("Как мне на 4 сдать, как можно баллов добрать?", "knowledge_question"),
     ],
 )
 def test_new_goal_after_completed_file(question, expected, live_predictor):
@@ -78,8 +78,8 @@ def test_financial_aid_reason_cannot_change_without_revision_button(live_predict
 
 def test_unrelated_question_skips_university_search(live_predictor):
     result = classify_intent(IntentRequest(question="Сколько у осла ног?"), live_predictor)
-    assert result.action == "question"
-    assert result.kind == "out_of_scope"
+    assert result.action == "chat"
+    assert result.question_kind == "new_question"
 
 
 @pytest.mark.parametrize(("question", "has_input"), [("Вернёмся к оформлению", False), ("ПС-43", True)])

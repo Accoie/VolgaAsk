@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 
 using VolgaAsk.Api.Options;
+using VolgaAsk.Application.Contracts.Chat;
 using VolgaAsk.Infrastructure.Options;
 
 namespace VolgaAsk.Api.Bindings;
@@ -10,6 +11,8 @@ internal static class OptionsBindings
     internal static void AddBackendOptions(this IServiceCollection services)
     {
         services.BindRequired<AccessOptions>(AccessOptions.SectionName);
+        services.BindRequired<AssistantMessageOptions>(AssistantMessageOptions.SectionName);
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<AssistantMessageOptions>>().Value);
         services.BindRequired<AdminOptions>(AdminOptions.SectionName);
         services.BindRequired<DatabaseOptions>(DatabaseOptions.SectionName)
             .Configure<IConfiguration>(DatabaseBindings.ConfigureConnections);

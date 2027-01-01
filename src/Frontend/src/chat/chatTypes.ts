@@ -13,6 +13,7 @@ export type Turn = {
   report?: string | null
   reviewState?: ReviewState
   awaitingConfirmation?: boolean
+  awaitingCancellation?: boolean
   showTemplateCatalog?: boolean
   awaitingIntent?: boolean
   options?: ChatOption[]

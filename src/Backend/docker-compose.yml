@@ -36,6 +36,8 @@ services:
         condition: service_started
       document-recognizer:
         condition: service_started
+      chat-service:
+        condition: service_started
       intent-router:
         condition: service_started
       generator:
