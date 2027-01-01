@@ -1,5 +1,5 @@
 services:
-  kb-init:
+  document-indexer:
     build:
       context: .
       dockerfile: ../Embeddings/Dockerfile
@@ -10,37 +10,36 @@ services:
         llm: ../Shared/LLM
         knowledge_database: ../Shared/KnowledgeDatabase
     image: volgaask-document-indexer
-    environment: &kb_environment
-      KB_ROOT: /storage/kb
-      DATABASE_URL: postgresql+psycopg://rag_service@pgvector/rag_service
-      PGPASSWORD: ${RAG_DB_PASSWORD:?}
-    volumes:
-      - ../../../storage/kb:/storage/kb
-    command: ["python", "/worker/src/main.py", "init"]
-    depends_on:
-      pgvector:
-        condition: service_healthy
-
-  document-indexer:
-    image: volgaask-document-indexer
-    pull_policy: never
     env_file:
       - ../../env/logging.env
       - ../../env/rabbitmq.env
       - ../../env/volgatech.env
     environment:
       EMBEDDINGS_URL: http://embeddings:8000
-      <<: *kb_environment
+      KB_ROOT: /storage/kb
+      DATABASE_URL: postgresql+psycopg://rag_service@pgvector/rag_service
+      PGPASSWORD: ${RAG_DB_PASSWORD:?}
+      INDEXER_SCHEMA_READY_FILE: /run/indexer/schema-ready
       INDEXER_MODELS_DIR: /models
       VOLGATECH_DOCUMENT_MODEL: ${VOLGATECH_DOCUMENT_MODEL:?}
     volumes:
       - ../../../storage/kb:/storage/kb
       - model_cache:/root/.cache
       - ../../../storage/models:/models
+    tmpfs:
+      - /run/indexer
     depends_on:
-      embeddings:
+      pgvector:
         condition: service_healthy
-      kb-init:
-        condition: service_completed_successfully
+      embeddings:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", 'test -f "$$INDEXER_SCHEMA_READY_FILE"']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
     restart: unless-stopped
     stop_grace_period: 2h

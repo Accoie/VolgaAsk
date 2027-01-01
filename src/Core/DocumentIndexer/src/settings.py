@@ -7,10 +7,11 @@ ROOT = Path(__file__).resolve().parents[1]
 STORAGE_ROOT = (ROOT / "../../../storage").resolve()
 
 
-class ModelOptions(EnvironmentOptions):
+class IndexerOptions(EnvironmentOptions):
     model_config = SettingsConfigDict(env_prefix="INDEXER_", frozen=True)
 
     models_dir: Path = STORAGE_ROOT / "models"
+    schema_ready_file: Path | None = None
 
 
 class ModelsConfig:

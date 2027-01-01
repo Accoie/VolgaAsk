@@ -15,6 +15,6 @@ services:
       DATABASE_URL: postgresql+psycopg://rag_service@pgvector/rag_service
       PGPASSWORD: ${RAG_DB_PASSWORD:?}
     depends_on:
-      kb-init:
-        condition: service_completed_successfully
+      document-indexer:
+        condition: service_healthy
     restart: unless-stopped

@@ -46,8 +46,8 @@ services:
     depends_on:
       embeddings:
         condition: service_healthy
-      pgvector:
-        condition: service_started
+      document-indexer:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:

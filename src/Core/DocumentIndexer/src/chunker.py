@@ -3,7 +3,7 @@ from docling_core.transforms.chunker.doc_chunk import DocChunk
 from docling_core.transforms.chunker.hybrid_chunker import HybridChunker
 from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
 from docling_core.types.doc.document import DoclingDocument
-from settings import ModelOptions
+from settings import IndexerOptions
 from transformers import AutoTokenizer
 from volgaask_logging import get_logger
 
@@ -54,7 +54,7 @@ class DocumentChunker:
 
 def load_tokenizer(model_name: str):
     """Использует локальный токенизатор или сохраняет его при первом запуске."""
-    path = ModelOptions.from_environment().models_dir / model_name.replace("/", "--")
+    path = IndexerOptions.from_environment().models_dir / model_name.replace("/", "--")
     try:
         return AutoTokenizer.from_pretrained(str(path), local_files_only=True)
     except OSError:

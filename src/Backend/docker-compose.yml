@@ -26,8 +26,8 @@ services:
       Admin__PASSWORD: ${ADMIN_PASSWORD:?}
       Access__LoginLimitAtProxy: "true"
     depends_on:
-      kb-init:
-        condition: service_completed_successfully
+      document-indexer:
+        condition: service_healthy
       app-db:
         condition: service_healthy
       template-management:
