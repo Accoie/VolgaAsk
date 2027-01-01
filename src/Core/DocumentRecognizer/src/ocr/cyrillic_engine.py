@@ -5,6 +5,7 @@ import numpy as np
 from pydantic import FilePath, PositiveInt
 from pydantic_settings import SettingsConfigDict
 from rapidocr import RapidOCR
+from rapidocr.ch_ppocr_rec.typings import TextRecOutput
 from volgaask_settings import EnvironmentOptions
 
 CYRILLIC_LINE_HEIGHT = 48
@@ -45,28 +46,43 @@ def load_ocr_engine():
 
 
 class DocumentOCR(RapidOCR):
-    def recognize_txt(self, img):
-        """Перепроверяет ориентацию сомнительных строк до фильтрации результатов RapidOCR."""
-        read = super().recognize_txt
-        result = read(img)
-        if not result.txts:
-            return result
-        if len(result.txts) != len(img) or len(result.scores) != len(img):
-            raise ValueError("Для каждой строки нужны текст и оценка распознавания.")
-        uncertain_line_indices = [i for i, score in enumerate(result.scores) if score < RELIABLE_LINE_SCORE]
-        if not uncertain_line_indices:
-            return result
+    def recognize_txt(self, img: list[np.ndarray]) -> TextRecOutput:
+        """Повторно распознаёт только строки с низкой уверенностью."""
+        original = super().recognize_txt(img)
+        indices = uncertain_line_indices(original, len(img))
+        if not indices:
+            return original
 
-        rotated = [img[line_index][::-1, ::-1].copy() for line_index in uncertain_line_indices]
-        alternate = read(rotated)
-        if not alternate.txts or len(alternate.txts) != len(uncertain_line_indices):
-            return result
-        if len(alternate.scores) != len(alternate.txts):
-            return result
+        rotated = [np.rot90(img[index], 2).copy() for index in indices]
+        alternative = super().recognize_txt(rotated)
+        return merge_rotated_lines(original, indices, alternative)
 
-        texts, scores = list(result.txts), list(result.scores)
-        for line_index, text, score in zip(uncertain_line_indices, alternate.txts, alternate.scores, strict=True):
-            more_reliable = score >= RELIABLE_LINE_SCORE and score - scores[line_index] >= MIN_ROTATION_GAIN
-            if text.strip() and more_reliable:
-                texts[line_index], scores[line_index] = text, score
-        return replace(result, txts=tuple(texts), scores=scores)
+
+def uncertain_line_indices(result: TextRecOutput, line_count: int) -> list[int]:
+    if not result.txts:
+        return []
+    if not has_complete_readings(result, line_count):
+        raise ValueError("Для каждой строки нужны текст и оценка распознавания.")
+    return [index for index, score in enumerate(result.scores) if score < RELIABLE_LINE_SCORE]
+
+
+def has_complete_readings(result: TextRecOutput, line_count: int) -> bool:
+    return len(result.txts or ()) == len(result.scores) == line_count
+
+
+def merge_rotated_lines(original: TextRecOutput, indices: list[int], alternative: TextRecOutput) -> TextRecOutput:
+    """Сохраняет исходные строки при неполном или неубедительном повторном чтении."""
+    if not has_complete_readings(alternative, len(indices)):
+        return original
+
+    texts = list(original.txts or ())
+    scores = original.scores.copy()
+    for index, text, score in zip(indices, alternative.txts or (), alternative.scores, strict=True):
+        if text.strip() and is_more_reliable(scores[index], score):
+            texts[index] = text
+            scores[index] = score
+    return replace(original, txts=tuple(texts), scores=scores)
+
+
+def is_more_reliable(original_score: float, rotated_score: float) -> bool:
+    return rotated_score >= RELIABLE_LINE_SCORE and rotated_score - original_score >= MIN_ROTATION_GAIN

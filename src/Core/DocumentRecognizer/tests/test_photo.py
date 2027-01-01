@@ -98,3 +98,30 @@ def test_incomplete_scores_are_rejected_before_rotation(monkeypatch):
     with pytest.raises(ValueError, match="оценка распознавания"):
         cyrillic_engine.DocumentOCR().recognize_txt([np.zeros((2, 3))])
     read.assert_called_once()
+
+
+@pytest.mark.parametrize("retry", [
+    TextRecOutput(txts=None, scores=[]),
+    TextRecOutput(txts=("Другая строка",), scores=[]),
+    TextRecOutput(txts=("  ",), scores=[0.99]),
+])
+def test_unusable_retry_preserves_original_line(monkeypatch, retry):
+    original = TextRecOutput(txts=("Справка",), scores=[0.6])
+    read = Mock(side_effect=[original, retry])
+    monkeypatch.setattr(cyrillic_engine.RapidOCR, "recognize_txt", read)
+
+    result = cyrillic_engine.DocumentOCR().recognize_txt([np.zeros((2, 3))])
+
+    assert result.txts == original.txts
+    assert result.scores == original.scores
+
+
+def test_reliable_lines_are_read_once(monkeypatch):
+    original = TextRecOutput(txts=("Справка",), scores=[cyrillic_engine.RELIABLE_LINE_SCORE])
+    read = Mock(return_value=original)
+    monkeypatch.setattr(cyrillic_engine.RapidOCR, "recognize_txt", read)
+
+    result = cyrillic_engine.DocumentOCR().recognize_txt([np.zeros((2, 3))])
+
+    assert result is original
+    read.assert_called_once()
