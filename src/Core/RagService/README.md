@@ -1,10 +1,10 @@
 # RagService
 
-[VolgaAsk](../../../README.md) / [Запуск проекта](../../../README.md#запуск)
+[VolgaAsk](../../../README.md) / [Запуск проекта](../../README.md)
 
 Сервис ищет подтверждения в базе знаний Волгатеха и формирует ответ с источниками. За индексацию и удаление PDF отвечает [DocumentIndexer](../DocumentIndexer/README.md).
 
-Приветствия, вопросы о возможностях VolgaAsk и разговоры вне тематики университета обрабатывает [IntentRouter](../IntentRouter/README.md). Для пояснения предыдущего ответа или показа его источников RagService может использовать историю без нового поиска.
+Приветствия, вопросы о возможностях VolgaAsk и разговоры вне тематики университета обрабатывает [ChatService](../ChatService/README.md). Для пояснения предыдущего ответа или показа его источников RagService может использовать историю без нового поиска.
 
 ## Выбор моделей поиска
 
@@ -42,7 +42,8 @@ docker compose exec rag python -m scripts.search "Кто избирает рек
 Выполните из корня проекта в отдельном окружении Python 3.11+.
 
 ```powershell
-python -m pip install -e ./src/Core/Shared/Settings -e ./src/Core/Shared/LLM -e ./src/Core/Shared/KnowledgeDatabase -e "./src/Core/RagService[dev]"
+python -m pip install uv==0.8.22
+uv pip install -e ./src/Core/Shared/Settings -e ./src/Core/Shared/LLM -e ./src/Core/Shared/KnowledgeDatabase -e "./src/Core/RagService[dev]"
 python -m pytest -q src/Core/RagService/tests
 ```
 

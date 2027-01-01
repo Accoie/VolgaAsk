@@ -1,11 +1,14 @@
 # llm
 
-[VolgaAsk](../../../../README.md) / [Запуск проекта](../../../../README.md#запуск)
+[VolgaAsk](../../../../README.md) / [Запуск проекта](../../../README.md)
 
 Общий пакет Python для обращения к языковым моделям и [Embeddings](../../Embeddings/README.md). Прикладные сервисы выбирают модель, формируют запрос и решают, какие данные разрешено передавать.
 
 | Модуль | Назначение |
 | --- | --- |
+| [exceptions.py](src/exceptions.py) | Исключения провайдеров Волгатеха и GigaChat |
+| [exception_handlers.py](src/exception_handlers.py) | HTTP-статусы и безопасные сообщения об ошибках модели для API и потоковых ответов |
+| [http_api.py](src/http_api.py) | Создание приложения FastAPI и подключение обработчиков |
 | [volgatech.py](src/volgatech.py) | Запросы к API Волгатеха и чтение потока ответа |
 | [gigachat.py](src/gigachat.py) | Авторизация и запросы для [проверки документов](../../DocumentReview/README.md) |
 | [embeddings.py](src/embeddings.py) | Векторизация запросов и документов, проверка размерности результата |

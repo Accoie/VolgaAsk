@@ -1,6 +1,6 @@
 # TemplateContracts
 
-[VolgaAsk](../../../../README.md) / [Запуск проекта](../../../../README.md#запуск)
+[VolgaAsk](../../../../README.md) / [Запуск проекта](../../../README.md)
 
 Пакет `template_contracts` задаёт общие правила для [редактора](../../TemplateManagement/README.md), [генератора](../../DocumentGenerator/README.md) и [распознавания](../../DocumentRecognizer/README.md). Пакет устанавливается вместе с потребителем и не требует отдельного контейнера.
 

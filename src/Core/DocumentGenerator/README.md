@@ -1,6 +1,6 @@
 # DocumentGenerator
 
-[VolgaAsk](../../../README.md) / [Запуск проекта](../../../README.md#запуск)
+[VolgaAsk](../../../README.md) / [Запуск проекта](../../README.md)
 
 Сервис заполняет опубликованный шаблон по ходу диалога и возвращает готовый DOCX в [Backend](../../Backend/README.md).
 

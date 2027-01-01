@@ -20,6 +20,7 @@ System_Boundary(volgaask, "VolgaAsk") {
     ContainerDb(appdb, "Application DB", "PostgreSQL 17 (volgaask)", "Пользователи, чаты, черновики, отчёты, заявления и outbox проверок")
     Container(broker, "RabbitMQ", "AMQP", "Очереди document_processing, document_review и document_review_results")
     Container(rag, "RagService", "Python, FastAPI", "Векторный поиск, реранжирование, справочные ответы")
+    Container(chat_service, "ChatService", "Python, FastAPI", "Обычный диалог и ответы о VolgaAsk")
     Container(intent, "IntentRouter", "Python, FastAPI", "Определение намерения пользователя")
     Container(generator, "DocumentGenerator", "Python, FastAPI, python-docx", "Выбор шаблона, заполнение формы и генерация DOCX")
     Container(recognizer, "DocumentRecognizer", "Python, FastAPI, RapidOCR", "Локальный OCR фото, выбор шаблона, извлечение и валидация полей")
@@ -48,6 +49,7 @@ Rel_R(nginx, backend, "Запросы API, ответы, файлы", "HTTP/JSON
 ' backend -> rag: "Запрашивает справочные ответы", "HTTP/JSON, SSE"
 Rel(backend, rag, "Справочные ответы", "HTTP/JSON, SSE")
 ' backend -> intent: "Передаёт реплику, историю и этап диалога", "HTTP/JSON"
+Rel(backend, chat_service, "Обычный диалог", "HTTP/JSON")
 Rel(backend, intent, "Определение намерения", "HTTP/JSON")
 ' backend -> recognizer: "Передаёт фото, запрашивает извлечение и валидацию полей", "HTTP/JSON, binary"
 Rel(backend, recognizer, "Фото, извлечение, валидация", "HTTP/JSON, binary")
@@ -93,6 +95,7 @@ Rel(template_management, portal, "Каталог и загрузка бланк�
 ' rag -> university_llm: "Генерирует справочные ответы", "HTTPS"
 Rel(rag, university_llm, "Генерация ответов", "HTTPS")
 ' intent -> university_llm: "Определяет намерения пользователя", "HTTPS"
+Rel(chat_service, university_llm, "Генерация ответа", "HTTPS")
 Rel(intent, university_llm, "Определение намерения", "HTTPS")
 ' generator -> university_llm: "Интерпретирует реплики, извлекает данные и ведёт диалог", "HTTPS"
 Rel(generator, university_llm, "Извлечение данных, диалог", "HTTPS")

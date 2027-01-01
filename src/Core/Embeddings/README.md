@@ -1,6 +1,6 @@
 # Embeddings
 
-[VolgaAsk](../../../README.md) / [Запуск проекта](../../../README.md#запуск)
+[VolgaAsk](../../../README.md) / [Запуск проекта](../../README.md)
 
 Один экземпляр `deepvk/USER2-base` на CPU обслуживает [индексацию PDF](../DocumentIndexer/README.md), [поиск ответов](../RagService/README.md) и [каталог шаблонов](../TemplateManagement/README.md). Модель загружается до начала приёма запросов и хранится в `storage/models/deepvk--USER2-base`.
 
@@ -25,10 +25,11 @@ $vectors[0].Count
 
 ## Тесты без загрузки модели
 
-Выполните из корня репозитория.
+Выполните из корня репозитория в активном виртуальном окружении Python.
 
 ```powershell
-python -m pip install -e ./src/Core/Shared/Settings -e ./src/Core/Shared/LLM pytest httpx fastapi numpy
+python -m pip install uv==0.8.22
+uv pip install -e ./src/Core/Shared/Settings -e ./src/Core/Shared/LLM -e "./src/Core/Embeddings[test]"
 Push-Location src/Core/Embeddings
 try {
     python -m pytest -q tests

@@ -1,6 +1,6 @@
 # Nginx
 
-[VolgaAsk](../../README.md) / [Запуск проекта](../../README.md#запуск)
+[VolgaAsk](../../README.md) / [Запуск проекта](../README.md)
 
 Локальные запросы с `127.0.0.1:${WEB_PORT}` поступают на порт `8080`. Туннель tuna обращается напрямую к `nginx:8081` по сети Docker. Правила доступа заданы в [nginx.conf](nginx.conf), общие маршруты в [routes.conf](routes.conf).
 

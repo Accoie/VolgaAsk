@@ -1,6 +1,6 @@
 # TemplateManagement
 
-[VolgaAsk](../../../README.md) / [Запуск проекта](../../../README.md#запуск)
+[VolgaAsk](../../../README.md) / [Запуск проекта](../../README.md)
 
 Сервис хранит черновики шаблонов, компоненты и опубликованные версии. [Генератор](../DocumentGenerator/README.md) заполняет документы по этим версиям, а [распознавание](../DocumentRecognizer/README.md) использует их для извлечения полей.
 

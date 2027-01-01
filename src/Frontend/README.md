@@ -1,6 +1,6 @@
 # Frontend
 
-[VolgaAsk](../../README.md) / [Запуск проекта](../../README.md#запуск)
+[VolgaAsk](../../README.md) / [Запуск проекта](../README.md)
 
 Клиент VolgaAsk на React 19 и TypeScript. [Dockerfile](Dockerfile) запускает сборку Vite и помещает результат в `/dist` образа `frontend`. [Nginx](../Nginx/README.md) копирует эти файлы при сборке своего образа и отдаёт их браузеру.
 

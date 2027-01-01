@@ -1,6 +1,6 @@
 # DocumentActualizer
 
-[VolgaAsk](../../../README.md) / [Запуск проекта](../../../README.md#запуск)
+[VolgaAsk](../../../README.md) / [Запуск проекта](../../README.md)
 
 Каждые пять минут служба `document-actualizer` проверяет [раздел документов Волгатеха](https://www.volgatech.net/about_the_university/documents/). Результат виден сотруднику на вкладке «С портала». Чтобы PDF появился в ответах чата, сотрудник выбирает его для добавления в базу знаний.
 
@@ -16,7 +16,7 @@
 
 ## Запуск и проверка
 
-[DocumentIndexer](../DocumentIndexer/README.md) подготавливает БД задачей `kb-init`. Служба получает параметры подключения из [конфигурации Compose](docker-compose.yml).
+[DocumentIndexer](../DocumentIndexer/README.md) подготавливает БД при запуске. DocumentActualizer ждёт готовности схемы. Служба получает параметры подключения из [конфигурации Compose](docker-compose.yml).
 
 Выполните из каталога `src`.
 

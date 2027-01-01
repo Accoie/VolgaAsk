@@ -1,6 +1,6 @@
 # Backend
 
-[VolgaAsk](../../README.md) / [Запуск проекта](../../README.md#запуск)
+[VolgaAsk](../../README.md) / [Запуск проекта](../README.md)
 
 API на ASP.NET Core 10 связывает браузер с сервисами обработки документов и чата. Внешняя точка входа — [nginx](../Nginx/README.md).
 
@@ -23,8 +23,9 @@ API на ASP.NET Core 10 связывает браузер с сервисами
 
 1. [ChatsController](Api/Controllers/ChatsController.cs) принимает `POST /api/chats/{id}/messages` и передаёт команду в [SendMessageUseCase](Application/UseCases/Chats/SendMessageUseCase.cs). [ChatWriteLockRepository](Infrastructure/Persistence/Chats/ChatWriteLockRepository.cs) проверяет владельца и блокирует параллельную обработку в этом чате. [ChatSnapshotRepository](Infrastructure/Persistence/Chats/ChatSnapshotRepository.cs) по токену блокировки загружает чат и последние реплики для ответа.
 2. [GenerateReplyUseCase](Application/UseCases/Chats/GenerateReplyUseCase.cs) собирает контекст и вызывает [RouteMessageUseCase](Application/UseCases/Chats/RouteMessageUseCase.cs). Выбор предложенного варианта и подтверждение продолжают заполнение без повторной классификации. Для свободного текста сценарий определяет [IntentRouter](../Core/IntentRouter/README.md).
-3. [StreamAnswerUseCase](Application/UseCases/Chats/StreamAnswerUseCase.cs) передаёт ответ [RagService](../Core/RagService/README.md) клиенту по SSE. При оформлении документа [DocumentFormFiller](Application/Services/Documents/DocumentFormFiller.cs) запрашивает из профиля только поля, которые нужны [генератору](../Core/DocumentGenerator/README.md). [ChatTurnWriter](Application/Services/Chats/ChatTurnWriter.cs) сохраняет ответ через [ChatRepository](Infrastructure/Persistence/Chats/ChatRepository.cs). При запросе истории по тому же пути методом `GET` сообщения читает [ChatHistoryRepository](Infrastructure/Persistence/Chats/ChatHistoryRepository.cs).
-4. Готовый DOCX доступен по `GET /api/chats/{chatId}/files/{fileId}`. Суффикс `/review` запускает проверку через `POST` и возвращает состояние через `GET`. Для страницы источника используется `GET /api/chats/{chatId}/files/sources/{turnId}/{documentId}`.
+3. Backend сам обрабатывает отмену, уточнение и показ каталога. Для обычного разговора и вопросов о возможностях он вызывает [ChatService](../Core/ChatService/README.md).
+4. [StreamKnowledgeAnswerUseCase](Application/UseCases/Chats/StreamKnowledgeAnswerUseCase.cs) передаёт ответ [RagService](../Core/RagService/README.md) клиенту по SSE. При оформлении документа [DocumentFormFiller](Application/Services/Documents/DocumentFormFiller.cs) запрашивает из профиля только поля, которые нужны [генератору](../Core/DocumentGenerator/README.md). [ChatTurnWriter](Application/Services/Chats/ChatTurnWriter.cs) сохраняет ответ через [ChatRepository](Infrastructure/Persistence/Chats/ChatRepository.cs). При запросе истории по тому же пути методом `GET` сообщения читает [ChatHistoryRepository](Infrastructure/Persistence/Chats/ChatHistoryRepository.cs).
+5. Готовый DOCX доступен по `GET /api/chats/{chatId}/files/{fileId}`. Суффикс `/review` запускает проверку через `POST` и возвращает состояние через `GET`. Для страницы источника используется `GET /api/chats/{chatId}/files/sources/{turnId}/{documentId}`.
 
 ### Как работает автозаполнение
 

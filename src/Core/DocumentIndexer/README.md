@@ -1,6 +1,6 @@
 # DocumentIndexer
 
-[VolgaAsk](../../../README.md) / [Запуск проекта](../../../README.md#запуск)
+[VolgaAsk](../../../README.md) / [Запуск проекта](../../README.md)
 
 Сервис превращает PDF в поисковые фрагменты с номерами страниц. [RagService](../RagService/README.md) использует этот индекс для ответов и ссылок на оригинал.
 
@@ -14,14 +14,15 @@
 
 ## Запуск обработчика
 
-Задача `kb-init` и постоянный обработчик используют один образ. При первом отдельном запуске соберите его до запуска службы.
+При запуске DocumentIndexer подключает расширение `vector`, обновляет старую схему и создаёт недостающие таблицы. После завершения транзакции сервис отмечает готовность схемы во временной файловой системе контейнера. Compose проверяет эту отметку перед запуском зависимых сервисов. При перезапуске контейнера отметка сбрасывается.
+
+Статус `healthy` означает готовность схемы. Обработчик начинает получать задания из RabbitMQ только после успешного ответа `GET /health` от Embeddings.
 
 Выполните из каталога `src`.
 
 ```powershell
-docker compose build kb-init
-docker compose up -d rabbitmq document-indexer
-docker compose logs --tail 80 kb-init document-indexer
+docker compose up -d --build document-indexer
+docker compose logs --tail 80 document-indexer
 ```
 
 При временном сбое обработчик делает до трёх попыток. Некорректные команды и необработанные задания попадают в очередь `document_processing_failed`.
@@ -31,7 +32,8 @@ docker compose logs --tail 80 kb-init document-indexer
 Выполните из корня проекта в отдельном окружении Python 3.11+.
 
 ```powershell
-python -m pip install -e ./src/Core/Shared/Settings -e ./src/Core/Shared/Messaging -e ./src/Core/Shared/LLM -e ./src/Core/Shared/KnowledgeDatabase -e "./src/Core/DocumentIndexer[test]"
+python -m pip install uv==0.8.22
+uv pip install -e ./src/Core/Shared/Settings -e ./src/Core/Shared/Messaging -e ./src/Core/Shared/LLM -e ./src/Core/Shared/KnowledgeDatabase -e "./src/Core/DocumentIndexer[test]"
 python -m pytest -q src/Core/DocumentIndexer/tests
 ```
 
