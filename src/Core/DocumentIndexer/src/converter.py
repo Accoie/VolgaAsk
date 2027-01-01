@@ -2,6 +2,7 @@ from math import isfinite
 from pathlib import Path
 
 from docling.backend.pypdfium2_backend import PyPdfiumDocumentBackend
+from docling.datamodel.accelerator_options import AcceleratorDevice, AcceleratorOptions
 from docling.datamodel.base_models import FailureCategory, InputFormat
 from docling.datamodel.pipeline_options import PdfPipelineOptions, TesseractOcrOptions
 from docling.document_converter import DocumentConverter, PdfFormatOption
@@ -22,7 +23,7 @@ class PdfConverter:
 
     def __init__(self) -> None:
         """Инициализирует конвертер с настройками конвейера для PDF."""
-        pipeline_options = PdfPipelineOptions()
+        pipeline_options = PdfPipelineOptions(accelerator_options=AcceleratorOptions(device=AcceleratorDevice.CPU))
         pipeline_options.do_ocr = True
         pipeline_options.ocr_options = TesseractOcrOptions(lang=["rus", "eng"])
         pipeline_options.document_timeout = PDF_CONVERSION_TIMEOUT_SECONDS

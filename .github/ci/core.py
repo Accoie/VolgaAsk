@@ -13,11 +13,8 @@ CORE = Path(__file__).resolve().parents[2] / "src/Core"
 
 def install_dependencies(name: str) -> None:
     module = MODULES[name]
-    pip = [sys.executable, "-m", "pip", "install"]
-    if module.cpu_torch:
-        cpu_packages = ["torch", "torchvision", "--index-url", "https://download.pytorch.org/whl/cpu"]
-        subprocess.run(pip + cpu_packages, cwd=CORE, check=True)
-    subprocess.run(pip + module.packages(name), cwd=CORE, check=True)
+    command = ["uv", "pip", "install", "--python", sys.executable, *module.packages(name)]
+    subprocess.run(command, cwd=CORE, check=True)
 
 
 def typecheck(name: str) -> None:

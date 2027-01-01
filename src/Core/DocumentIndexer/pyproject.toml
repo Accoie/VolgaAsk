@@ -18,6 +18,8 @@ dependencies = [
     "pydantic>=2,<3",
     "sqlalchemy>=2.0",
     "tesserocr>=2.9,<3",
+    "torch",
+    "torchvision",
     "transformers>=4.40",
 ]
 
@@ -35,3 +37,12 @@ package-dir = { "" = "src" }
 [tool.pytest.ini_options]
 pythonpath = ["src", "../Shared/KnowledgeDatabase"]
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

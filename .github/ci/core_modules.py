@@ -7,7 +7,6 @@ class Module:
     shared: tuple[str, ...] = ()
     extras: str = "test"
     test_packages: tuple[str, ...] = ()
-    cpu_torch: bool = False
     use_unittest: bool = False
 
     @property
@@ -28,14 +27,12 @@ MODULES = {
         use_unittest=True,
     ),
     "DocumentGenerator": Module(shared=("LLM", "TemplateContracts"), extras="api,test"),
-    "DocumentIndexer": Module(shared=("KnowledgeDatabase", "LLM", "Messaging"), cpu_torch=True),
+    "DocumentIndexer": Module(shared=("KnowledgeDatabase", "LLM", "Messaging")),
     "DocumentRecognizer": Module(shared=("LLM", "TemplateContracts")),
     "DocumentReview": Module(shared=("LLM", "Messaging", "TemplateContracts")),
-    "Embeddings": Module(
-        shared=("LLM",), test_packages=("./Embeddings", "pytest"), cpu_torch=True,
-    ),
+    "Embeddings": Module(shared=("LLM",)),
     "IntentRouter": Module(shared=("LLM",)),
-    "RagService": Module(shared=("KnowledgeDatabase", "LLM"), extras="dev", cpu_torch=True),
+    "RagService": Module(shared=("KnowledgeDatabase", "LLM"), extras="dev"),
     "TemplateManagement": Module(shared=("LLM", "TemplateContracts"), extras="api,test"),
     "Shared/LLM": Module(),
     "Shared/Messaging": Module(),
